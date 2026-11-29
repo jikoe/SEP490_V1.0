@@ -81,12 +81,21 @@ public sealed class FeatureExceptionMiddleware(RequestDelegate next,
                         ? "Không thể tải dữ liệu tài chính. Vui lòng thử lại."
                         : "Không thể lưu kết quả đối soát. Vui lòng tải lại trước khi thử lại."
                 : null;
+            // UC-RC-02 Step 12: a summary or order that cannot be saved (including a deadlock or concurrent change
+            // under the Serializable transaction) shows MSG123. The transaction was rolled back, so no order or
+            // reservation is kept and the customer can retry.
+            string? checkoutMessage = context.Request.Path.StartsWithSegments("/api/checkout")
+                && !HttpMethods.IsGet(context.Request.Method)
+                ? context.Request.Path.StartsWithSegments("/api/checkout/quotes")
+                    ? "Không thể lưu bản tóm tắt đơn hàng. Vui lòng tải lại để kiểm tra thông tin mới nhất trước khi thử lại."
+                    : "Không thể lưu đơn hàng. Vui lòng tải lại để kiểm tra thông tin mới nhất trước khi thử lại."
+                : null;
             logger.LogError(exception, "Request failed: {TraceId}", context.TraceIdentifier);
             context.Response.StatusCode = conflict ? 409 : 500;
             await context.Response.WriteAsJsonAsync(new ProblemDetails
             {
                 Status = context.Response.StatusCode,
-                Title = farmerPayoutMessage ?? farmerBusinessMessage ?? farmerComplaintMessage ?? farmMessage ?? productMessage ?? cartMessage ?? orderMessage ?? refundMessage ?? feeMessage ?? financeMessage ?? (context.Request.Path.StartsWithSegments("/api/farmer/orders")
+                Title = checkoutMessage ?? farmerPayoutMessage ?? farmerBusinessMessage ?? farmerComplaintMessage ?? farmMessage ?? productMessage ?? cartMessage ?? orderMessage ?? refundMessage ?? feeMessage ?? financeMessage ?? (context.Request.Path.StartsWithSegments("/api/farmer/orders")
                     || context.Request.Path.StartsWithSegments("/api/files/evidence")
                     ? conflict ? "Yêu cầu xung đột với dữ liệu hiện tại hoặc đã được xử lý. Vui lòng tải lại; không thực hiện thao tác trùng lặp."
                         : HttpMethods.IsGet(context.Request.Method)
@@ -96,7 +105,7 @@ public sealed class FeatureExceptionMiddleware(RequestDelegate next,
                     : HttpMethods.IsGet(context.Request.Method)
                         ? "Không thể tải dữ liệu. Vui lòng thử lại (MSG126)."
                         : "Không thể lưu dữ liệu. Vui lòng thử lại (MSG123)."),
-                Extensions = { ["code"] = conflict ? "CONFLICT" : "SERVER_ERROR",
+                Extensions = { ["code"] = checkoutMessage is not null ? "MSG123" : conflict ? "CONFLICT" : "SERVER_ERROR",
                     ["traceId"] = context.TraceIdentifier }
             }, context.RequestAborted);
         }
