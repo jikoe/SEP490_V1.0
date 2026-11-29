@@ -81,7 +81,9 @@
                   <label>Ngày giao hàng dự kiến <input name="deliveryDate" type="date" required>
                     <small>Cách ngày bắt đầu hiệu lực ít nhất 3 ngày.</small>
                   </label>
-                  <label>Tiền cọc dự kiến (VND) <input name="depositAmount" type="number" min="0" step="1" value="0" required></label>
+                  <label>Tiền cọc tự động (10% giá trị hợp đồng)
+                    <input id="proposal-deposit" readonly>
+                  </label>
                 </div>
               </fieldset>
               <div id="proposal-articles"></div>

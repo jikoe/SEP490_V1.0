@@ -8,6 +8,7 @@ const farmer = byId('proposal-farmer');
 const product = byId('proposal-product');
 const unit = byId('proposal-unit');
 const quantity = form.elements.namedItem('quantity');
+const unitPrice = form.elements.namedItem('unitPrice');
 const next = byId('proposal-next');
 const back = byId('proposal-back');
 const save = byId('proposal-save');
@@ -134,6 +135,24 @@ function quantityFactor() {
   return Number(unit.selectedOptions[0]?.dataset.factor || 1);
 }
 
+function quantityInProductUnit() {
+  return Number((Number(quantity.value) * quantityFactor()).toFixed(3));
+}
+
+function depositAmount(baseQuantity, price) {
+  if (!(baseQuantity >= 0.001 && baseQuantity < 1e15 && price >= 0.01 && price < 1e16)) return null;
+  const scaledInteger = (value, places) => {
+    const [whole, fraction = ''] = String(value).split('.');
+    return fraction.length <= places ? BigInt(whole + fraction.padEnd(places, '0')) : null;
+  };
+  // Match the API: round the total to two decimals, then round 10% to whole VND.
+  const quantityMillis = scaledInteger(baseQuantity, 3);
+  const priceCents = scaledInteger(price, 2);
+  if (quantityMillis === null || priceCents === null) return null;
+  const totalCents = (quantityMillis * priceCents + 500n) / 1000n;
+  return Number((totalCents + 500n) / 1000n);
+}
+
 function updateQuantityStep() {
   // The API stores quantities to three decimal places in the product unit.
   quantity.min = quantity.step = Number((0.001 / quantityFactor()).toPrecision(1));
@@ -156,7 +175,7 @@ function updateUnits(preferred) {
 function updateSummary(current, preferredUnit) {
   if (current?.id !== selected?.id || current?.unit !== selected?.unit) {
     quantity.value = '';
-    form.elements.namedItem('unitPrice').value = '';
+    unitPrice.value = '';
   }
   selected = current;
   updateUnits(preferredUnit);
@@ -184,6 +203,9 @@ function updateDateLimits() {
 
 function showStep(index, focus = true) {
   step = index;
+  if (step === 1) {
+    byId('proposal-deposit').value = money(depositAmount(quantityInProductUnit(), unitPrice.valueAsNumber));
+  }
   panels.forEach((panel, i) => { panel.hidden = i !== step; });
   steps.forEach((item, i) => {
     if (i === step) item.setAttribute('aria-current', 'step');
@@ -202,13 +224,12 @@ function readProposal() {
   const bodies = fields.getAll('articleBody');
   return {
     farmerId: selected.farmerId, productId: selected.id,
-    quantity: Number((Number(values.quantity) * quantityFactor()).toFixed(3)),
+    quantity: quantityInProductUnit(),
     ...(unit.value !== selected.unit && { quantityUnit: unit.value }),
-    unitPrice: Number(values.unitPrice),
+    unitPrice: unitPrice.valueAsNumber,
     validFrom: values.validFrom, validUntil: values.validUntil, deliveryDate: values.deliveryDate,
     deliveryTerms: writeContractTerms(fields.getAll('articleTitle').map((title, index) => ({ title, body: bodies[index] }))),
     paymentTerms: null,
-    depositAmount: Number(values.depositAmount),
   };
 }
 
@@ -251,10 +272,6 @@ async function advance(event) {
       notice(message, 'Tổng nội dung các điều khoản vượt quá 10.000 ký tự. Vui lòng rút gọn.', true);
       return;
     }
-    if (body.depositAmount > body.quantity * body.unitPrice) {
-      notice(message, 'Tiền cọc không được vượt quá giá trị hợp đồng.', true);
-      return;
-    }
     showReview(body);
     return;
   }
@@ -268,7 +285,8 @@ function showReview(body) {
     ['Bên mua', buyerParty?.name], ['Nhà cung cấp', selected.farmer], ['Sản phẩm', selected.name],
     ['Số lượng', body.quantityUnit ? quantity.value + ' ' + body.quantityUnit + ' (' + baseQuantity + ')' : baseQuantity],
     ['Đơn giá', money(body.unitPrice) + '/' + selected.unit],
-    ['Ngày giao dự kiến', date(body.deliveryDate)], ['Tiền cọc', money(body.depositAmount)],
+    ['Ngày giao dự kiến', date(body.deliveryDate)],
+    ['Tiền cọc (10%)', money(depositAmount(body.quantity, body.unitPrice))],
     ['Hiệu lực', dateRange(body.validFrom, body.validUntil)],
   ]);
   byId('proposal-review-terms').innerHTML = termsMarkup(body.deliveryTerms, body.paymentTerms);
@@ -365,7 +383,7 @@ async function loadDraft() {
         if (missingArticle() || [...panels[1].querySelectorAll('input, textarea')].some(field => !field.checkValidity())
           || readProposal().deliveryTerms.length > 10000) {
           showStep(1);
-          notice(message, 'Vui lòng kiểm tra điều khoản và thông tin giao hàng, hiệu lực, đặt cọc trước khi gửi.', true);
+          notice(message, 'Vui lòng kiểm tra điều khoản và thông tin giao hàng, hiệu lực trước khi gửi.', true);
         } else {
           showReview(readProposal());
         }

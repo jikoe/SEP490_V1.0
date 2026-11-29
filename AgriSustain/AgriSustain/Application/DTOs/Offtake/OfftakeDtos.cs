@@ -13,7 +13,7 @@ public sealed record OfftakeProposalRequest(
     DateOnly DeliveryDate,
     string? DeliveryTerms,
     string? PaymentTerms,
-    decimal DepositAmount
+    decimal DepositAmount = 0
 )
 {
     // Quantity and UnitPrice use the product unit. This field preserves the chosen input unit.

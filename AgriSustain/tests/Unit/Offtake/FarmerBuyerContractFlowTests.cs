@@ -26,7 +26,7 @@ public sealed class FarmerBuyerContractFlowTests
         var confirmation = store.Confirmation();
         var accepted = await store.Farmer.ConfirmTermsAsync(7, 10, confirmation, default);
         Assert.True(accepted.IsSuccess, accepted.Error?.Message);
-        Assert.Equal("Active", store.Contract.Status);
+        Assert.Equal("AwaitingDeposit", store.Contract.Status);
         Assert.Equal("Signed", store.Current.VersionStatus);
         Assert.Equal(2, store.Current.ContractSignatures.Count);
         Assert.Equal(4, store.Notices.Count);
@@ -36,6 +36,7 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal(2, store.Current.ContractSignatures.Count);
         Assert.Equal(4, store.Notices.Count);
 
+        store.RecordVerifiedDeposit();
         // Simulate reaching the scheduled delivery date before dispatching.
         store.Milestone.DueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
         var dispatch = store.Dispatch();
@@ -127,13 +128,14 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal(10, Assert.Single(farmerVersion.ContractLines).CommittedQuantity);
         Assert.Equal(12, Assert.Single(store.Current.ContractLines).CommittedQuantity);
         Assert.Equal(132000, store.Milestone.Amount);
+        Assert.Equal(13200, store.Contract.DepositAmount);
         Assert.Equal(revised.PaymentTerms, store.Contract.PaymentTerms);
         Assert.True((await store.Buyer.UpdateDraftAsync(10, draft.Version, revised, true, default)).Success);
         Assert.Equal(3, store.Contract.ContractVersions.Count);
         Assert.Equal(2, store.Notices.Count(x => x.UserId == 7 && x.PayloadJson!.Contains("offtake-proposal:10:3")));
         Assert.False((await store.Farmer.ConfirmTermsAsync(7, 10, staleConfirmation, default)).IsSuccess);
         Assert.True((await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default)).IsSuccess);
-        Assert.Equal("Active", store.Contract.Status);
+        Assert.Equal("AwaitingDeposit", store.Contract.Status);
     }
 
     [Fact]
@@ -188,7 +190,7 @@ public sealed class FarmerBuyerContractFlowTests
     public async Task RequiredDeposit_BlocksDispatchUntilVerified()
     {
         var store = new FlowStore();
-        await store.Submit(10000);
+        await store.Submit();
         var confirmed = await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default);
         Assert.True(confirmed.IsSuccess, confirmed.Error?.Message);
         Assert.Equal("AwaitingDeposit", store.Contract.Status);
@@ -230,14 +232,14 @@ public sealed class FarmerBuyerContractFlowTests
         public FarmerOfftakeContractService Farmer => new(this, new OfftakeContractRules(), this);
         public OfftakeService Buyer => new(this, this, this, this, TimeProvider.System, new AccountNotificationSettings(null));
 
-        public async Task Submit(decimal deposit = 0)
+        public async Task Submit()
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
             var request = new OfftakeProposalRequest(Guid.NewGuid(), 1, 2, 10, 10000,
                 today, today.AddDays(10), today.AddDays(3),
                 string.Join("\n\n", new[] { 1, 2, 3, 4, 6, 7, 8 }
                     .Select(n => $"Điều {n}: Điều khoản\nNội dung đã thống nhất.")),
-                "Thanh toán sau kiểm nhận.", deposit);
+                "Thanh toán sau kiểm nhận.");
             var result = await Buyer.ProposeAsync(request, default);
             Assert.True(result.Success, result.Message);
         }
@@ -279,14 +281,30 @@ public sealed class FarmerBuyerContractFlowTests
             });
         }
 
+        public void RecordVerifiedDeposit()
+        {
+            var deposit = Assert.Single(Current.ContractMilestones, m => m.MilestoneType == "Deposit");
+            deposit.PaymentStatus = "Paid";
+            deposit.PaidAmount = deposit.Amount;
+            Contract.PaymentTransactions.Add(new PaymentTransaction
+            {
+                PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded",
+                Amount = deposit.Amount, PaidAt = DateTime.UtcNow,
+                ContractDepositAllocations = [new() { Amount = deposit.Amount }]
+            });
+            Contract.Status = "Active";
+        }
+
         public void RecordVerifiedReceipt()
         {
             Milestone.PaymentStatus = "Paid";
-            Milestone.PaidAmount = 100000;
+            Milestone.PaidAmount = Milestone.Amount;
+            var allocation = Assert.Single(Assert.Single(Contract.PaymentTransactions).ContractDepositAllocations);
+            allocation.PaymentInvoiceAllocations.Add(new PaymentInvoiceAllocation { Amount = allocation.Amount });
             Contract.PaymentTransactions.Add(new PaymentTransaction
             {
                 PaymentPurpose = "ContractInstallment", PaymentStatus = "Succeeded",
-                Amount = 100000, PaidAt = DateTime.UtcNow
+                Amount = Milestone.Amount, PaidAt = DateTime.UtcNow
             });
         }
 
@@ -353,10 +371,11 @@ public sealed class FarmerBuyerContractFlowTests
                     line.ContractVersionId = version.ContractVersionId;
                     line.Product = new Product { ProductId = 2, ProductName = "Gạo", Unit = "kg" };
                 }
+                var milestoneId = version.VersionNo * 100;
                 foreach (var milestone in version.ContractMilestones.Concat(Contract.ContractMilestones.Where(m => m.ContractVersion == version)).Distinct())
                 {
                     if (!version.ContractMilestones.Contains(milestone)) version.ContractMilestones.Add(milestone);
-                    milestone.ContractMilestoneId = version.VersionNo * 100;
+                    milestone.ContractMilestoneId = milestoneId++;
                     milestone.ContractVersionId = version.ContractVersionId;
                     milestone.ContractLineId = milestone.ContractLine?.ContractLineId;
                 }

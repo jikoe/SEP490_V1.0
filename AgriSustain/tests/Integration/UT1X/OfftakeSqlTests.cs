@@ -239,9 +239,9 @@ public sealed class OfftakeSqlTests
         var service = new OfftakeService(new OfftakeRepository(db), new SqlUnitOfWork(db),
             new BuyerActor(fixture.BuyerId), new PersistenceErrorClassifier(), fixture.Clock, new AccountNotificationSettings(null));
         var request = new OfftakeProposalRequest(Guid.NewGuid(), farmerId, fixture.ProductId,
-            20, 25000, new(2026, 11, 1), new(2026, 12, 31), new(2026, 11, 20),
+            40, 25000, new(2026, 11, 1), new(2026, 12, 31), new(2026, 11, 20),
             string.Join("\n\n", new[] { 1, 2, 3, 4, 6, 7, 8 }.Select(n => $"Điều {n}: Điều khoản\n  Nội dung {n}")),
-            "Thanh toán khi nhận", 100000);
+            "Thanh toán khi nhận");
         var proposal = await service.ProposeAsync(request, default);
         Assert.True(proposal.Success, proposal.Message);
         var id = proposal.Data!.Id;
@@ -284,8 +284,8 @@ public sealed class OfftakeSqlTests
         var milestones = await db.ContractMilestones.Where(m => m.B2bcontractId == id).AsNoTracking().ToListAsync();
         var deposit = Assert.Single(milestones, m => m.MilestoneType == "Deposit");
         var delivery = Assert.Single(milestones, m => m.MilestoneType == "DeliveryAndPayment");
-        Assert.Equal(400000, delivery.Amount);
-        Assert.Equal(500000, milestones.Sum(m => m.Amount));
+        Assert.Equal(900000, delivery.Amount);
+        Assert.Equal(1000000, milestones.Sum(m => m.Amount));
         Assert.Equal(ContractPaymentRules.Reference(deposit.ContractMilestoneId), qr.Reference);
 
         var finance = fixture.As(financeUser.UserId, "FinanceStaff");

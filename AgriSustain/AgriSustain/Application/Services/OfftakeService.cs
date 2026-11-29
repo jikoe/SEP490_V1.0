@@ -42,12 +42,15 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     public async Task<Result<OfftakeProposalReceipt>> ProposeAsync(
         OfftakeProposalRequest request, CancellationToken ct, bool draft = false)
     {
-        if (!OfftakeProposalValidator.IsValid(request) || decimal.Truncate(request.DepositAmount) != request.DepositAmount)
+        if (WithCalculatedDeposit(request) is not { } proposal)
         {
             return Result<OfftakeProposalReceipt>.Fail(InvalidProposal);
         }
 
+        var legacyHash = Hash(Snapshot(request));
+        request = proposal;
         var snapshot = Snapshot(request);
+        var hash = Hash(snapshot);
         var code = "OFTC-" + Hash($"{actor.UserId}:{request.RequestId:N}")[..24];
         var now = clock.GetUtcNow().UtcDateTime;
         try
@@ -62,7 +65,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             {
                 return (draft ? existing.Status == "Draft" : existing.Status != "Draft")
                     && existing.ContractVersions.Any(x => x.VersionNo == 1
-                        && x.DocumentHash == Hash(snapshot))
+                        && (x.DocumentHash == hash || x.DocumentHash == legacyHash))
                     ? Result<OfftakeProposalReceipt>.Ok(new(existing.B2bcontractId, code))
                     : Result<OfftakeProposalReceipt>.Fail("Đề xuất đã được gửi với nội dung khác.", 409);
             }
@@ -89,7 +92,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 PaymentTerms = request.PaymentTerms?.Trim(), ValidFrom = request.ValidFrom,
                 ValidUntil = request.ValidUntil, CreatedAt = now
             };
-            var version = AddProposalVersion(contract, request, product, snapshot, Hash(snapshot), now);
+            var version = AddProposalVersion(contract, request, product, snapshot, hash, now);
             repository.Add(contract);
             await unitOfWork.SaveChangesAsync(ct);
             if (!draft)
@@ -145,10 +148,12 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     public async Task<Result<OfftakeProposalReceipt>> UpdateDraftAsync(long id, int version,
         OfftakeProposalRequest request, bool submit, CancellationToken ct)
     {
-        if (!OfftakeProposalValidator.IsValid(request) || decimal.Truncate(request.DepositAmount) != request.DepositAmount)
+        if (WithCalculatedDeposit(request) is not { } proposal)
         {
             return Result<OfftakeProposalReceipt>.Fail(InvalidProposal);
         }
+        var legacyHash = Hash(Snapshot(request));
+        request = proposal;
         var conflict = DraftConflict;
         try
         {
@@ -172,7 +177,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             if (submit && contract.Status == "PendingApproval"
                 && contract.CurrentVersionNo - (long)version is 0 or 1
                 && contract.ContractVersions.Any(v => v.VersionNo == contract.CurrentVersionNo
-                    && v.DocumentHash == hash && v.ContractSignatures.Any(s =>
+                    && (v.DocumentHash == hash || v.DocumentHash == legacyHash) && v.ContractSignatures.Any(s =>
                         s.SignedByUserId == actor.UserId && s.ConfirmationStatus == Confirmed)))
             {
                 return Result<OfftakeProposalReceipt>.Ok(receipt);
@@ -695,6 +700,18 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
 
     private static bool SupportsQuantityUnit(OfftakeProduct product, OfftakeProposalRequest request) =>
         request.QuantityUnit is null || product.QuantityUnits.Any(unit => unit.Unit == request.QuantityUnit);
+
+    private static OfftakeProposalRequest? WithCalculatedDeposit(OfftakeProposalRequest request)
+    {
+        var proposal = request with { DepositAmount = 0 };
+        if (!OfftakeProposalValidator.IsValid(proposal)) return null;
+
+        return proposal with
+        {
+            DepositAmount = decimal.Round(OfftakeProposalValidator.Total(proposal) * 0.10m, 0,
+                MidpointRounding.AwayFromZero)
+        };
+    }
 
     private static string Snapshot(OfftakeProposalRequest request) =>
         JsonSerializer.Serialize(request with
