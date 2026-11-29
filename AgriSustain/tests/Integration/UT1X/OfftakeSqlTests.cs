@@ -505,6 +505,7 @@ public sealed class OfftakeSqlTests
         using var inspected = await client.PostAsJsonAsync(inspection, input);
         Assert.True(inspected.IsSuccessStatusCode, await inspected.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(inspection, input)).StatusCode);
+        var farmerUrl = $"api/farmer/offtake-contracts/{contract.B2bcontractId}";
         if (discrepancy)
         {
             var ticket = Assert.Single((await BuyerDetail()).Discrepancies);
@@ -512,10 +513,11 @@ public sealed class OfftakeSqlTests
             fixture.As(fixture.OtherBuyerId, "WholesaleBuyer");
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{url}/evidence/{evidence.Id}")).StatusCode);
             fixture.Farmer();
-            var farmerUrl = $"api/farmer/offtake-contracts/{contract.B2bcontractId}";
             using var farmerEvidence = await client.GetAsync($"{farmerUrl}/evidence/{evidence.Id}");
             Assert.True(farmerEvidence.IsSuccessStatusCode, fixture.Errors.ToString());
             using var farmerDetail = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(farmerUrl));
+            Assert.Equal(FarmerBusinessMessages.Text("MSG156"),
+                farmerDetail.RootElement.GetProperty("completionMessage").GetString());
             var expectedVersion = farmerDetail.RootElement.GetProperty("version").GetString();
             using var replied = await client.PostAsJsonAsync($"{farmerUrl}/discrepancy", new ContractDiscrepancyResponseRequest
             {
@@ -581,8 +583,29 @@ public sealed class OfftakeSqlTests
         var paidInvoice = Assert.Single(paidDetail.Invoices);
         Assert.Equal("Paid", paidInvoice.Status);
         Assert.False(paidInvoice.CanPay);
-        Assert.Equal(discrepancy ? "Active" : "Completed", paidDetail.Status);
+        var expectedStatus = discrepancy ? "Active" : "Completed";
+        Assert.Equal(expectedStatus, paidDetail.Status);
         Assert.False(await db.PayoutItems.AnyAsync(p => p.ContractMilestoneId == milestone.ContractMilestoneId));
+
+        fixture.Farmer();
+        using var farmerAfterPayment = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(farmerUrl));
+        var projection = farmerAfterPayment.RootElement;
+        Assert.Equal(expectedStatus, projection.GetProperty("status").GetString());
+        Assert.Equal(FarmerBusinessMessages.Text(discrepancy ? "MSG-OC-02" : "MSG159"),
+            projection.GetProperty("completionMessage").GetString());
+        Assert.Equal(0, projection.GetProperty("payouts").GetArrayLength());
+
+        var completedAt = projection.GetProperty("completedAt");
+        if (discrepancy)
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, completedAt.ValueKind);
+        else
+            Assert.Equal(DateTimeKind.Utc, completedAt.GetDateTime().Kind);
+
+        using var refreshed = await client.PostAsync($"{farmerUrl}/progress", null);
+        Assert.True(refreshed.IsSuccessStatusCode, await refreshed.Content.ReadAsStringAsync());
+        using var refreshedDetail = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(farmerUrl));
+        Assert.Equal(expectedStatus, refreshedDetail.RootElement.GetProperty("status").GetString());
+        Assert.Equal(completedAt.GetRawText(), refreshedDetail.RootElement.GetProperty("completedAt").GetRawText());
         Assert.Equal(discrepancy ? 0 : 1, await db.AuditLogs.CountAsync(a => a.EntityType == "FarmerOfftakeContract"
             && a.EntityId == contract.B2bcontractId && a.Action == "Completed"));
         Assert.Equal(invoice.Amount, await db.PaymentInvoiceAllocations.AsNoTracking()

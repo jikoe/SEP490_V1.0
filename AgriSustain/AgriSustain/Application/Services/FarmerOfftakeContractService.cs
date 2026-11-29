@@ -594,7 +594,7 @@ public sealed class FarmerOfftakeContractService(
             context =>
             {
                 ApplyCompletion(context, actor, DateTime.UtcNow);
-                string code = context.Contract.Status == "Completed" ? "MSG159" : "MSG162";
+                string code = CompletionMessageCode(context);
                 return Task.FromResult(
                     FeatureResult<ContractActionResult>.Ok(
                         new(
@@ -825,6 +825,11 @@ public sealed class FarmerOfftakeContractService(
         );
     }
 
+    private static string CompletionMessageCode(OfftakeContext context) =>
+        context.Contract.Status == "Completed"
+            ? "MSG159"
+            : OfftakeContractRules.CompletionBlocker(context) ?? "MSG-OC-07";
+
     private static object Details(OfftakeContext context)
     {
         var contract = context.Contract;
@@ -840,6 +845,10 @@ public sealed class FarmerOfftakeContractService(
             code = contract.ContractNumber,
             contract.Status,
             contract.CurrentVersionNo,
+            completedAt = contract.CompletedAt is DateTime completedAt
+                ? (DateTime?)DateTime.SpecifyKind(completedAt, DateTimeKind.Utc)
+                : null,
+            completionMessage = FarmerBusinessMessages.Text(CompletionMessageCode(context)),
             contract.ValidFrom,
             contract.ValidUntil,
             contract.DepositAmount,
