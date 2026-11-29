@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Checkout;
 using AgriSustain.Application.Interfaces;
@@ -20,6 +21,8 @@ public sealed class CheckoutService(
     IShippingRateProvider shippingRates,
     IOrderFeeService? fees = null) : ICheckoutService
 {
+    private static readonly Regex VoucherCodeFormat = new("^[A-Z0-9]{4,20}$", RegexOptions.CultureInvariant);
+
     /// <summary>
     /// Opens the checkout screen: the selected cart lines with their current unit price, the customer's active
     /// delivery addresses (default first), the reward point balance and the vouchers the customer may pick. A farm voucher
@@ -97,6 +100,11 @@ public sealed class CheckoutService(
         var calculated = await CalculateAsync(request, cancellationToken);
         if (!calculated.IsSuccess)
         {
+            if (IsUnavailable(calculated.Error))
+            {
+                // MSG88: keep the deselected cart line.
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
             return calculated;
         }
         var quote = calculated.Value!;
@@ -137,6 +145,11 @@ public sealed class CheckoutService(
         var currentFees = await CurrentDeliveryFeesAsync(request, cancellationToken);
         if (!currentFees.IsSuccess)
         {
+            if (IsUnavailable(currentFees.Error))
+            {
+                // MSG88: no order is created, but the deselected cart line is kept.
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
             return UseCaseResult<OrderDto>.Failure(currentFees.Error!.Code, currentFees.Error.Message,
                 currentFees.Error.Kind);
         }
@@ -176,6 +189,12 @@ public sealed class CheckoutService(
             currentFees.Value ?? accepted.SellerDeliveryFees);
         if (!recalculated.IsSuccess)
         {
+            if (IsUnavailable(recalculated.Error))
+            {
+                // MSG88 at Step 11: nothing was reserved yet; only the deselected cart line is committed.
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
             return UseCaseResult<OrderDto>.Failure(recalculated.Error!.Code,
                 recalculated.Error.Message, recalculated.Error.Kind);
         }
@@ -362,7 +381,7 @@ public sealed class CheckoutService(
                 || product.FarmerProfile.VerificationStatus != "Approved"
                 || !product.ProductImages.Any(image => image.IsPrimary))
             {
-                return StockFailure(product.ProductName);
+                return StockFailure(item);
             }
             var needed = item.Quantity;
             var allocations = new List<BatchAllocation>();
@@ -389,13 +408,13 @@ public sealed class CheckoutService(
             }
             if (needed > 0)
             {
-                return StockFailure(product.ProductName);
+                return StockFailure(item);
             }
             var price = RetailPricing.UnitPrice(product,
                 item.Quantity);
             if (price <= 0 || price > product.BaseRetailPrice)
             {
-                return StockFailure(product.ProductName);
+                return StockFailure(item);
             }
             lines.Add(Line(item, allocations, price));
         }
@@ -455,8 +474,11 @@ public sealed class CheckoutService(
                 sellerDeliveryFees[sellerLines.Key] = shippingRate.Fee.Value;
             }
         }
-        var voucher = string.IsNullOrWhiteSpace(input.VoucherCode) ? null
-            : await repository.VoucherAsync(input.VoucherCode.Trim(), cancellationToken);
+        // BR-PV-01: a code is 4–20 characters A–Z / 0–9, stored in upper case. A code outside that format cannot
+        // exist, so it is not looked up and ends as an invalid voucher (MSG116) like any other unusable code.
+        var voucherCode = input.VoucherCode?.Trim().ToUpperInvariant();
+        var voucher = string.IsNullOrEmpty(voucherCode) || !VoucherCodeFormat.IsMatch(voucherCode) ? null
+            : await repository.VoucherAsync(voucherCode, cancellationToken);
         var voucherBase = voucher?.FarmerProfileId is long farmerId
             ? lines.Where(x => x.FarmerId == farmerId).Sum(x => x.Subtotal) : subtotal;
         var voucherDiscount = 0m;
@@ -727,13 +749,22 @@ public sealed class CheckoutService(
         "Chỉ khách hàng bán lẻ có tài khoản hoạt động được thanh toán.", "Forbidden");
 
     /// <summary>
-    /// 409 MSG88: the product cannot be delivered (not sellable or not enough valid stock).
+    /// 409 MSG88: the product cannot be delivered (not sellable or not enough valid stock). The cart line is
+    /// deselected so the Shopping Cart shows it unselected when the customer returns there; the caller saves it.
     /// </summary>
-    /// <param name="productName">Product to name in the message.</param>
+    /// <param name="item">Tracked cart line that failed.</param>
     /// <returns>Failure result.</returns>
-    private static UseCaseResult<CheckoutQuoteDto> StockFailure(string productName)
+    private static UseCaseResult<CheckoutQuoteDto> StockFailure(CartItem item)
     {
+        item.DeselectUnavailable();
         return UseCaseResult<CheckoutQuoteDto>.Failure("MSG88",
-            $"{productName} không đủ hàng hợp lệ để giao. Hãy cập nhật giỏ hàng.", "Conflict");
+            CartMessages.UnavailableAtCheckout(item.Product.ProductName), "Conflict");
     }
+
+    /// <summary>
+    /// True for MSG88, whose cart deselection must be saved even though no order is created.
+    /// </summary>
+    /// <param name="error">Failure of the calculation.</param>
+    /// <returns>True when the deselected cart line must be saved.</returns>
+    private static bool IsUnavailable(Error? error) => error?.Code == "MSG88";
 }

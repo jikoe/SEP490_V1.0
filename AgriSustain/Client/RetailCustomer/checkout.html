@@ -180,7 +180,7 @@
                         <div class="co-voucher-entry">
                           <label class="co-field">
                             Nhập mã voucher
-                            <input id="voucher-input" maxlength="100" placeholder="Ví dụ: WELCOME10" oninput="handleVoucherInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();applyVoucher(this.value);}">
+                            <input id="voucher-input" maxlength="20" placeholder="Ví dụ: WELCOME10" oninput="this.value = this.value.toUpperCase(); handleVoucherInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();applyVoucher(this.value);}">
                           </label>
                           <button type="button" id="btn-apply-voucher" class="co-btn-outline" disabled onclick="applyVoucher(document.getElementById('voucher-input').value)">Áp dụng</button>
                         </div>
@@ -846,7 +846,8 @@
     }
 
     function applyVoucher(code) {
-      const next = code.trim();
+      // BR-PV-01: codes are stored in upper case; the server answers MSG116 for a code it cannot apply.
+      const next = code.trim().toUpperCase();
       state.voucherInput = next;
       state.form.voucherCode = next;
       renderVoucherValue();
@@ -991,6 +992,8 @@
             state.quote = null;
             state.quotedFor = formKey;
             state.quoteError = { code: res.code, message: res.error || 'Không tính được phí giao hàng.' };
+            // Step 4: an unavailable item or insufficient stock -> MSG88 and back to the Shopping Cart.
+            if (res.code === 'MSG88') returnToCartUnavailable(state.quoteError.message);
           }
         } catch (err) {
           state.quote = null;
@@ -1198,10 +1201,20 @@
       modal.showModal();
     }
 
-    function closeConfirmModal() {
-      if (state.busy) return;
+    // force: close even while the placement request is still marked busy (its result is already known).
+    function closeConfirmModal(force = false) {
+      if (state.busy && !force) return;
       const modal = document.getElementById('modal-checkout-confirm');
       modal.close();
+    }
+
+    // UC-RC-02 Step 4 / Step 11: an unavailable item shows MSG88 and returns the customer to the Shopping Cart,
+    // where the item is shown deselected.
+    function returnToCartUnavailable(message) {
+      if (state.returningToCart) return;
+      state.returningToCart = true;
+      Utils.showToast(message, 'warning');
+      setTimeout(() => { window.location.href = 'cart.html'; }, 2500);
     }
 
     async function placeOrderAuthoritative(retry = false) {
@@ -1241,7 +1254,7 @@
           state.order = res.data;
           sessionStorage.removeItem(attemptStorage);
           sessionStorage.removeItem(quoteStorage);
-          closeConfirmModal();
+          closeConfirmModal(true);
           const result = res.data;
           // MSG119 (DBR-32): the same request was already processed; show it, then the existing order.
           if (result && result.isDuplicate) {
@@ -1265,10 +1278,13 @@
             sessionStorage.removeItem(attemptStorage);
             sessionStorage.removeItem(quoteStorage);
           }
-          // MSG123: the order could not be saved; nothing was kept (the transaction rolled back).
-          const message = res.status >= 500
-            ? 'Không thể lưu đơn hàng. Không có đơn hoặc giữ hàng nào được lưu; vui lòng tải lại và thử lại.'
+          // Step 12 / MSG123: the order could not be saved; no order or reservation was kept (the transaction
+          // rolled back) and the customer may retry.
+          const saveFailed = res.code === 'MSG123' || res.status >= 500;
+          const message = saveFailed
+            ? (res.code === 'MSG123' && res.error) || 'Không thể lưu đơn hàng. Vui lòng tải lại để kiểm tra thông tin mới nhất trước khi thử lại.'
             : res.error || 'Đặt hàng không thành công.';
+          // After MSG123 the confirmation stays open, so "Xác nhận và thanh toán" retries with a new request key.
           state.placeError = { message, retry: unknown };
 
           const modalErr = document.getElementById('confirm-modal-error');
@@ -1277,10 +1293,14 @@
             modalErr.style.display = 'block';
           }
 
-          // Step 11: changed price/fee, expired summary or a Goship failure on the re-quote sends the
-          // customer back to the recalculated summary (Steps 4-7).
-          if (['MSG88', 'MSG118', 'QUOTE_EXPIRED', 'MSG117', 'SHIPPING_RATE_UNAVAILABLE', 'PICKUP_ADDRESS_MISSING'].includes(res.code)) {
-            closeConfirmModal();
+          if (res.code === 'MSG88') {
+            // Step 11: an item is no longer available -> MSG88 and back to the Shopping Cart.
+            closeConfirmModal(true);
+            returnToCartUnavailable(message);
+          } else if (['MSG118', 'QUOTE_EXPIRED', 'MSG117', 'SHIPPING_RATE_UNAVAILABLE', 'PICKUP_ADDRESS_MISSING'].includes(res.code)) {
+            // Step 11: changed price/fee, expired summary (MSG-CO-04) or a Goship failure on the re-quote closes
+            // the confirmation and sends the customer back to the recalculated summary (Steps 4-7).
+            closeConfirmModal(true);
             triggerQuoteDebounced();
           }
         }

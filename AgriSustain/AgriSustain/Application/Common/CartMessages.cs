@@ -25,6 +25,11 @@ public static class CartMessages
         $"{productName} không thể mua (hết hàng, bị thu hồi, ngừng bán hoặc không còn đủ điều kiện bán). "
         + "Sản phẩm đã được bỏ chọn. Bạn có thể tiếp tục với các sản phẩm còn mua được hoặc xóa sản phẩm này khỏi giỏ hàng.";
 
+    // MSG88 as shown by checkout (UC-RC-02 Step 4 / Step 11): the customer is sent back to the Shopping Cart.
+    public static string UnavailableAtCheckout(string productName) =>
+        $"{productName} không thể mua (hết hàng, bị thu hồi, ngừng bán hoặc không còn đủ điều kiện bán). "
+        + "Sản phẩm đã được bỏ chọn. Vui lòng quay lại giỏ hàng để tiếp tục.";
+
     public static string InvalidQuantity(string unit) =>
         $"Nhập số lượng lớn hơn 0 theo bước bán cho phép của đơn vị {unit}. "
         + "Số lượng hợp lệ trước đó đã được giữ lại.";
