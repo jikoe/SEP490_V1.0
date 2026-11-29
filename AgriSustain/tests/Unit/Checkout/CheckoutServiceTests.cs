@@ -377,6 +377,74 @@ public sealed class CheckoutServiceTests
         Assert.Empty(_store.Orders);
     }
 
+    [Fact(DisplayName = "[UC-RC-02 #43] Unavailable item at quote shows MSG88 and deselects the cart line")]
+    public async Task Quote_UnavailableItem_Msg88DeselectsLine()
+    {
+        _orange.IsPublished = false;
+
+        var result = await Service().QuoteAsync(Input(), default);
+
+        Assert.Equal("MSG88", result.Error?.Code);
+        Assert.Contains("Sản phẩm đã được bỏ chọn. Vui lòng quay lại giỏ hàng", result.Error?.Message);
+        Assert.False(_store.Items.Single().IsSelected);
+        Assert.Empty(_store.Quotes);
+    }
+
+    [Fact(DisplayName = "[UC-RC-02 #44] Item hidden after quote: MSG88, no order, the deselection is committed")]
+    public async Task Place_ItemHiddenAfterQuote_Msg88DeselectsLine()
+    {
+        var quote = await QuotedAsync();
+        _orange.IsPublished = false;
+
+        var result = await Service().PlaceAsync(Place(quote.Id), default);
+
+        Assert.Equal("MSG88", result.Error?.Code);
+        Assert.Empty(_store.Orders);
+        Assert.Equal(0m, _batch.ReservedQuantity);
+        Assert.False(_store.Items.Single().IsSelected);
+    }
+
+    [Theory(DisplayName = "[UC-RC-02 #45] Voucher code outside BR-PV-01 format is dropped with MSG116")]
+    [InlineData("AB1")]
+    [InlineData("SALE-10")]
+    [InlineData("SALE 10")]
+    public async Task Quote_VoucherCodeBadFormat_Msg116(string code)
+    {
+        _store.Vouchers.Add(Voucher(endDate: T0.UtcDateTime.AddDays(5)));
+
+        var quote = await QuotedAsync(Input(voucher: code));
+
+        Assert.StartsWith("MSG116", quote.Warning);
+        Assert.Null(quote.Input.VoucherCode);
+        Assert.Equal(0m, quote.VoucherDiscount);
+    }
+
+    [Fact(DisplayName = "[UC-RC-02 #46] Voucher code is matched in upper case (BR-PV-01)")]
+    public async Task Quote_LowerCaseVoucherCode_Applied()
+    {
+        _store.Vouchers.Add(Voucher(endDate: T0.UtcDateTime.AddDays(5)));
+
+        var quote = await QuotedAsync(Input(voucher: " sale10 "));
+
+        Assert.Null(quote.Warning);
+        Assert.Equal("SALE10", quote.Input.VoucherCode);
+        Assert.Equal(8_000m, quote.VoucherDiscount);
+    }
+
+    [Theory(DisplayName = "[UC-RC-02 #47] Voucher code longer than 20 characters is a field error")]
+    [InlineData(20, true)]
+    [InlineData(21, false)]
+    public async Task Validator_VoucherCodeLength(int length, bool valid)
+    {
+        var result = await new CheckoutValidator().ValidateAsync(Input(voucher: new string('A', length)));
+
+        Assert.Equal(valid, result.IsValid);
+        if (!valid)
+        {
+            Assert.Contains(result.Errors, x => x.PropertyName == "VoucherCode");
+        }
+    }
+
     private static Voucher Voucher(DateTime endDate) => new()
     {
         VoucherId = 4, VoucherCode = "SALE10", DiscountType = "Percentage", DiscountValue = 10,
