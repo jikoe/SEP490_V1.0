@@ -19,6 +19,25 @@ public sealed class OfftakeProposalTests
         Assert.True(OfftakeProposalValidator.HasCompleteArticles(Proposal()));
     }
 
+    [Fact]
+    public async Task CalculatesDepositFromContractTotalOnCreateAndUpdate()
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        var proposal = Proposal() with { Quantity = 1, UnitPrice = 104.99m, DepositAmount = 1 };
+
+        var created = await service.ProposeAsync(proposal, default, draft: true);
+        Assert.True(created.Success, created.Message);
+        Assert.Equal(10m, store.Contract!.DepositAmount);
+
+        var updated = await service.UpdateDraftAsync(created.Data!.Id, 1,
+            proposal with { UnitPrice = 105m, DepositAmount = 0 }, true, default);
+        Assert.True(updated.Success, updated.Message);
+        Assert.Equal(11m, store.Contract.DepositAmount);
+        Assert.Equal(11m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
+            store.Contract.ContractVersions.Single().LineSnapshotJson!)!.DepositAmount);
+    }
+
     [Fact(DisplayName = "[UC-WB-05 #002] Reject incomplete terms without creating a proposal")]
     public async Task RejectsNewProposalWithMissingArticle()
     {
@@ -136,7 +155,7 @@ public sealed class OfftakeProposalTests
         var proposal = Proposal();
 
         var created = await service.ProposeAsync(proposal, default);
-        var repeated = await service.ProposeAsync(proposal, default);
+        var repeated = await service.ProposeAsync(proposal with { DepositAmount = 0 }, default);
         var changed = await service.ProposeAsync(proposal with { Quantity = 12 }, default);
 
         Assert.Equal(201, created.StatusCode);
