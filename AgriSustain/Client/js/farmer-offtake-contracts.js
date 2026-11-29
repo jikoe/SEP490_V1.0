@@ -218,10 +218,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         ? `${statusLabel(termination.requestStatus)} · ${termination.reason}`
         : ui.m.noTermination,
     );
-    text("#completionState", row.status === "Completed" ? statusLabel(row.status) : ui.m.pending);
+    text("#contractCompletionStatus", statusLabel(row.status));
+    text("#completionState", row.completionMessage);
+    text("#contractCompletedAt", row.completedAt ? ui.date(row.completedAt) : "");
     ui.kv("#financialProgress", [
       [
-        "Khoản thu được xác minh",
+        "Thanh toán của bên mua",
         row.payments
           .map(
             (item) =>
@@ -239,17 +241,21 @@ document.addEventListener("DOMContentLoaded", async () => {
           .join("\n") || ui.m.noRecords,
       ],
       [
-        "Chi trả",
+        "Chi trả cho nông dân",
         row.payouts
           .map(
             (item) =>
               `${item.payoutCode}: ${money(item.netAmount)} · ${statusLabel(item.payoutStatus)} · ${item.bankTransferRef || "—"}`,
           )
-          .join("\n") || ui.m.noRecords,
+          .join("\n") || ui.m.noContractPayout,
       ],
     ]);
+    const history = [...row.history];
+    if (row.completedAt && !history.some((item) => item.action === "Completed")) {
+      history.unshift({ action: "Completed", occurredAt: row.completedAt });
+    }
     $("#contractHistory").innerHTML =
-      row.history
+      history
         .map((item) => {
           let input = null;
           try {
@@ -266,7 +272,10 @@ document.addEventListener("DOMContentLoaded", async () => {
           ]
             .filter(Boolean)
             .join(" · ");
-          return `<li>${ui.date(item.occurredAt)} · ${ui.escape(ui.label(item.action))}<p>${ui.escape(description)}</p></li>`;
+          const completed = item.action === "Completed";
+          const title = completed ? ui.m.contractCompleted : ui.label(item.action);
+          const occurredAt = completed ? (row.completedAt ?? item.occurredAt) : item.occurredAt;
+          return `<li>${ui.date(occurredAt)} · ${ui.escape(title)}<p>${ui.escape(description)}</p></li>`;
         })
         .join("") || `<li>${ui.escape(ui.m.noRecords)}</li>`;
     syncButtons();

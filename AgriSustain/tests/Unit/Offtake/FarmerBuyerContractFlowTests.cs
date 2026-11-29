@@ -69,6 +69,15 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal("Completed", store.Contract.Status);
         Assert.Empty(store.Context.Payouts);
         Assert.NotNull(store.Contract.CompletedAt);
+        Assert.Equal(FarmerBusinessMessages.Text("MSG159"), completed.Value!.Message);
+        var detail = await store.Farmer.GetContextAsync(7, 10, default);
+        Assert.True(detail.IsSuccess, detail.Error?.Message);
+        var farmerView = JsonSerializer.SerializeToElement(detail.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal("Completed", farmerView.GetProperty("status").GetString());
+        Assert.Equal(store.Contract.CompletedAt.Value, farmerView.GetProperty("completedAt").GetDateTime());
+        Assert.Equal(DateTimeKind.Utc, farmerView.GetProperty("completedAt").GetDateTime().Kind);
+        Assert.Equal(FarmerBusinessMessages.Text("MSG159"), farmerView.GetProperty("completionMessage").GetString());
+        Assert.Equal(0, farmerView.GetProperty("payouts").GetArrayLength());
         Assert.Equal(5, store.Contract.FarmerProfile.ReputationScore);
         Assert.Equal(4, store.Notices.Count(n => n.Content.Contains("MSG159")
             || n.Title.Contains(store.Contract.ContractNumber) && n.PayloadJson!.Contains("Completed")));

@@ -43,7 +43,7 @@ public static class FarmerBusinessMessages
         ["MSG157"] = "Đang hiển thị kết quả thống nhất đã được ghi nhận.",
         ["MSG158"] = "Đã chuyển đề nghị xem xét tranh chấp đến người có thẩm quyền.",
         ["MSG159"] =
-            "Hợp đồng đã hoàn tất các nghĩa vụ giao hàng và tài chính; uy tín được cập nhật theo kết quả ghi nhận.",
+            "Hợp đồng đã hoàn thành. Bên mua đã kiểm nhận đủ hàng và hệ thống đã xác minh thanh toán đầy đủ.",
         ["MSG160"] = "Đề nghị chấm dứt đã được phê duyệt và hoàn tất quyết toán.",
         ["MSG161"] = "Đề nghị chấm dứt đã bị từ chối; điều khoản hiện tại được giữ nguyên.",
         ["MSG162"] =
@@ -51,6 +51,12 @@ public static class FarmerBusinessMessages
         ["MSG163"] = "Điều khoản đã có phiên bản mới. Vui lòng tải lại trước khi xác nhận.",
         ["MSG-OC-01"] =
             "Đã gửi giải trình và bằng chứng chênh lệch. Phản hồi không tự thay đổi kết quả nghiệm thu.",
+        ["MSG-OC-02"] = "Hợp đồng còn hàng chưa được bên mua kiểm nhận hoặc chấp nhận đủ.",
+        ["MSG-OC-03"] = "Hợp đồng còn hóa đơn hoặc khoản bên mua phải thanh toán chưa được xác minh đầy đủ.",
+        ["MSG-OC-04"] = "Tiền cọc còn chờ áp dụng vào hóa đơn hoặc xử lý hoàn tiền.",
+        ["MSG-OC-05"] = "Hợp đồng còn khoản hoàn tiền đang xử lý.",
+        ["MSG-OC-06"] = "Hợp đồng có đề nghị chấm dứt đang chờ xem xét.",
+        ["MSG-OC-07"] = "Hệ thống chưa ghi nhận hợp đồng hoàn thành.",
         ["MSG-BIZ-01"] =
             "Thao tác đã được lưu. Một kênh thông báo chưa gửi được và sẽ được thử lại.",
     };

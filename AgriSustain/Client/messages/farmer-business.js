@@ -25,6 +25,8 @@ const FarmerBusinessMessages = {
   emptyContracts: "Không có hợp đồng phù hợp với bộ lọc.",
   emptyRevenue: "Không có dữ liệu doanh thu phù hợp với tiêu chí đã chọn.",
   pending: "Khoản tiền đang chờ xử lý, chưa phải chuyển khoản hoàn tất.",
+  contractCompleted: "Hợp đồng hoàn thành",
+  noContractPayout: "Chưa ghi nhận khoản chi trả cho nông dân.",
   noTermination: "Chưa có đề nghị chấm dứt. Gửi đề nghị không làm hợp đồng chấm dứt ngay.",
   noAgreement:
     "Chưa có kết quả thống nhất được ghi nhận. Phản hồi không tự thay đổi kết quả nghiệm thu.",

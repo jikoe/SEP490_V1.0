@@ -348,30 +348,23 @@ public sealed class OfftakeContractRules
         && stockQuantity is > 0 and <= 999999999999999m
         && decimal.Round(stockQuantity, 3) == stockQuantity;
 
-    public bool CanComplete(OfftakeContext context)
+    public bool CanComplete(OfftakeContext context) => CompletionBlocker(context) is null;
+
+    public static string? CompletionBlocker(OfftakeContext context)
     {
+        if (context.Contract.Status != "Active")
+            return "MSG-OC-07";
+        if (context.Disputes.Any(OpenDispute))
+            return "MSG156";
+        if (context.Contract.ContractTerminationRequest?.RequestStatus is "Pending" or "PendingReview")
+            return "MSG-OC-06";
+
         var milestones = Milestones(context).ToList();
-        if (
-            context.Contract.Status != "Active"
-            || milestones.Count == 0
-            || context.Disputes.Any(OpenDispute)
-            || context.Contract.ContractTerminationRequest?.RequestStatus
-                is "Pending"
-                    or "PendingReview"
-        )
-            return false;
-        if (
-            milestones.Any(x =>
-                (
-                    x.DeliveryQuantity > 0
-                    && (
-                        x.AcceptedQuantity < x.DeliveryQuantity
-                        || x.DeliveredQuantity < x.AcceptedQuantity
-                    )
-                ) || (x.Amount > 0 && x.PaymentStatus != "Paid")
-            )
-        )
-            return false;
+        if (milestones.Count == 0 || milestones.Any(x =>
+            x.DeliveryQuantity > 0
+            && (x.AcceptedQuantity < x.DeliveryQuantity || x.DeliveredQuantity < x.AcceptedQuantity)))
+            return "MSG-OC-02";
+
         var items = milestones
             .SelectMany(x => x.Shipments)
             .SelectMany(x => x.ShipmentItems)
@@ -386,20 +379,23 @@ public sealed class OfftakeContractRules
                 || x.ReceivedQuantity > x.ShippedQuantity
             )
         )
-            return false;
+            return "MSG-OC-02";
         if (
             context.Refunds.Any(x =>
                 x.RefundStatus
                     is not ("Success" or "Successful" or "Succeeded" or "Completed" or "Rejected")
             )
         )
-            return false;
+            return "MSG-OC-05";
         if (
             milestones.Any(x =>
                 x.AcceptedQuantity > 0 && !x.Invoices.Any(i => i.InvoiceStatus != "Cancelled")
             )
         )
-            return false;
+            return "MSG-OC-03";
+        if (milestones.Any(x => x.Amount > 0 && x.PaymentStatus != "Paid"))
+            return "MSG-OC-03";
+
         decimal invoiced = milestones
             .SelectMany(x => x.Invoices)
             .Where(x => x.InvoiceStatus != "Cancelled")
@@ -411,11 +407,11 @@ public sealed class OfftakeContractRules
             .Refunds.Where(x => Verified(x.RefundStatus) && x.ProcessedAt != null)
             .Sum(x => x.Amount);
         if (invoiced > verifiedReceipts - completedRefunds)
-            return false;
+            return "MSG-OC-03";
         decimal applied = context
             .Contract.PaymentTransactions.SelectMany(x => x.ContractDepositAllocations)
             .Sum(x => x.PaymentInvoiceAllocations.Sum(a => a.Amount));
         decimal refunded = context.Refunds.Where(x => Verified(x.RefundStatus)).Sum(x => x.Amount);
-        return DepositPaid(context) <= applied + refunded;
+        return DepositPaid(context) <= applied + refunded ? null : "MSG-OC-04";
     }
 }

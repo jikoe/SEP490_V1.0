@@ -270,14 +270,16 @@ public sealed class FarmerOfftakeContractTests
     }
 
     [Theory]
-    [InlineData("undelivered")]
-    [InlineData("unpaid")]
-    [InlineData("inspection-pending")]
-    [InlineData("refund-pending")]
-    [InlineData("termination-pending")]
-    [InlineData("missing-invoice")]
-    [InlineData("insufficient-receipts")]
-    public async Task OpenObligationsPreventAutomaticCompletion(string obligation)
+    [InlineData("undelivered", "MSG-OC-02")]
+    [InlineData("unpaid", "MSG-OC-03")]
+    [InlineData("inspection-pending", "MSG-OC-02")]
+    [InlineData("refund-pending", "MSG-OC-05")]
+    [InlineData("termination-pending", "MSG-OC-06")]
+    [InlineData("missing-invoice", "MSG-OC-03")]
+    [InlineData("insufficient-receipts", "MSG-OC-03")]
+    [InlineData("deposit-unapplied", "MSG-OC-04")]
+    [InlineData("open-dispute", "MSG156")]
+    public async Task OpenObligationsPreventAutomaticCompletion(string obligation, string expectedCode)
     {
         var f = new Fixture();
         f.Milestone.DeliveredQuantity = 10;
@@ -312,12 +314,26 @@ public sealed class FarmerOfftakeContractTests
                 break;
             case "missing-invoice": f.Milestone.Invoices.Clear(); break;
             case "insufficient-receipts": Assert.Single(context.Contract.PaymentTransactions).Amount = 999; break;
+            case "deposit-unapplied":
+                context.Contract.PaymentTransactions.Add(new()
+                {
+                    PaymentPurpose = "ContractDeposit",
+                    PaymentStatus = "Success",
+                    Amount = 100,
+                    PaidAt = DateTime.UtcNow
+                });
+                break;
+            case "open-dispute": context.Disputes.Add(new() { TicketStatus = "Open" }); break;
         }
+
+        Assert.Equal(expectedCode, OfftakeContractRules.CompletionBlocker(context));
 
         var result = await f.Service.GetFulfillmentProgressAsync(7, 10, default);
 
-        Assert.True(result.IsSuccess);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(FarmerBusinessMessages.Text(expectedCode), result.Value!.Message);
         Assert.Equal("Active", context.Contract.Status);
+        Assert.Null(context.Contract.CompletedAt);
         Assert.Empty(context.History);
         Assert.Empty(f.Notifications);
     }
