@@ -387,7 +387,7 @@
           <strong>Số lượng phân bổ</strong><span>${esc(b.quantity)}</span>
         </div>
         <div class="modal-actions">
-          ${b.traceabilityUrl ? `<a href="${esc(b.traceabilityUrl)}" target="_blank" rel="noopener noreferrer">Mở trang truy xuất</a>` : ''}
+          ${b.traceabilityUrl ? `<a href="${esc(Utils.getTraceabilityPageUrl(b.batchCode))}">Mở trang truy xuất</a>` : ''}
           <button type="button" onclick="document.getElementById('batch-modal').close()">Đóng</button>
         </div>`;
       document.getElementById('batch-modal').showModal();

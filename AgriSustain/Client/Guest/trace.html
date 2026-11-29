@@ -7,51 +7,59 @@
   <link rel="stylesheet" href="../css/style.css">
   <link rel="stylesheet" href="../css/components.css">
   <link rel="stylesheet" href="../css/account.css">
-  <style>.err { color: #b3261e; font-size: 12px; }</style>
+  <style>
+    .marketplace.trace-header { min-height: 0; }
+    .trace-product-card { display: grid; }
+    .trace-product-card:has(> img) { grid-template-columns: 290px minmax(0, 1fr); }
+    .trace-details { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 22px; margin-top: 24px; align-items: start; }
+    @media (max-width: 760px) {
+      .trace-product-card:has(> img), .trace-details { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <aside id="app-sidebar" class="sidebar" style="display:none;"></aside>
-    <div class="workspace no-sidebar">
-      <header id="app-header"></header>
-      <main>
-        <div class="acc-page" style="padding-top:8px;">
-          <div class="acc-crumb">Trang chủ / Truy xuất nguồn gốc</div>
-          <p style="color:#1e6546; font-size:11px; font-weight:700; margin:4px 0;">⌗ MINH BẠCH NGUỒN GỐC · AN TÂM LỰA CHỌN</p>
-          <h1 class="acc-title" style="font-size:36px;">Tra cứu nguồn gốc sản phẩm</h1>
-          <p class="acc-sub">Nhập mã lô hoặc dán đường dẫn từ mã QR trên bao bì sản phẩm</p>
-          <form id="trace-form" style="margin-bottom:24px;">
-            <label class="field" style="color:#1c2e24; font-weight:600; margin:0;"><span>Mã lô sản phẩm</span>
-              <div style="display:flex; gap:10px;">
-                <div style="flex:1; position:relative;">
-                  <span style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#6d7b72;">🔍</span>
-                  <input id="trace-code" maxlength="300" placeholder="VD: BATCH-DL-001" style="padding:13px 40px; border-radius:10px;">
-                  <button type="button" id="trace-clear" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:0; background:none; font-size:18px; color:#6d7b72; display:none;">×</button>
-                </div>
-                <button type="submit" class="acc-btn primary" id="trace-btn" style="padding:0 22px; border-radius:10px;">🔍 Tra cứu</button>
-              </div></label>
-          </form>
-          <div id="trace-result"></div>
-        </div>
-
-        <dialog id="cert-modal" style="width:620px; padding:0;">
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:22px 26px; border-bottom:1px solid #e3e8e2;">
-            <h2 style="margin:0; font-size:18px; font-weight:500;">Chi tiết chứng chỉ</h2>
-            <button type="button" class="acc-btn" onclick="document.getElementById('cert-modal').close()">×</button>
-          </div>
-          <div id="cert-body" style="padding:22px 26px;"></div>
-          <div style="display:flex; justify-content:flex-end; padding:16px 26px; border-top:1px solid #e3e8e2;">
-            <button type="button" class="acc-btn" onclick="document.getElementById('cert-modal').close()">Đóng</button>
-          </div>
-        </dialog>
-      </main>
-    </div>
+  <div class="marketplace trace-header">
+    <header id="marketplace-header" class="mkt-header"></header>
   </div>
+  <main>
+    <div class="acc-page" style="padding-top:8px;">
+      <div class="acc-crumb">Trang chủ / Truy xuất nguồn gốc</div>
+      <p style="color:#1e6546; font-size:11px; font-weight:700; margin:4px 0;">⌗ MINH BẠCH NGUỒN GỐC · AN TÂM LỰA CHỌN</p>
+      <h1 class="acc-title" style="font-size:36px;">Tra cứu nguồn gốc sản phẩm</h1>
+      <p class="acc-sub">Nhập mã lô hoặc dán đường dẫn từ mã QR trên bao bì sản phẩm</p>
+      <form id="trace-form" style="margin-bottom:24px;">
+        <label class="field" style="color:#1c2e24; font-weight:600; margin:0;"><span>Mã lô sản phẩm</span>
+          <div style="display:flex; gap:10px;">
+            <div style="flex:1; position:relative;">
+              <span style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#6d7b72;">🔍</span>
+              <input id="trace-code" maxlength="300" placeholder="VD: BATCH-DL-001" style="padding:13px 40px; border-radius:10px;">
+              <button type="button" id="trace-clear" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:0; background:none; font-size:18px; color:#6d7b72; display:none;">×</button>
+            </div>
+            <button type="submit" class="acc-btn primary" id="trace-btn" style="padding:0 22px; border-radius:10px;">🔍 Tra cứu</button>
+          </div></label>
+      </form>
+      <div id="trace-result"></div>
+    </div>
+
+    <dialog id="cert-modal" style="width:620px; padding:0;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:22px 26px; border-bottom:1px solid #e3e8e2;">
+        <h2 style="margin:0; font-size:18px; font-weight:500;">Chi tiết chứng chỉ</h2>
+        <button type="button" class="acc-btn" onclick="document.getElementById('cert-modal').close()">×</button>
+      </div>
+      <div id="cert-body" style="padding:22px 26px;"></div>
+      <div style="display:flex; justify-content:flex-end; padding:16px 26px; border-top:1px solid #e3e8e2;">
+        <button type="button" class="acc-btn" onclick="document.getElementById('cert-modal').close()">Đóng</button>
+      </div>
+    </dialog>
+  </main>
   <script src="../js/config.js"></script>
   <script src="../js/utils.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
-  <script src="../js/components.js"></script>
+  <script type="module">
+    import { renderMarketplaceHeader } from '../js/marketplace-header.js';
+    renderMarketplaceHeader();
+  </script>
   <script>
     /* UC-TRC-01 View Product Traceability – public, read-only, layout of Figma SCR-TRC-01. ?code=... looks up directly. */
     const esc = (v) => Utils.escapeHtml(v == null ? '' : String(v));
@@ -60,7 +68,7 @@
     let certs = [];
 
     function headerCard(r, revoked) {
-      return `<div class="acc-card" style="padding:0; display:grid; grid-template-columns:${r.productImageUrl ? '290px 1fr' : '1fr'}; overflow:hidden;">
+      return `<div class="acc-card trace-product-card" style="padding:0; overflow:hidden;">
         ${r.productImageUrl ? `<img src="${esc(r.productImageUrl)}" alt="${esc(r.productName)}" style="width:100%; height:100%; min-height:240px; object-fit:cover;">` : ''}
         <div style="padding:26px 28px;">
           ${revoked ? '<span style="background:#fde8e6; color:#a33b2c; border-radius:999px; padding:4px 10px; font-size:11px; font-weight:600;">⛨ Lô đã thu hồi</span>'
@@ -112,7 +120,7 @@
           <strong style="color:#1e5a3c;">✓ Đã tìm thấy thông tin nguồn gốc</strong>
           <span class="acc-hint">Lượt tra cứu: ${esc(r.scanCount)}</span></div>
         ${headerCard(r, false)}
-        <div style="display:grid; grid-template-columns:1.75fr 1fr; gap:22px; margin-top:24px; align-items:start;">
+        <div class="trace-details">
           <div class="acc-card">
             <h2 style="font-size:20px; font-weight:400;">Nhật ký canh tác</h2>
             <p class="acc-desc">Một hành trình được ghi lại, từ hạt giống đến thu hoạch.</p>

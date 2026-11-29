@@ -20,6 +20,10 @@ const Utils = {
     return '';
   },
 
+  getTraceabilityPageUrl(batchCode) {
+    return `${this.getRootPath()}Guest/trace.html?code=${encodeURIComponent(batchCode)}`;
+  },
+
   /**
    * Display floating Toast Notification matching Frontend 1:1
    */

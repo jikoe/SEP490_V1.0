@@ -1,28 +1,12 @@
-import { request, localTime, safeUrl } from './page-ui.js';
-import { esc, icon, productImage, account, updateCartBadge, price, rating, bindImageFallback, addProduct, isWholesaleBuyer } from './marketplace-ui.js';
+import { request, localTime } from './page-ui.js';
+import { esc, icon, productImage, price, rating, bindImageFallback, addProduct, isWholesaleBuyer } from './marketplace-ui.js';
+import { renderMarketplaceHeader } from './marketplace-header.js';
 
 const container = document.getElementById('mkt-detail-container');
 const id = new URLSearchParams(location.search).get('id');
 let detail;
 let imageIndex = 0;
-account(); updateCartBadge();
-const search = document.getElementById('mkt-search-input');
-let searchTimer;
-let composing = false;
-function handleSearch(event) {
-  event?.preventDefault();
-  clearTimeout(searchTimer);
-  location.href = `index.html?${new URLSearchParams({ keyword: search.value.trim() })}`;
-}
-window.handleSearch = handleSearch;
-search.addEventListener('input', () => {
-  document.getElementById('mkt-search-clear').hidden = !search.value;
-  clearTimeout(searchTimer);
-  if (!composing && search.value.trim()) searchTimer = setTimeout(handleSearch, 500);
-});
-search.addEventListener('compositionstart', () => { composing = true; clearTimeout(searchTimer); });
-search.addEventListener('compositionend', () => { composing = false; search.dispatchEvent(new Event('input')); });
-document.getElementById('mkt-search-clear').addEventListener('click', () => { search.value = ''; clearTimeout(searchTimer); search.focus(); });
+renderMarketplaceHeader();
 const dateLabel = date => date ? date.split('-').reverse().join('/') : 'Chưa cập nhật';
 function gallery() {
   const images = detail.images;
@@ -51,7 +35,14 @@ function renderTab(tab) {
       ${certificates.length ? `<h2>Chứng nhận đã xác thực</h2><ul class="mkt-certificates">${certificates.map(cert => `<li>${icon('check')}<div><strong>${esc(cert.type)}</strong> · ${esc(cert.number)}<p>${esc(cert.issuedBy)}${cert.expiryDate ? ` · Hết hạn: ${dateLabel(cert.expiryDate)}` : ''}</p></div></li>`).join('')}</ul>` : ''}</div>
       <section class="mkt-specifications"><h2>${icon('grid')}Thông số sản phẩm</h2><dl><dt>Loại sản phẩm</dt><dd>${esc(product.category)}</dd><dt>Xuất xứ</dt><dd>${esc(product.region || 'Chưa cập nhật')}</dd><dt>Đơn vị</dt><dd>${esc(product.unit)}</dd><dt>Tồn kho</dt><dd>${product.availableQuantity} ${esc(product.unit)}</dd>
       ${batch?.variety ? `<dt>Giống</dt><dd>${esc(batch.variety)}</dd>` : ''}${batch?.harvestDate ? `<dt>Thu hoạch</dt><dd>${dateLabel(batch.harvestDate)}</dd>` : ''}${batch?.expirationDate ? `<dt>Hạn sử dụng</dt><dd>${dateLabel(batch.expirationDate)}</dd>` : ''}</dl></section></div>
-      ${batches.length ? `<section class="mkt-batches"><h2>Lô hàng & truy xuất nguồn gốc</h2>${batches.map(batch => `<article><div><h3>${esc(batch.code)}</h3><p>${esc(batch.season)} · ${batch.availableQuantity} ${esc(product.unit)} khả dụng</p>${batch.qualityNotes ? `<p>${esc(batch.qualityNotes)}</p>` : ''}</div>${safeUrl(batch.traceabilityUrl) ? `<a href="${esc(safeUrl(batch.traceabilityUrl))}" target="_blank" rel="noopener noreferrer">Xem truy xuất →</a>` : ''}</article>`).join('')}</section>` : ''}`;
+      ${batches.length ? `<section class="mkt-batches"><h2>Lô hàng & truy xuất nguồn gốc</h2>
+        ${batches.map(batch => `<article>
+          <div><h3>${esc(batch.code)}</h3><p>${esc(batch.season)} · ${batch.availableQuantity} ${esc(product.unit)} khả dụng</p>
+            ${batch.qualityNotes ? `<p>${esc(batch.qualityNotes)}</p>` : ''}
+          </div>
+          ${batch.traceabilityUrl ? `<a href="${esc(Utils.getTraceabilityPageUrl(batch.code))}">Xem truy xuất →</a>` : ''}
+        </article>`).join('')}
+      </section>` : ''}`;
   } else if (tab === 'reviews') {
     target.innerHTML = `<section><h2>Đánh giá từ khách hàng</h2>${rating(product)}${!reviews.length ? '<p>Chưa có đánh giá từ khách hàng đã mua sản phẩm.</p>' : `<p>Hiển thị ${reviews.length} đánh giá mới nhất trong ${product.reviewCount} đánh giá.</p>${reviews.map(review => `<article class="mkt-review"><h3>${esc(review.author)}</h3><span class="mkt-review-stars" aria-label="${review.rating} trên 5 sao">${'★'.repeat(Math.max(0, Math.min(5, review.rating)))}</span><span> · Đã mua hàng · ${esc(localTime(review.date))}</span><p>${esc(review.comment || 'Khách hàng đã đánh giá sản phẩm.')}</p></article>`).join('')}`}</section>`;
   } else {
