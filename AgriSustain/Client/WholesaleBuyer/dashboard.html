@@ -226,6 +226,7 @@
         </div>
       </div>
 
+      <p><a id="dash-detail-contract-link" hidden>Xem đợt giao và hóa đơn hợp đồng →</a></p>
       <div id="dash-detail-sepay-box" style="background:#eaf5ee; border:1px solid #a7f3d0; border-radius:10px; padding:14px 16px; margin:12px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div>
           <strong style="color:#064e3b; font-size:14px;">⏳ Đơn hàng sỉ đang chờ thanh toán SePay QR</strong>
@@ -293,6 +294,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/order-payment-display.js"></script>
   <script>
     let allWholesaleOrders = [];
 
@@ -390,7 +392,7 @@
         const isPaid = o.paymentStatus === 'Paid';
         const isCancelled = o.paymentStatus === 'Cancelled' || o.orderStatus === 'Cancelled';
         const badgeClass = isPaid ? 'paid' : (isCancelled ? 'cancelled' : 'unpaid');
-        const badgeLabel = isPaid ? '✓ Đã thanh toán SePay' : (isCancelled ? '✕ Đã hủy (Quá hạn TT)' : '⏳ Chờ thanh toán QR');
+        const badgeLabel = orderPaymentDisplay.label(o, '✓ Đã thanh toán SePay', '⏳ Chờ thanh toán QR');
         const dateStr = o.orderDate ? new Date(o.orderDate).toLocaleDateString('vi-VN') : '--';
         return `
           <tr class="clickable-row" onclick="openDashOrderDetail('${o.orderCode}')">
@@ -410,7 +412,7 @@
                 <button type="button" onclick="openDashOrderDetail('${o.orderCode}')" style="padding:5px 10px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; font-size:12px; font-weight:700; cursor:pointer; color:#0f172a;">
                   🔍 Chi tiết
                 </button>
-                ${(!isPaid && !isCancelled) ? `
+                ${orderPaymentDisplay.canPayWholesale(o) ? `
                   <button type="button" onclick="goToSePayPayment('${o.orderCode}', ${o.finalAmount})" style="padding:5px 10px; border-radius:6px; border:none; background:#1e6546; color:#fff; font-size:12px; font-weight:700; cursor:pointer;">
                     💳 TT SePay
                   </button>
@@ -433,7 +435,7 @@
       document.getElementById('dash-detail-farm-addr').textContent = `📍 ${o.farmAddress || 'Việt Nam'}`;
 
       const payBadge = document.getElementById('dash-detail-pay-badge');
-      payBadge.textContent = isPaid ? '✓ Đã thanh toán SePay' : (isCancelled ? '✕ Đã hủy (Quá hạn TT)' : '⏳ Chờ thanh toán QR SePay');
+      payBadge.textContent = orderPaymentDisplay.label(o, '✓ Đã thanh toán SePay', '⏳ Chờ thanh toán QR SePay');
       payBadge.className = `ws-pay-badge ${isPaid ? 'paid' : (isCancelled ? 'cancelled' : 'unpaid')}`;
 
       document.getElementById('dash-detail-date').textContent = o.orderDate ? new Date(o.orderDate).toLocaleDateString('vi-VN') : '--';
@@ -456,8 +458,11 @@
 
       document.getElementById('dash-detail-reorder-link').href = `wholesale-order.html?productId=${o.productId || 1}`;
 
+      const contractLink = document.getElementById('dash-detail-contract-link');
+      contractLink.hidden = o.paymentMethod !== 'Contract';
+      contractLink.href = orderPaymentDisplay.contractLink(o);
       const sepayBox = document.getElementById('dash-detail-sepay-box');
-      if (isPaid || isCancelled) {
+      if (!orderPaymentDisplay.canPayWholesale(o)) {
         sepayBox.style.display = 'none';
       } else {
         sepayBox.style.display = 'flex';

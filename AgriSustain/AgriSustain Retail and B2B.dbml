@@ -1,0 +1,414 @@
+// AgriSustain · Retail Purchase and Traceability + B2B Offtake Contract
+// Source: AgriSustain_updated.sql (schema only)
+
+Table Cart {
+  CartId bigint [pk, not null, increment]
+  UserId bigint [not null, unique]
+  UpdatedAt datetime2 [not null]
+}
+
+Table CartItem {
+  CartItemId bigint [pk, not null, increment]
+  CartId bigint [not null]
+  ProductId bigint [not null]
+  HarvestBatchId bigint
+  PreOrderCampaignId bigint
+  Quantity decimal(18,3) [not null]
+  IsSelected bit [not null]
+  AddedAt datetime2 [not null]
+}
+
+Table RetailCheckoutQuote {
+  QuoteId uniqueidentifier [pk, not null]
+  BuyerUserId bigint [not null]
+  AcceptedSnapshotJson nvarchar(max) [not null]
+  Fingerprint char(64) [not null]
+  CreatedAt datetime2 [not null]
+  ExpiresAt datetime2 [not null]
+  indexes {
+    (BuyerUserId, QuoteId) [unique]
+  }
+}
+
+Table Order {
+  OrderId bigint [pk, not null, increment]
+  BuyerUserId bigint [not null]
+  OrderCode varchar(100) [not null, unique]
+  OrderType varchar(50) [not null]
+  IsPreOrder bit [not null]
+  OrderDate datetime2 [not null]
+  ExpectedDeliveryDate datetime2
+  ShippingAddress nvarchar(500) [not null]
+  TotalAmount decimal(18,2) [not null]
+  DiscountAmount decimal(18,2) [not null]
+  DeliveryFee decimal(18,2) [not null]
+  FinalAmount decimal(18,2) [not null]
+  OrderStatus varchar(50) [not null]
+  ReservationExpiresAt datetime2
+  RecipientNameSnapshot nvarchar(150) [not null]
+  RecipientPhoneSnapshot varchar(20) [not null]
+  CompletedAt datetime2
+  RetailQuoteId uniqueidentifier
+  DeliveryMethod varchar(50)
+  PaymentMethod varchar(50)
+  OrderNotes nvarchar(300)
+  VoucherCodeSnapshot varchar(100)
+  VoucherDiscount decimal(18,2)
+  PointDiscount decimal(18,2)
+  RedeemedPoints int
+  ProvinceCodeSnapshot varchar(20)
+  ProvinceNameSnapshot nvarchar(100)
+  DistrictCodeSnapshot varchar(20)
+  DistrictNameSnapshot nvarchar(100)
+  WardCodeSnapshot varchar(20)
+  WardNameSnapshot nvarchar(100)
+  AddressDetailSnapshot nvarchar(255)
+  AddressCatalogVersionSnapshot varchar(100)
+  CheckoutRequestKey varchar(100)
+  CheckoutCommittedAt datetime2
+}
+
+Table SellerOrder {
+  SellerOrderId bigint [pk, not null, increment]
+  OrderId bigint [not null]
+  FarmerProfileId bigint [not null]
+  SellerNameSnapshot nvarchar(200)
+  B2BContractId bigint
+  SellerOrderCode varchar(100) [not null, unique]
+  Subtotal decimal(18,2) [not null]
+  DiscountShare decimal(18,2) [not null]
+  DeliveryFee decimal(18,2) [not null]
+  FinalAmount decimal(18,2) [not null]
+  Status varchar(50) [not null]
+  DeliveredAt datetime2
+  ReceivedAt datetime2
+  indexes {
+    (OrderId, FarmerProfileId) [unique]
+  }
+}
+
+Table OrderItem {
+  OrderItemId bigint [pk, not null, increment]
+  SellerOrderId bigint [not null]
+  ProductId bigint [not null]
+  PreOrderCampaignId bigint
+  ContractLineId bigint
+  ProductNameSnapshot nvarchar(255)
+  Quantity decimal(18,3) [not null]
+  UnitPriceSnapshot decimal(18,2) [not null]
+  UnitSnapshot nvarchar(50) [not null]
+  DiscountApplied decimal(18,2) [not null]
+  SubTotal decimal(18,2) [not null]
+  ItemStatus varchar(50) [not null]
+}
+
+Table OrderItemBatchAllocation {
+  OrderItemBatchAllocationId bigint [pk, not null, increment]
+  OrderItemId bigint [not null]
+  HarvestBatchId bigint [not null]
+  AllocationSequence int [not null]
+  AllocatedQuantity decimal(18,3) [not null]
+  AllocationStatus varchar(50) [not null]
+  ReservedAt datetime2 [not null]
+  ExpiresAt datetime2
+  ReleasedAt datetime2
+  indexes {
+    (OrderItemId, HarvestBatchId) [unique]
+  }
+}
+
+Table Product {
+  ProductId bigint [pk, not null, increment]
+  CategoryId bigint [not null]
+  FarmerProfileId bigint [not null]
+  ProductName nvarchar(255) [not null]
+  Description nvarchar(max)
+  Unit nvarchar(50) [not null]
+  OriginProvince nvarchar(100)
+  BaseRetailPrice decimal(18,2) [not null]
+  WholesaleMinQuantity decimal(18,3)
+  WholesalePrice decimal(18,2)
+  ApprovalStatus varchar(50) [not null]
+  IsPublished bit [not null]
+  RejectionReason nvarchar(500)
+  CreatedAt datetime2 [not null]
+  FarmCertificateId bigint
+}
+
+Table CropSeason {
+  CropSeasonId bigint [pk, not null, increment]
+  FarmerProfileId bigint [not null]
+  SeasonName nvarchar(200) [not null]
+  CropVariety nvarchar(150) [not null]
+  CultivatedArea decimal(18,3) [not null]
+  PlantingDate date [not null]
+  EstimatedHarvestDate date [not null]
+  ActualHarvestDate date
+  EstimatedYield decimal(18,3) [not null]
+  ActualYield decimal(18,3)
+  Status varchar(50) [not null]
+  ProductId bigint [not null]
+  YieldUnit nvarchar(50) [not null]
+}
+
+Table HarvestBatch {
+  HarvestBatchId bigint [pk, not null, increment]
+  ProductId bigint [not null]
+  CropSeasonId bigint [not null]
+  PreOrderCampaignId bigint
+  BatchCode varchar(100) [not null, unique]
+  EstimatedHarvestDate date
+  ActualHarvestDate date
+  HarvestYield decimal(18,3) [not null]
+  ExpirationDate date
+  QualityNotes nvarchar(500)
+  Status varchar(50) [not null]
+  StockEnteredAt datetime2
+  ReservedQuantity decimal(18,3) [not null]
+  AvailableQuantity decimal(18,3) [not null]
+  indexes {
+    (ProductId, HarvestBatchId) [unique]
+  }
+}
+
+Table TraceabilityQRCode {
+  TraceabilityQRCodeId bigint [pk, not null, increment]
+  HarvestBatchId bigint [not null, unique]
+  QRContentString nvarchar(500) [not null, unique]
+  TargetUrl nvarchar(500) [not null]
+  ScanCount int [not null]
+  IsRevoked bit [not null]
+  GeneratedAt datetime2 [not null]
+}
+
+Table PaymentTransaction {
+  PaymentTransactionId bigint [pk, not null, increment]
+  OrderId bigint
+  B2BSubscriptionId bigint
+  ContractMilestoneId bigint
+  B2BContractId bigint
+  TransactionCode varchar(100) [not null, unique]
+  GatewayProvider varchar(100) [not null]
+  Amount decimal(18,2) [not null]
+  PaymentType varchar(50) [not null]
+  PaymentStatus varchar(50) [not null]
+  WebhookPayload nvarchar(max)
+  PaidAt datetime2
+  PaymentPurpose varchar(100) [not null]
+  RequestedAt datetime2 [not null]
+  ExpiresAt datetime2
+  ReconciledAt datetime2
+  RequestKey varchar(100) [not null]
+  ProviderTransactionReference varchar(150)
+  indexes {
+    (GatewayProvider, RequestKey) [unique]
+  }
+}
+
+Table Invoice {
+  InvoiceId bigint [pk, not null, increment]
+  SellerOrderId bigint
+  ContractMilestoneId bigint
+  InvoiceNumber varchar(100) [not null, unique]
+  IssuedAt datetime2 [not null]
+  DueAt datetime2
+  TotalAmount decimal(18,2) [not null]
+  InvoiceStatus varchar(50) [not null]
+  B2BSubscriptionId bigint
+}
+
+Table FarmerProfile {
+  FarmerProfileId bigint [pk, not null, increment]
+  UserId bigint [not null, unique]
+  FarmName nvarchar(200) [not null]
+  RepresentativeName nvarchar(150) [not null]
+  ProductionScale nvarchar(200)
+  BusinessLicenseNumber varchar(100)
+  Address nvarchar(500) [not null]
+  ProvinceCode varchar(20) [not null]
+  CultivationZone nvarchar(200)
+  GPSCoordinates varchar(100)
+  VerificationStatus varchar(50) [not null]
+  ApprovedAt datetime2
+  RejectReason nvarchar(500)
+  ReputationScore decimal(5,2) [not null]
+  CultivatedArea decimal(10,2)
+  ProductionModel varchar(20)
+  ShortDescription nvarchar(300)
+  PickupProvinceCode varchar(20)
+  PickupDistrictCode varchar(20)
+  PickupWardCode varchar(20)
+  PickupAddressText nvarchar(300)
+}
+
+Table WholesaleBuyerProfile {
+  WholesaleBuyerProfileId bigint [pk, not null, increment]
+  UserId bigint [not null, unique]
+  CompanyName nvarchar(255) [not null]
+  TaxCode varchar(50) [not null, unique]
+  RepresentativeName nvarchar(150) [not null]
+  BusinessType nvarchar(100)
+  BusinessAddress nvarchar(500) [not null]
+  DocumentUrl nvarchar(500)
+  VerificationStatus varchar(50) [not null]
+  ApprovedAt datetime2
+  RejectReason nvarchar(500)
+}
+
+Table B2BContract {
+  B2BContractId bigint [pk, not null, increment]
+  WholesaleBuyerProfileId bigint [not null]
+  FarmerProfileId bigint [not null]
+  ContractNumber varchar(100) [not null, unique]
+  DepositAmount decimal(18,2) [not null]
+  PaymentTerms nvarchar(1000)
+  DigitalSignatureStatus varchar(50) [not null]
+  SignedDate datetime2
+  Status varchar(50) [not null]
+  CurrentVersionNo int [not null]
+  ValidFrom date [not null]
+  ValidUntil date [not null]
+  CreatedAt datetime2 [not null]
+  CompletedAt datetime2
+}
+
+Table ContractVersion {
+  ContractVersionId bigint [pk, not null, increment]
+  B2BContractId bigint [not null]
+  ProposedByUserId bigint [not null]
+  VersionNo int [not null]
+  TermsAndConditions nvarchar(max) [not null]
+  LineSnapshotJson nvarchar(max)
+  DocumentHash varchar(256)
+  VersionStatus varchar(50) [not null]
+  CreatedAt datetime2 [not null]
+  FeedbackReason nvarchar(500)
+  indexes {
+    (B2BContractId, VersionNo) [unique]
+  }
+}
+
+Table ContractSignature {
+  ContractSignatureId bigint [pk, not null, increment]
+  ContractVersionId bigint [not null]
+  SignedByUserId bigint [not null]
+  PartyRole varchar(50) [not null]
+  ConfirmationMethod varchar(50) [not null]
+  ConfirmedAt datetime2
+  ConfirmationStatus varchar(50) [not null]
+  indexes {
+    (ContractVersionId, PartyRole) [unique]
+    (ContractVersionId, SignedByUserId) [unique]
+  }
+}
+
+Table ContractLine {
+  ContractLineId bigint [pk, not null, increment]
+  B2BContractId bigint [not null]
+  ProductId bigint [not null]
+  CropSeasonId bigint
+  CommittedQuantity decimal(18,3) [not null]
+  UnitSnapshot nvarchar(50) [not null]
+  QualitySpecification nvarchar(500)
+  PriceType varchar(50) [not null]
+  AgreedPrice decimal(18,2)
+  MinPrice decimal(18,2)
+  MaxPrice decimal(18,2)
+  PriceFormula nvarchar(255)
+  ContractVersionId bigint [not null]
+}
+
+Table ContractMilestone {
+  ContractMilestoneId bigint [pk, not null, increment]
+  B2BContractId bigint [not null]
+  ContractLineId bigint
+  MilestoneTitle nvarchar(200) [not null]
+  MilestoneType varchar(50) [not null]
+  DueDate date [not null]
+  Amount decimal(18,2) [not null]
+  DeliveryQuantity decimal(18,3)
+  FulfillmentStatus varchar(50) [not null]
+  PaymentStatus varchar(50) [not null]
+  DeliveredQuantity decimal(18,3) [not null]
+  AcceptedQuantity decimal(18,3) [not null]
+  PaidAmount decimal(18,2) [not null]
+  ContractVersionId bigint [not null]
+}
+
+Table InvoiceLine {
+  InvoiceLineId bigint [pk, not null, increment]
+  InvoiceId bigint [not null]
+  OrderItemId bigint
+  ShipmentItemId bigint
+  Quantity decimal(18,3) [not null]
+  UnitPriceSnapshot decimal(18,2) [not null]
+  LineAmount decimal(18,2) [not null]
+}
+
+Table ContractDepositAllocation {
+  ContractDepositAllocationId bigint [pk, not null, increment]
+  PaymentTransactionId bigint [not null]
+  ContractMilestoneId bigint [not null]
+  Amount decimal(18,2) [not null]
+  RequestKey varchar(100) [not null, unique]
+  CreatedAt datetime2 [not null]
+  indexes {
+    (ContractDepositAllocationId, PaymentTransactionId) [unique]
+  }
+}
+
+Table PaymentInvoiceAllocation {
+  PaymentInvoiceAllocationId bigint [pk, not null, increment]
+  PaymentTransactionId bigint [not null]
+  InvoiceId bigint [not null]
+  Amount decimal(18,2) [not null]
+  ContractDepositAllocationId bigint
+  RequestKey varchar(100) [not null, unique]
+  CreatedAt datetime2 [not null]
+  indexes {
+    (PaymentInvoiceAllocationId, PaymentTransactionId) [unique]
+  }
+}
+
+Ref: CartItem.CartId > Cart.CartId
+Ref: CartItem.ProductId > Product.ProductId
+Ref: CartItem.(ProductId, HarvestBatchId) > HarvestBatch.(ProductId, HarvestBatchId)
+Ref: Order.(BuyerUserId, RetailQuoteId) > RetailCheckoutQuote.(BuyerUserId, QuoteId)
+Ref: Order.RetailQuoteId > RetailCheckoutQuote.QuoteId
+Ref: SellerOrder.B2BContractId > B2BContract.B2BContractId
+Ref: SellerOrder.FarmerProfileId > FarmerProfile.FarmerProfileId
+Ref: SellerOrder.OrderId > Order.OrderId
+Ref: OrderItem.ContractLineId > ContractLine.ContractLineId
+Ref: OrderItem.ProductId > Product.ProductId
+Ref: OrderItem.SellerOrderId > SellerOrder.SellerOrderId
+Ref: OrderItemBatchAllocation.HarvestBatchId > HarvestBatch.HarvestBatchId
+Ref: OrderItemBatchAllocation.OrderItemId > OrderItem.OrderItemId
+Ref: Product.FarmerProfileId > FarmerProfile.FarmerProfileId
+Ref: CropSeason.FarmerProfileId > FarmerProfile.FarmerProfileId
+Ref: CropSeason.ProductId > Product.ProductId
+Ref: HarvestBatch.CropSeasonId > CropSeason.CropSeasonId
+Ref: HarvestBatch.ProductId > Product.ProductId
+Ref: HarvestBatch.HarvestBatchId - TraceabilityQRCode.HarvestBatchId
+Ref: PaymentTransaction.B2BContractId > B2BContract.B2BContractId
+Ref: PaymentTransaction.ContractMilestoneId > ContractMilestone.ContractMilestoneId
+Ref: PaymentTransaction.OrderId > Order.OrderId
+Ref: Invoice.ContractMilestoneId > ContractMilestone.ContractMilestoneId
+Ref: Invoice.SellerOrderId > SellerOrder.SellerOrderId
+Ref: B2BContract.FarmerProfileId > FarmerProfile.FarmerProfileId
+Ref: B2BContract.WholesaleBuyerProfileId > WholesaleBuyerProfile.WholesaleBuyerProfileId
+Ref: ContractVersion.B2BContractId > B2BContract.B2BContractId
+Ref: ContractSignature.ContractVersionId > ContractVersion.ContractVersionId
+Ref: ContractLine.B2BContractId > B2BContract.B2BContractId
+Ref: ContractLine.CropSeasonId > CropSeason.CropSeasonId
+Ref: ContractLine.ProductId > Product.ProductId
+Ref: ContractLine.ContractVersionId > ContractVersion.ContractVersionId
+Ref: ContractMilestone.B2BContractId > B2BContract.B2BContractId
+Ref: ContractMilestone.ContractLineId > ContractLine.ContractLineId
+Ref: ContractMilestone.ContractVersionId > ContractVersion.ContractVersionId
+Ref: InvoiceLine.InvoiceId > Invoice.InvoiceId
+Ref: InvoiceLine.OrderItemId > OrderItem.OrderItemId
+Ref: ContractDepositAllocation.ContractMilestoneId > ContractMilestone.ContractMilestoneId
+Ref: ContractDepositAllocation.PaymentTransactionId > PaymentTransaction.PaymentTransactionId
+Ref: PaymentInvoiceAllocation.ContractDepositAllocationId > ContractDepositAllocation.ContractDepositAllocationId
+Ref: PaymentInvoiceAllocation.InvoiceId > Invoice.InvoiceId
+Ref: PaymentInvoiceAllocation.PaymentTransactionId > PaymentTransaction.PaymentTransactionId

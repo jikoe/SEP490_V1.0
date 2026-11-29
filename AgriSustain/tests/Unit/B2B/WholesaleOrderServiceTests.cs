@@ -8,6 +8,48 @@ namespace AgriSustain.UnitTests.B2B;
 
 public sealed class WholesaleOrderServiceTests
 {
+    [Theory]
+    [InlineData(null, "AwaitingInvoice")]
+    [InlineData("Issued", "PendingPayment")]
+    [InlineData("PartiallyPaid", "PartiallyPaid")]
+    [InlineData("Paid", "Paid")]
+    public async Task ShippingContractOrderUsesMilestoneInvoiceStatus(string? invoiceStatus, string expected)
+    {
+        var repository = new FakeWholesaleOrderRepository();
+        var milestone = new ContractMilestone { ContractMilestoneId = 12 };
+        if (invoiceStatus is not null)
+            milestone.Invoices.Add(new Invoice { InvoiceStatus = invoiceStatus });
+
+        var sellerOrder = new SellerOrder { B2bcontractId = 7, Status = "Shipping" };
+        sellerOrder.Shipments.Add(new Shipment { ContractMilestone = milestone });
+        var order = new Order { OrderCode = "CT-demo", OrderStatus = "Shipping", PaymentMethod = "Contract" };
+        order.SellerOrders.Add(sellerOrder);
+        repository.Orders.Add(order);
+
+        var service = new WholesaleOrderService(repository);
+        var result = await service.GetWholesaleOrderDetailByCodeAsync(order.OrderCode, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Shipping", result.Data!.OrderStatus);
+        Assert.Equal(expected, result.Data.PaymentStatus);
+        Assert.Equal(7L, result.Data.ContractId);
+        Assert.Empty(order.PaymentTransactions);
+    }
+
+    [Fact]
+    public async Task ShippingWholesaleOrderWithoutPaymentIsUnpaid()
+    {
+        var repository = new FakeWholesaleOrderRepository();
+        var order = new Order { OrderCode = "WS-demo", OrderStatus = "Shipping" };
+        repository.Orders.Add(order);
+        var service = new WholesaleOrderService(repository);
+
+        var result = await service.GetWholesaleOrderDetailByCodeAsync(order.OrderCode, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("PendingPayment", result.Data!.PaymentStatus);
+    }
+
     private sealed class FakeWholesaleOrderRepository : IWholesaleOrderRepository
     {
         public readonly Dictionary<long, Product> Products = new();

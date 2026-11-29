@@ -559,7 +559,7 @@ public class WholesaleOrderService(
             .ToList();
 
         var paidCount = orderDtos.Count(o => string.Equals(o.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase));
-        var pendingCount = orderDtos.Count(o => string.Equals(o.PaymentStatus, "PendingPayment", StringComparison.OrdinalIgnoreCase));
+        var pendingCount = orderDtos.Count(o => o.PaymentStatus is "PendingPayment" or "PartiallyPaid" or "AwaitingInvoice");
 
         var overview = new WholesaleBuyerOrdersOverviewDto(
             TotalOrdersCount: activeOrderDtos.Count,
@@ -615,9 +615,12 @@ public class WholesaleOrderService(
             return Result<WholesaleOrderListItemDto>.Fail($"Không tìm thấy đơn hàng sỉ #{cleanCode}.", 404);
         }
 
+        if (ContractOrderPayment.AppliesTo(order))
+            return Result<WholesaleOrderListItemDto>.Fail("Đơn hợp đồng không thuộc luồng thanh toán mua sỉ.", 400);
+
         var alreadyPaid = string.Equals(order.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
                           string.Equals(order.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                          order.PaymentTransactions.Any(p => string.Equals(p.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase));
+                          order.PaymentTransactions.Any(p => p.IsCaptured);
 
         if (!alreadyPaid && !string.Equals(order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
         {
@@ -668,7 +671,8 @@ public class WholesaleOrderService(
 
     private static bool IsOrderExpiredAndUnpaid(Order order, DateTime nowUtc)
     {
-        if (!order.ReservationExpiresAt.HasValue || order.ReservationExpiresAt.Value > nowUtc)
+        if (ContractOrderPayment.AppliesTo(order)
+            || !order.ReservationExpiresAt.HasValue || order.ReservationExpiresAt.Value > nowUtc)
         {
             return false;
         }
@@ -684,8 +688,7 @@ public class WholesaleOrderService(
             return false;
         }
 
-        var hasSuccessPayment = order.PaymentTransactions.Any(p =>
-            string.Equals(p.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase));
+        var hasSuccessPayment = order.PaymentTransactions.Any(p => p.IsCaptured);
 
         return !hasSuccessPayment;
     }
@@ -706,10 +709,13 @@ public class WholesaleOrderService(
             return Result<WholesaleOrderListItemDto>.Fail($"Không tìm thấy đơn hàng sỉ #{cleanCode}.", 404);
         }
 
+        if (ContractOrderPayment.AppliesTo(order))
+            return Result<WholesaleOrderListItemDto>.Fail("Thanh toán đơn hợp đồng qua hóa đơn của đợt giao.", 400);
+
         var now = DateTime.UtcNow;
         var alreadyPaid = string.Equals(order.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
                           string.Equals(order.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                          order.PaymentTransactions.Any(p => string.Equals(p.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase));
+                          order.PaymentTransactions.Any(p => p.IsCaptured);
 
         if (!alreadyPaid)
         {
@@ -787,17 +793,14 @@ public class WholesaleOrderService(
             }
         }
 
-        var isPaid = string.Equals(order.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(order.OrderStatus, "Shipping", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(order.OrderStatus, "Delivered", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(order.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                     order.PaymentTransactions.Any(p => string.Equals(p.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase));
+        var isContract = ContractOrderPayment.AppliesTo(order);
+        var paymentStatus = isContract
+            ? ContractOrderPayment.Status(order.SellerOrders)
+            : order.PaymentTransactions.Any(p => p.IsCaptured) ? "Paid" : "PendingPayment";
 
-        var isCancelled = !isPaid && (
+        var isCancelled = paymentStatus != "Paid" && (
             string.Equals(order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
             order.SellerOrders.Any(so => string.Equals(so.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)));
-
-        var paymentStatus = isPaid ? "Paid" : (isCancelled ? "Cancelled" : "PendingPayment");
 
         var batchAllocations = (orderItem?.OrderItemBatchAllocations ?? [])
             .Select(ba => new WholesaleBatchAllocationDto(
@@ -824,7 +827,7 @@ public class WholesaleOrderService(
             OrderCode: order.OrderCode ?? $"ORD-{order.OrderId}",
             SellerOrderCode: sellerOrder?.SellerOrderCode ?? $"{order.OrderCode}-1",
             OrderStatus: isCancelled ? "Cancelled" : order.OrderStatus,
-            PaymentStatus: paymentStatus,
+            PaymentStatus: isCancelled ? "Cancelled" : paymentStatus,
             OrderDate: order.OrderDate,
             ExpectedDeliveryDate: order.ExpectedDeliveryDate,
             FarmerProfileId: sellerOrder?.FarmerProfileId ?? 0,
@@ -844,11 +847,12 @@ public class WholesaleOrderService(
             ShippingAddress: order.ShippingAddress,
             CompanyName: companyName,
             TaxCode: taxCode,
-            PaymentMethod: string.IsNullOrWhiteSpace(order.PaymentMethod) ? "SePay" : order.PaymentMethod,
+            PaymentMethod: isContract ? "Contract" : string.IsNullOrWhiteSpace(order.PaymentMethod) ? "SePay" : order.PaymentMethod,
             OrderNotes: string.IsNullOrWhiteSpace(cleanNotes) ? null : cleanNotes,
             TransferContent: transferContent,
             BatchAllocations: batchAllocations,
-            ReservationExpiresAt: order.ReservationExpiresAt);
+            ReservationExpiresAt: order.ReservationExpiresAt,
+            ContractId: isContract ? order.SellerOrders.Select(s => s.B2bcontractId).FirstOrDefault(id => id.HasValue) : null);
     }
 
     private static (string TierName, decimal DiscountPercent, decimal UnitPrice) DetermineTier(

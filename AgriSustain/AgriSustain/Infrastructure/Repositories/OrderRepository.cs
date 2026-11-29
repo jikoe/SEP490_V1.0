@@ -35,6 +35,9 @@ public sealed class OrderRepository(
             .ThenInclude(x => x.HarvestBatch)
             .Include(x => x.Shipments)
             .ThenInclude(x => x.ShipmentItems)
+            .Include(x => x.Shipments)
+            .ThenInclude(x => x.ContractMilestone)
+            .ThenInclude(x => x!.Invoices)
             .Include(x => x.OrderStatusHistories)
             .Include(x => x.DisputeTickets)
             .ThenInclude(x => x.DisputeEvidenceRequests)
@@ -93,14 +96,14 @@ public sealed class OrderRepository(
         if (!string.IsNullOrEmpty(query.PaymentStatus))
         {
             bool paid = query.PaymentStatus == "Paid";
-            rows = rows.Where(x =>
-                x.Order.PaymentTransactions.Any(p =>
-                    p.PaymentStatus == "Success"
-                    || p.PaymentStatus == "Succeeded"
-                    || p.PaymentStatus == "Paid"
-                    || p.PaymentStatus == "Completed"
-                ) == paid
-            );
+            rows = rows.Where(x => (x.B2bcontractId != null || x.Order.PaymentMethod == "Contract"
+                ? x.Shipments.Any(s => s.ContractMilestone != null)
+                    && !x.Shipments.Any(s => s.ContractMilestone != null
+                        && (!s.ContractMilestone.Invoices.Any(i => i.InvoiceStatus == "Paid")
+                            || s.ContractMilestone.Invoices.Any(i => i.InvoiceStatus != "Cancelled" && i.InvoiceStatus != "Paid")))
+                : x.Order.PaymentTransactions.Any(p =>
+                    p.PaymentStatus == "Success" || p.PaymentStatus == "Succeeded"
+                    || p.PaymentStatus == "Paid" || p.PaymentStatus == "Completed")) == paid);
         }
 
         if (query.From.HasValue)
@@ -283,7 +286,7 @@ public sealed class OrderRepository(
     {
         bool paid = rules.PaymentSatisfied(order);
         bool allocated = rules.AllocationsValid(order);
-        bool contract = order.B2bcontractId.HasValue;
+        bool contract = order.B2bcontractId.HasValue || ContractOrderPayment.AppliesTo(order.Order);
         var completed = order
             .Order.PaymentTransactions.SelectMany(p => p.RefundTransactions)
             .Where(r =>
@@ -309,7 +312,7 @@ public sealed class OrderRepository(
             order.DiscountShare,
             order.DeliveryFee,
             order.FinalAmount,
-            paid ? "Paid" : "AwaitingPayment",
+            contract ? ContractOrderPayment.Status([order]) : paid ? "Paid" : "AwaitingPayment",
             rules.VerifiedPayment(order),
             rules.RequiredPayment(order),
             order.DeliveredAt,
@@ -392,7 +395,8 @@ public sealed class OrderRepository(
                         n.NotificationType == "FarmerOrderUpdate"
                         && n.RelatedRecordId == order.SellerOrderId
                         && n.DeliveryStatus != "Sent"
-                    )
+                    ),
+            PaymentMethod: contract ? "Contract" : order.Order.PaymentMethod
         );
     }
 

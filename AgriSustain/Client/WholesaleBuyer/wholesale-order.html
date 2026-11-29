@@ -782,6 +782,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js?v=20261116"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/order-payment-display.js"></script>
 
   <script>
     let productInfo = null;
@@ -1375,7 +1376,7 @@
         const res = await API.getMyWholesaleOrders();
         if (res && res.success && res.data) {
           buyerOrdersList = res.data.orders || [];
-          const unpaidCount = buyerOrdersList.filter(o => o.paymentStatus !== 'Paid').length;
+          const unpaidCount = buyerOrdersList.filter(orderPaymentDisplay.canPayWholesale).length;
 
           const countEl = document.getElementById('sidebar-orders-count');
           if (countEl) countEl.textContent = `${buyerOrdersList.length} đơn`;
@@ -1421,7 +1422,7 @@
 
       const q = (keyword !== undefined ? keyword : (document.getElementById('sidebar-order-search')?.value || '')).trim().toLowerCase();
       let list = activeSidebarTab === 'unpaid'
-        ? buyerOrdersList.filter(o => o.paymentStatus !== 'Paid')
+        ? buyerOrdersList.filter(orderPaymentDisplay.canPayWholesale)
         : buyerOrdersList;
 
       if (q) {
@@ -1451,7 +1452,7 @@
               <code style="font-weight:800; color:#047857; background:#e6f4ea; padding:2px 5px; border-radius:4px; font-size:11px; display:inline-block; margin-bottom:4px;">#${o.orderCode}</code>
               <div>
                 <span class="ws-pay-badge ${isPaid ? 'paid' : 'unpaid'}" style="font-size:10px; padding:1px 6px;">
-                  ${isPaid ? '✓ Đã TT' : '⏳ Chờ TT'}
+                  ${orderPaymentDisplay.label(o, '✓ Đã TT', '⏳ Chờ TT')}
                 </span>
               </div>
             </td>
@@ -1487,11 +1488,11 @@
       document.getElementById('detail-seller-code').textContent = order.sellerOrderCode || `${order.orderCode}-1`;
 
       const statusEl = document.getElementById('detail-order-status');
-      statusEl.textContent = isPaid ? 'Đã xác nhận (Confirmed)' : 'Chờ xác nhận (Pending)';
+      statusEl.textContent = ({ Shipping: 'Đang giao', Delivered: 'Đã giao', Completed: 'Hoàn tất', Confirmed: 'Đã xác nhận', Pending: 'Chờ xác nhận', Cancelled: 'Đã hủy' })[order.orderStatus] || order.orderStatus;
       statusEl.className = `badge ${isPaid ? 'Active' : 'Pending'}`;
 
       const payEl = document.getElementById('detail-payment-status');
-      payEl.textContent = isPaid ? '✓ Đã thanh toán qua SePay' : '⏳ Chờ thanh toán QR SePay';
+      payEl.textContent = orderPaymentDisplay.label(order, '✓ Đã thanh toán qua SePay', '⏳ Chờ thanh toán QR SePay');
       payEl.className = `ws-pay-badge ${isPaid ? 'paid' : 'unpaid'}`;
 
       document.getElementById('detail-order-date').textContent = order.orderDate ? new Date(order.orderDate).toLocaleDateString('vi-VN') : '--';
@@ -1504,7 +1505,7 @@
       document.getElementById('detail-delivery-fee').textContent = `${Number(order.deliveryFee).toLocaleString('vi-VN')} ₫`;
       document.getElementById('detail-final-amount').textContent = `${Number(order.finalAmount).toLocaleString('vi-VN')} ₫`;
 
-      document.getElementById('detail-payment-method').textContent = 'Chuyển khoản ngân hàng (SePay QR)';
+      document.getElementById('detail-payment-method').textContent = order.paymentMethod === 'Contract' ? 'Theo hóa đơn hợp đồng' : 'Chuyển khoản ngân hàng (SePay QR)';
 
       document.getElementById('detail-company-name').textContent = order.companyName || '--';
       document.getElementById('detail-tax-code').textContent = order.taxCode || '--';
@@ -1519,7 +1520,7 @@
 
       const sepayCallout = document.getElementById('detail-sepay-callout');
       const btnPayNow = document.getElementById('btn-detail-open-sepay');
-      if (isPaid) {
+      if (!orderPaymentDisplay.canPayWholesale(order)) {
         sepayCallout.style.display = 'none';
       } else {
         sepayCallout.style.display = 'flex';
@@ -1828,7 +1829,7 @@
                 sePayTargetExpiryMs = srvExp;
               }
             }
-            if (res.data.paymentStatus === 'Paid' || res.data.orderStatus === 'Confirmed') {
+            if (res.data.paymentStatus === 'Paid') {
               onSePayPaymentConfirmed(res.data);
             } else if (res.data.paymentStatus === 'Cancelled' || res.data.orderStatus === 'Cancelled') {
               onSePayOrderExpired();
