@@ -31,6 +31,7 @@ public sealed class SePayOfftakePaymentReconciler(
             .Select(m => new
             {
                 m.ContractMilestoneId,
+                m.MilestoneType,
                 PayableSince = m.MilestoneType == ContractPaymentRules.DepositType && m.B2bcontract.Status == "AwaitingDeposit"
                     ? m.B2bcontract.SignedDate
                     : m.MilestoneType == "DeliveryAndPayment" && m.B2bcontract.Status == "Active"
@@ -40,11 +41,14 @@ public sealed class SePayOfftakePaymentReconciler(
                         : null
             })
             .Where(m => m.PayableSince.HasValue)
-            .ToDictionaryAsync(m => m.ContractMilestoneId, m => m.PayableSince!.Value, cancellationToken);
+            .ToDictionaryAsync(m => m.ContractMilestoneId, m => (
+                Since: m.PayableSince!.Value,
+                FirstReportedMinute: StartOfMinute(m.PayableSince!.Value)
+                    .AddMinutes(m.MilestoneType == ContractPaymentRules.DepositType ? 0 : -1)), cancellationToken);
         if (payable.Count == 0)
             return;
 
-        var firstPayableLocal = StartOfMinute(payable.Values.Min()).Add(VietnamOffset);
+        var firstPayableLocal = payable.Values.Min(window => window.FirstReportedMinute).Add(VietnamOffset);
         var minDate = firstPayableLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         // shortcut: SePay returns up to 5,000 recent rows per lookup, split the date range if this account outgrows it.
         var url = "https://my.sepay.vn/userapi/transactions/list?account_number=" + Uri.EscapeDataString(account)
@@ -74,15 +78,16 @@ public sealed class SePayOfftakePaymentReconciler(
                 continue;
 
             string[] references = [Field("code"), Field("transaction_content")];
-            // SePay can report a transfer with minute precision.
+            var paidUtc = paidAt.UtcDateTime;
+            // Minute-precision invoice credits can be reported one minute before issuance.
             if (ContractPaymentRules.FindLineId(references) is not long lineId
-                || !payable.TryGetValue(lineId, out var payableSince)
-                || (payableSince - paidAt.UtcDateTime >= TimeSpan.FromSeconds(1)
-                    && paidAt.UtcDateTime != StartOfMinute(payableSince)))
+                || !payable.TryGetValue(lineId, out var window)
+                || (window.Since - paidUtc >= TimeSpan.FromSeconds(1)
+                    && (paidUtc < window.FirstReportedMinute || paidUtc != StartOfMinute(paidUtc))))
                 continue;
 
             credits.Add((id, new IncomingBankTransfer("SePay", $"SEPAY-{id}", amount,
-                paidAt.UtcDateTime, Field("reference_number"), item.GetRawText(), references)));
+                paidUtc, Field("reference_number"), item.GetRawText(), references)));
         }
 
         foreach (var credit in credits.OrderBy(x => x.Transfer.PaidAt).ThenBy(x => x.Id))

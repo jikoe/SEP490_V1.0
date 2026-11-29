@@ -13,7 +13,8 @@ namespace AgriSustain.Infrastructure.Repositories;
 /// UC-FIN-06 persistence. The payment schedule is the ContractMilestone rows of the contract's current version;
 /// each received payment is a PaymentTransaction with PaymentPurpose = ContractPayment.
 /// </summary>
-public sealed class ContractPaymentRepository(AgriSustainContext db) : IContractPaymentRepository
+public sealed class ContractPaymentRepository(
+    AgriSustainContext db, FarmerOfftakeContractService offtake) : IContractPaymentRepository
 {
     private static readonly string[] s_unpaid = ["Pending", "Unpaid", "PartiallyPaid", "Partially Paid", "Partial"];
 
@@ -21,7 +22,7 @@ public sealed class ContractPaymentRepository(AgriSustainContext db) : IContract
         CancellationToken cancellationToken)
     {
         var contracts = db.B2bcontracts.AsNoTracking()
-            .Where(c => ContractPaymentRules.TrackedContractStatuses.Contains(c.Status));
+            .Where(c => ContractPaymentRules.TrackedContractStatuses.Contains(c.Status) || c.Status == "Completed");
         if (search is { } text)
         {
             contracts = contracts.Where(c => c.ContractNumber.Contains(text)
@@ -118,6 +119,14 @@ public sealed class ContractPaymentRepository(AgriSustainContext db) : IContract
     public async Task<bool> RecordPaymentAsync(ContractPaymentWrite write, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var mayComplete = !write.ActivateContract && write.NewLineStatus == ContractLineStatuses.Paid;
+        if (mayComplete)
+        {
+            // Completion updates reputation, so lock the farm before the contract as the farmer workflow does.
+            await db.FarmerProfiles.FromSqlInterpolated(
+                $"SELECT * FROM dbo.FarmerProfile WITH (UPDLOCK,HOLDLOCK) WHERE UserId={write.FarmerUserId}")
+                .LoadAsync(cancellationToken);
+        }
         var contract = await db.B2bcontracts.FromSqlInterpolated(
             $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId = {write.ContractId}")
             .SingleOrDefaultAsync(cancellationToken);
@@ -206,6 +215,13 @@ public sealed class ContractPaymentRepository(AgriSustainContext db) : IContract
 
         // The line update, payment, invoice, contract and audit entry are saved together.
         await db.SaveChangesAsync(cancellationToken);
+        if (mayComplete && invoices.Any(i => i.InvoiceStatus == "Paid"
+            && i.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)))
+        {
+            await offtake.CompleteAfterPaymentAsync(write.FarmerUserId, write.ContractId,
+                write.ActorUserId, write.Now, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return true;

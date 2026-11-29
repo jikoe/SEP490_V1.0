@@ -79,7 +79,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 return Result<OfftakeProposalReceipt>.Fail(IncompleteArticles);
             }
             var product = await repository.FindProductAsync(request.FarmerId, request.ProductId, ct);
-            if (product is null || !SupportsQuantityUnit(product, request))
+            if (product is null || !UsesProductUnit(product, request))
             {
                 return Result<OfftakeProposalReceipt>.Fail(InvalidProposal);
             }
@@ -204,7 +204,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 return Result<OfftakeProposalReceipt>.Fail(conflict, 409);
             }
             var product = await repository.FindProductAsync(request.FarmerId, request.ProductId, ct);
-            if (product is null || !SupportsQuantityUnit(product, request))
+            if (product is null || !UsesProductUnit(product, request))
             {
                 return Result<OfftakeProposalReceipt>.Fail(InvalidProposal);
             }
@@ -698,8 +698,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
     }
 
-    private static bool SupportsQuantityUnit(OfftakeProduct product, OfftakeProposalRequest request) =>
-        request.QuantityUnit is null || product.QuantityUnits.Any(unit => unit.Unit == request.QuantityUnit);
+    private static bool UsesProductUnit(OfftakeProduct product, OfftakeProposalRequest request) =>
+        request.QuantityUnit is null || request.QuantityUnit == product.Unit;
 
     private static OfftakeProposalRequest? WithCalculatedDeposit(OfftakeProposalRequest request)
     {

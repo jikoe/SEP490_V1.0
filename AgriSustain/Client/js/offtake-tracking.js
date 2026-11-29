@@ -375,7 +375,7 @@ function watchPayments(id, signal) {
       }
     }
     watchPayments(id, signal);
-  }, 4000);
+  }, 2000);
 }
 
 async function showTransfer(button, endpoint, deposit) {

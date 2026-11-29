@@ -288,6 +288,10 @@ internal sealed class DuApiHost : IAsyncDisposable
             sp.GetRequiredService<AgriSustain.Application.Services.B2B.BuyerSubscriptionService>());
         services.AddSingleton<IPaymentQrProvider, AgriSustain.Infrastructure.Payments.SePayQrProvider>();
         services.AddScoped<AgriSustain.Application.Services.Finance.IContractPaymentRepository, ContractPaymentRepository>();
+        services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContractRepository>();
+        services.AddScoped<IFarmerComplaintFiles, AgriSustain.Infrastructure.FileStorage.FarmerComplaintFileStorage>();
+        services.AddScoped<OfftakeContractRules>();
+        services.AddScoped<FarmerOfftakeContractService>();
         services.AddScoped<AgriSustain.Application.Services.Finance.ContractPaymentService>();
         services.AddScoped<AgriSustain.Application.Services.Finance.IContractPaymentService>(sp =>
             sp.GetRequiredService<AgriSustain.Application.Services.Finance.ContractPaymentService>());

@@ -81,35 +81,44 @@ public sealed class OfftakeProposalTests
     public void RejectsExcessArticleLength() =>
         Assert.False(OfftakeProposalValidator.IsValid(Proposal() with { DeliveryTerms = new string('x', 10001) }));
 
-    [Fact(DisplayName = "[UC-WB-05 #005] Preserve the selected draft unit and base quantity")]
-    public async Task SavesTonneSelectionInDraftWithoutChangingTheProductUnit()
+    [Fact(DisplayName = "[UC-WB-05 #005] Use the supplier product unit and preserve the quantity")]
+    public async Task DraftUsesOnlyTheProductUnit()
     {
         var store = new OfftakeTestStore();
         var service = store.Service();
-        var proposal = Proposal() with { Quantity = 1500, QuantityUnit = "tấn" };
+        var proposal = Proposal() with { Quantity = 1500, QuantityUnit = "kg" };
 
         var created = await service.ProposeAsync(proposal, default, draft: true);
         var draft = await service.DraftAsync(10, default);
 
         Assert.Equal(201, created.StatusCode);
-        Assert.Equal("tấn", draft.Data!.Proposal.QuantityUnit);
-        Assert.Contains(draft.Data.Product!.QuantityUnits, unit => unit.Unit == "tấn" && unit.Factor == 1000);
+        Assert.Equal("kg", draft.Data!.Proposal.QuantityUnit);
+        Assert.Equal(new OfftakeQuantityUnit("kg", 1), Assert.Single(draft.Data.Product!.QuantityUnits));
         var line = Assert.Single(store.Contract!.ContractLines);
         Assert.Equal("kg", line.UnitSnapshot);
         Assert.Equal(1500m, line.CommittedQuantity);
         Assert.Equal(15000000m, Assert.Single(store.Contract.ContractMilestones).Amount);
     }
 
-    [Fact(DisplayName = "[UC-WB-05 #006] Reject a unit from another measurement family")]
-    public async Task RejectsQuantityUnitFromAnotherMeasurementFamily()
+    [Theory(DisplayName = "[UC-WB-05 #006] Reject units other than the product unit")]
+    [InlineData("tấn")]
+    [InlineData("thùng")]
+    public async Task RejectsAnotherUnitOnCreateAndUpdate(string unit)
     {
         var store = new OfftakeTestStore();
         var service = store.Service();
+        var proposal = Proposal();
+        var changedUnit = proposal with { QuantityUnit = unit };
 
-        var result = await service.ProposeAsync(Proposal() with { QuantityUnit = "thùng" }, default);
-
+        var result = await service.ProposeAsync(changedUnit, default);
         Assert.Null(result.Data);
         Assert.Null(store.Contract);
+
+        var created = await service.ProposeAsync(proposal, default, draft: true);
+        Assert.True(created.Success);
+        var updated = await service.UpdateDraftAsync(created.Data!.Id, 1, changedUnit, false, default);
+        Assert.Null(updated.Data);
+        Assert.Equal(1, store.Contract!.CurrentVersionNo);
     }
 
     [Fact(DisplayName = "[UC-WB-05 #007] Reject invalid quantity precision, dates, terms and deposit")]
