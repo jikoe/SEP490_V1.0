@@ -7,20 +7,64 @@ let actionBusy = false;
 
 const statusMap = {
   Pending: "Chờ xác nhận",
+  PendingConfirmation: "Chờ xác nhận",
+  PendingPayment: "Chờ thanh toán",
+  AwaitingPayment: "Chờ thanh toán",
+  Paid: "Đã thanh toán",
+  Processing: "Đang xử lý",
   Confirmed: "Đang chuẩn bị",
   Preparing: "Đang chuẩn bị",
   ReadyToShip: "Sẵn sàng giao",
+  ReadyForPickup: "Sẵn sàng giao",
   Ready: "Sẵn sàng giao",
   Shipping: "Đang giao",
   InTransit: "Đang giao",
+  Delivered: "Đã giao",
+  Received: "Đã nhận hàng",
+  Completed: "Hoàn tất",
   Cancelled: "Đã hủy",
   Rejected: "Đã hủy",
-  Delivered: "Đã giao",
-  Completed: "Hoàn tất",
+  DeliveryFailed: "Giao thất bại",
+  DeliveryFailure: "Giao thất bại",
+  Returned: "Đã trả hàng",
+  Return: "Đã trả hàng",
+  RefundPending: "Chờ hoàn tiền",
+  PartiallyRefunded: "Đã hoàn một phần",
+  Refunded: "Đã hoàn tiền",
+  Disputed: "Đang khiếu nại",
+  Expired: "Đã hết hạn",
+  Closed: "Đã đóng",
+  Draft: "Bản nháp",
 };
 
+const normalizedStatusMap = Object.fromEntries(
+  Object.entries(statusMap).map(([key, value]) => [key.toLowerCase(), value]),
+);
+
+function normalizeStatusKey(status) {
+  return String(status || "")
+    .trim()
+    .replace(/[\s_-]+/g, "")
+    .toLowerCase();
+}
+
 function displayStatus(s) {
-  return statusMap[s] || s || "Chờ xác nhận";
+  if (!s) return "Chờ xác nhận";
+  const raw = String(s).trim();
+  return statusMap[raw] || normalizedStatusMap[normalizeStatusKey(raw)] || raw;
+}
+
+function statusPillClass(status) {
+  const key = normalizeStatusKey(status);
+  if (
+    ["cancelled", "rejected", "deliveryfailed", "deliveryfailure", "returned", "return", "expired", "đãhủy", "giaothấtbại", "đãtrảhàng"].includes(key)
+  ) {
+    return "red";
+  }
+  if (["pendingpayment", "awaitingpayment", "refundpending", "disputed"].includes(key)) {
+    return "amber";
+  }
+  return "";
 }
 
 function isBeforeShipping(status) {
@@ -155,7 +199,7 @@ function renderOrdersTable(items) {
   tbody.innerHTML = items
     .map((ord) => {
       const st = displayStatus(ord.status);
-      const isCancelled = ["Cancelled", "Rejected", "Đã hủy"].includes(ord.status);
+      const pillTone = statusPillClass(ord.status);
       const itemsDesc = (ord.items || [])
         .map((it) => `${it.productName} · ${it.quantity} ${it.unit}`)
         .join(", ");
@@ -182,7 +226,7 @@ function renderOrdersTable(items) {
             <strong>${Utils.formatVND(ord.finalAmount)}</strong>
           </td>
           <td>
-            <span class="pill ${isCancelled ? "red" : ""}">${st}</span>
+            <span class="pill ${pillTone}">${Utils.escapeHtml(st)}</span>
             ${ord.isRefunded
               ? '<br><span class="pill" style="margin-top: 4px;">Đã hoàn tiền</span>'
               : ""}
@@ -239,19 +283,19 @@ async function openOrder(orderId, targetView = "detail") {
 function populateDetailView(o) {
   if (!o) return;
   const st = displayStatus(o.status);
-  const isCancelled = ["Cancelled", "Rejected", "Đã hủy"].includes(o.status);
+  const pillTone = statusPillClass(o.status);
 
   // Detail headers
   document.getElementById("detail-order-code").textContent = `Chi tiết đơn ${o.sellerOrderCode}`;
   const detailPill = document.getElementById("detail-order-pill");
   detailPill.textContent = st;
-  detailPill.className = `pill ${isCancelled ? "red" : ""}`;
+  detailPill.className = `pill ${pillTone}`.trim();
 
   // Reject headers
   document.getElementById("reject-order-code").textContent = `Từ chối đơn ${o.sellerOrderCode}`;
   const rejectPill = document.getElementById("reject-order-pill");
   rejectPill.textContent = st;
-  rejectPill.className = `pill ${isCancelled ? "red" : ""}`;
+  rejectPill.className = `pill ${pillTone}`.trim();
 
   // dl keyvalue
   document.getElementById("dt-recipient-name").textContent = o.recipientName || "---";
