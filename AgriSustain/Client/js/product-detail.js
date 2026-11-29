@@ -75,7 +75,7 @@ function render() {
       <label class="mkt-quantity-unit" for="detail-quantity">(${esc(product.unit)})</label>
       <button id="detail-add-cart" class="mkt-primary" type="submit">${icon('cart')}${maxQuantity < 1 ? 'Hết hàng' : (isB2B ? 'Mua sỉ' : 'Thêm vào giỏ hàng')}</button>
     </fieldset></form>
-    ${detail.wholesalePrice != null && detail.wholesaleMinQuantity != null ? `
+    ${isB2B && detail.wholesalePrice != null && detail.wholesaleMinQuantity != null ? `
       <div style="margin-top: 10px;">
         <a href="../WholesaleBuyer/wholesale-order.html?productId=${product.id}" class="b2b-wholesale-order-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 11px 16px; background: #064e3b; color: #ffffff; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(6, 78, 59, 0.18); transition: background 0.2s;" onmouseover="this.style.background='#047857'" onmouseout="this.style.background='#064e3b'">
           📦 Đặt hàng sỉ / Mua buôn B2B →
