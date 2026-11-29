@@ -80,7 +80,7 @@ function renderCatalog(products, emptyText = 'Không tìm thấy sản phẩm ph
     button.type = 'button';
     button.textContent = `${item.name} — ${item.farmer} (${item.unit})`;
     button.addEventListener('click', () => {
-      updateSummary(item, selected?.id === item.id ? unit.value : undefined);
+      updateSummary(item);
       catalogResults.hidden = true;
       quantity.focus();
     });
@@ -131,14 +131,6 @@ async function loadCatalog() {
   }
 }
 
-function quantityFactor() {
-  return Number(unit.selectedOptions[0]?.dataset.factor || 1);
-}
-
-function quantityInProductUnit() {
-  return Number((Number(quantity.value) * quantityFactor()).toFixed(3));
-}
-
 function depositAmount(baseQuantity, price) {
   if (!(baseQuantity >= 0.001 && baseQuantity < 1e15 && price >= 0.01 && price < 1e16)) return null;
   const scaledInteger = (value, places) => {
@@ -153,32 +145,14 @@ function depositAmount(baseQuantity, price) {
   return Number((totalCents + 500n) / 1000n);
 }
 
-function updateQuantityStep() {
-  // The API stores quantities to three decimal places in the product unit.
-  quantity.min = quantity.step = Number((0.001 / quantityFactor()).toPrecision(1));
-}
-
-function updateUnits(preferred) {
-  unit.replaceChildren();
-  const options = selected ? selected.quantityUnits ?? [{ unit: selected.unit, factor: 1 }] : [];
-  options.forEach(choice => {
-    const option = new Option(choice.unit, choice.unit);
-    option.dataset.factor = choice.factor;
-    unit.add(option);
-  });
-  unit.disabled = !selected;
-  quantity.disabled = !selected;
-  unit.value = options.some(choice => choice.unit === preferred) ? preferred : selected?.unit ?? '';
-  updateQuantityStep();
-}
-
-function updateSummary(current, preferredUnit) {
+function updateSummary(current) {
   if (current?.id !== selected?.id || current?.unit !== selected?.unit) {
     quantity.value = '';
     unitPrice.value = '';
   }
   selected = current;
-  updateUnits(preferredUnit);
+  unit.value = selected?.unit ?? '';
+  quantity.disabled = !selected;
   product.value = selected?.name ?? '';
   farmer.value = selected?.farmer ?? '';
   const card = byId('proposal-product-card');
@@ -204,7 +178,7 @@ function updateDateLimits() {
 function showStep(index, focus = true) {
   step = index;
   if (step === 1) {
-    byId('proposal-deposit').value = money(depositAmount(quantityInProductUnit(), unitPrice.valueAsNumber));
+    byId('proposal-deposit').value = money(depositAmount(quantity.valueAsNumber, unitPrice.valueAsNumber));
   }
   panels.forEach((panel, i) => { panel.hidden = i !== step; });
   steps.forEach((item, i) => {
@@ -224,8 +198,7 @@ function readProposal() {
   const bodies = fields.getAll('articleBody');
   return {
     farmerId: selected.farmerId, productId: selected.id,
-    quantity: quantityInProductUnit(),
-    ...(unit.value !== selected.unit && { quantityUnit: unit.value }),
+    quantity: quantity.valueAsNumber,
     unitPrice: unitPrice.valueAsNumber,
     validFrom: values.validFrom, validUntil: values.validUntil, deliveryDate: values.deliveryDate,
     deliveryTerms: writeContractTerms(fields.getAll('articleTitle').map((title, index) => ({ title, body: bodies[index] }))),
@@ -280,10 +253,9 @@ async function advance(event) {
 }
 
 function showReview(body) {
-  const baseQuantity = number(body.quantity) + ' ' + selected.unit;
   byId('proposal-review').innerHTML = facts([
     ['Bên mua', buyerParty?.name], ['Nhà cung cấp', selected.farmer], ['Sản phẩm', selected.name],
-    ['Số lượng', body.quantityUnit ? quantity.value + ' ' + body.quantityUnit + ' (' + baseQuantity + ')' : baseQuantity],
+    ['Số lượng', number(body.quantity) + ' ' + selected.unit],
     ['Đơn giá', money(body.unitPrice) + '/' + selected.unit],
     ['Ngày giao dự kiến', date(body.deliveryDate)],
     ['Tiền cọc (10%)', money(depositAmount(body.quantity, body.unitPrice))],
@@ -348,7 +320,7 @@ async function loadDraft() {
     byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake';
     byId('proposal-code').value = draft.code;
     byId('proposal-today').value = date(draft.createdAt);
-    updateSummary(draft.product, draft.proposal.quantityUnit);
+    updateSummary(draft.product);
     articles.replaceChildren();
     for (const article of readContractTerms(draft.proposal.deliveryTerms, draft.proposal.paymentTerms)) appendArticle(article);
     if (!articles.childElementCount) appendArticle({ title: 'Nội dung hợp đồng' });
@@ -357,7 +329,6 @@ async function loadDraft() {
       const field = form.elements.namedItem(name);
       if (field) field.value = value ?? '';
     }
-    if (selected) quantity.value = Number((draft.proposal.quantity / quantityFactor()).toPrecision(15));
     updateDateLimits();
     if (editingRevision) {
       byId('proposal-title').textContent = 'Chỉnh sửa và gửi lại đề xuất Offtake';
@@ -420,7 +391,6 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   updateDateLimits();
   validFrom.addEventListener('input', updateDateLimits);
   validUntil.addEventListener('input', updateDateLimits);
-  unit.addEventListener('change', () => { quantity.value = ''; updateQuantityStep(); });
   keyword.addEventListener('focus', () => { catalogResults.hidden = !catalogResults.childElementCount; });
   keyword.addEventListener('input', () => {
     catalogRequest?.abort();

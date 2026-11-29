@@ -37,8 +37,7 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal(4, store.Notices.Count);
 
         store.RecordVerifiedDeposit();
-        // Simulate reaching the scheduled delivery date before dispatching.
-        store.Milestone.DueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var scheduledDate = store.Milestone.DueDate;
         var dispatch = store.Dispatch();
         var shipped = await store.Farmer.DispatchDeliveryAsync(7, 10, dispatch, default);
         Assert.True(shipped.IsSuccess, shipped.Error?.Message);
@@ -47,7 +46,10 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal("Wholesale", seller.Order.OrderType);
         Assert.Equal(10, store.Milestone.DeliveredQuantity);
         Assert.Equal(90, store.Batch.AvailableQuantity);
-        Assert.Equal("InTransit", Assert.Single(seller.Shipments).ShipmentStatus);
+        var shipment = Assert.Single(seller.Shipments);
+        Assert.Equal("InTransit", shipment.ShipmentStatus);
+        Assert.True(DateOnly.FromDateTime(shipment.ShippedAt!.Value.AddHours(7)) < scheduledDate);
+        Assert.Equal(scheduledDate, store.Milestone.DueDate);
         Assert.Equal(2, store.Notices.Count(n => n.UserId == 9 && n.NotificationType == "FarmerOfftakeContract"
             && n.Content.Contains("giao", StringComparison.OrdinalIgnoreCase)));
 
@@ -61,12 +63,11 @@ public sealed class FarmerBuyerContractFlowTests
         store.RecordAcceptedDeliveryAndInvoice();
         await store.AssertNotCompleted();
         store.RecordVerifiedReceipt();
-        await store.AssertNotCompleted();
-        store.RecordCompletedSettlement();
 
         var completed = await store.Farmer.CompleteIfEligibleAsync(7, 10, default);
         Assert.True(completed.IsSuccess, completed.Error?.Message);
         Assert.Equal("Completed", store.Contract.Status);
+        Assert.Empty(store.Context.Payouts);
         Assert.NotNull(store.Contract.CompletedAt);
         Assert.Equal(5, store.Contract.FarmerProfile.ReputationScore);
         Assert.Equal(4, store.Notices.Count(n => n.Content.Contains("MSG159")
@@ -306,20 +307,6 @@ public sealed class FarmerBuyerContractFlowTests
                 PaymentPurpose = "ContractInstallment", PaymentStatus = "Succeeded",
                 Amount = Milestone.Amount, PaidAt = DateTime.UtcNow
             });
-        }
-
-        public void RecordCompletedSettlement()
-        {
-            var payout = new FarmerPayout
-            {
-                PayoutStatus = "Processed", ProcessedAt = DateTime.UtcNow,
-                BankTransferRef = "TEST-VERIFIED-PAYOUT"
-            };
-            payout.PayoutItems.Add(new PayoutItem
-            {
-                ContractMilestoneId = Milestone.ContractMilestoneId, SourceAmountSettled = 100000
-            });
-            Context.Payouts.Add(payout);
         }
 
         public void Add(B2bcontract contract)

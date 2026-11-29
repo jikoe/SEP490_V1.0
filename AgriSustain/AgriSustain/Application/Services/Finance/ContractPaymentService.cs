@@ -171,7 +171,8 @@ public sealed record ContractPaymentWrite(
     string AuditAction,
     string? Note,
     bool ActivateContract,
-    DateTime Now);
+    DateTime Now,
+    long FarmerUserId);
 
 public sealed record ContractPaymentQuery(string? Search = null, string? Status = null, int Page = 1);
 
@@ -313,7 +314,7 @@ public sealed class ContractPaymentService(
         DateOnly today = Today;
         string? search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
         var rows = (await repository.ListAsync(search, cancellationToken))
-            .Where(r => ContractPaymentRules.IsTracked(r.Contract.Status))
+            .Where(r => ContractPaymentRules.IsTracked(r.Contract.Status) || r.Contract.Status == "Completed")
             .Select(r => ListItem(r, today))
             .ToList();
 
@@ -565,7 +566,7 @@ public sealed class ContractPaymentService(
 
         if (!await repository.RecordPaymentAsync(new ContractPaymentWrite(contract.ContractId, line.LineId, amount,
             applied.PaidAmount, applied.Status, transactionCode, gateway, reference, paidAt, rawPayload, actor, action,
-            note, activate, now), cancellationToken)) return false;
+            note, activate, now, contract.FarmerUserId), cancellationToken)) return false;
 
         // Step 7: notify both parties.
         string title = $"Đã nhận thanh toán hợp đồng {contract.ContractNumber}";

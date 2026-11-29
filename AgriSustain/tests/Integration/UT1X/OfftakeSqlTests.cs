@@ -553,14 +553,19 @@ public sealed class OfftakeSqlTests
         {
             await using var scope = fixture.Host.Services.CreateAsyncScope();
             var credit = new { id = 900, account_number = payment.AccountNumber, bank_brand_name = "MBBank",
-                transaction_date = "2026-10-27 08:00:00", amount_in = "250000.00",
+                transaction_date = "2026-10-27 07:59:00", amount_in = "250000.00",
                 transaction_content = payment.Reference, reference_number = "OFT-INVOICE-RECEIPT" };
             var transactions = new List<object>
             {
+                credit with { id = 898, transaction_date = "2026-10-27 07:58:00" },
                 credit with { id = 899, transaction_date = "2026-10-27 07:59:59" }
             };
-            using var lookupClient = new HttpClient(new SePayLookupStub(_ =>
-                new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { status = 200, transactions }) }));
+            using var lookupClient = new HttpClient(new SePayLookupStub(request =>
+            {
+                Assert.Contains("transaction_date_min=2026-10-27 07:59:00",
+                    Uri.UnescapeDataString(request.RequestUri!.Query));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { status = 200, transactions }) };
+            }));
             var reconciler = new SePayOfftakePaymentReconciler(lookupClient,
                 scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
                 scope.ServiceProvider.GetRequiredService<AgriSustainContext>(),
@@ -572,9 +577,14 @@ public sealed class OfftakeSqlTests
             await reconciler.ReconcileAsync(default);
         }
         fixture.As(fixture.BuyerId, "WholesaleBuyer");
-        var paidInvoice = Assert.Single((await BuyerDetail()).Invoices);
+        var paidDetail = await BuyerDetail();
+        var paidInvoice = Assert.Single(paidDetail.Invoices);
         Assert.Equal("Paid", paidInvoice.Status);
         Assert.False(paidInvoice.CanPay);
+        Assert.Equal(discrepancy ? "Active" : "Completed", paidDetail.Status);
+        Assert.False(await db.PayoutItems.AnyAsync(p => p.ContractMilestoneId == milestone.ContractMilestoneId));
+        Assert.Equal(discrepancy ? 0 : 1, await db.AuditLogs.CountAsync(a => a.EntityType == "FarmerOfftakeContract"
+            && a.EntityId == contract.B2bcontractId && a.Action == "Completed"));
         Assert.Equal(invoice.Amount, await db.PaymentInvoiceAllocations.AsNoTracking()
             .Where(a => a.Invoice.ContractMilestoneId == milestone.ContractMilestoneId).SumAsync(a => a.Amount));
 

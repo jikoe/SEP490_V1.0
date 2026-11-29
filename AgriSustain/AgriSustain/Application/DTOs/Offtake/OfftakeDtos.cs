@@ -16,7 +16,7 @@ public sealed record OfftakeProposalRequest(
     decimal DepositAmount = 0
 )
 {
-    // Quantity and UnitPrice use the product unit. This field preserves the chosen input unit.
+    // Quantity and UnitPrice use the product unit. Older snapshots may retain a display unit.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? QuantityUnit { get; init; }
 }
@@ -45,7 +45,7 @@ public sealed record OfftakeProduct(
     string? ImageUrl
 )
 {
-    public IReadOnlyList<OfftakeQuantityUnit> QuantityUnits => OfftakeQuantityUnit.For(Unit);
+    public IReadOnlyList<OfftakeQuantityUnit> QuantityUnits => [new(Unit, 1)];
 }
 
 public sealed record OfftakeQuantityUnit(string Unit, decimal Factor)

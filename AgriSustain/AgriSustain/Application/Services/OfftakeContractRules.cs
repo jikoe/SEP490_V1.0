@@ -248,11 +248,12 @@ public sealed class OfftakeContractRules
         var line = OfftakeContractRules
             .Lines(context)
             .SingleOrDefault(x => x.ContractLineId == milestone?.ContractLineId);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
         if (
             milestone == null
             || line == null
             || milestone.DeliveryQuantity is not > 0
-            || milestone.DueDate > DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))
+            || context.Contract.ValidFrom > today
         )
             return "MSG120";
         if (
@@ -280,7 +281,6 @@ public sealed class OfftakeContractRules
                         .Sum(x => x.DeliveredQuantity)
         )
             return "MSG120";
-        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
         foreach (var selected in input.BatchQuantities)
         {
             var batch = context.Batches.SingleOrDefault(x =>
@@ -395,12 +395,6 @@ public sealed class OfftakeContractRules
         )
             return false;
         if (
-            context.Payouts.Any(x =>
-                !IsProcessedPayout(x) && x.PayoutStatus is not ("Cancelled" or "Failed")
-            )
-        )
-            return false;
-        if (
             milestones.Any(x =>
                 x.AcceptedQuantity > 0 && !x.Invoices.Any(i => i.InvoiceStatus != "Cancelled")
             )
@@ -410,23 +404,13 @@ public sealed class OfftakeContractRules
             .SelectMany(x => x.Invoices)
             .Where(x => x.InvoiceStatus != "Cancelled")
             .Sum(x => x.TotalAmount);
-        decimal settled = context
-            .Payouts.Where(IsProcessedPayout)
-            .SelectMany(x => x.PayoutItems)
-            .Where(x =>
-                milestones.Any(m =>
-                    m.ContractMilestoneId == x.ContractMilestoneId
-                    || m.Invoices.Any(i => i.InvoiceId == x.InvoiceLine.InvoiceId)
-                )
-            )
-            .Sum(x => x.SourceAmountSettled);
         decimal verifiedReceipts = context
             .Contract.PaymentTransactions.Where(x => Verified(x.PaymentStatus) && x.PaidAt != null)
             .Sum(x => x.Amount);
         decimal completedRefunds = context
             .Refunds.Where(x => Verified(x.RefundStatus) && x.ProcessedAt != null)
             .Sum(x => x.Amount);
-        if (invoiced > settled || invoiced > verifiedReceipts - completedRefunds)
+        if (invoiced > verifiedReceipts - completedRefunds)
             return false;
         decimal applied = context
             .Contract.PaymentTransactions.SelectMany(x => x.ContractDepositAllocations)
