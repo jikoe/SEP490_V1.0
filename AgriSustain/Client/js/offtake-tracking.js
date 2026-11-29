@@ -19,6 +19,7 @@ const editRevisionLink = byId('edit-offtake-revision');
 const depositButton = byId('pay-offtake-deposit');
 const depositPanel = byId('tracking-deposit');
 const depositNotice = byId('tracking-deposit-notice');
+const invoiceNotice = byId('tracking-invoice-notice');
 const list = byId('tracking-list');
 const pagination = byId('tracking-pagination');
 const cancelDialog = byId('contract-cancel');
@@ -30,7 +31,7 @@ let page = 1;
 let pending;
 let pendingDetail;
 let pendingTransfer;
-let depositTimer;
+let paymentTimer;
 let contractDetail;
 let detailId;
 let cancellation;
@@ -156,15 +157,18 @@ function renderDetail(id, data) {
   notice(depositNotice, data.depositConfirmed
     ? 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.'
     : awaitingDeposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
+  const paidInvoices = data.invoices.filter(invoice => invoice.status === 'Paid' && invoice.number.startsWith('OFT-INV-'));
+  notice(invoiceNotice, paidInvoices.length
+    ? 'Thanh toán hóa đơn thành công. Đã thanh toán đủ ' + paidInvoices.map(invoice => invoice.number).join(', ') + '.' : '');
   downloadButton.hidden = false;
   editRevisionLink.hidden = !data.canEditRevision;
   if (data.canEditRevision) editRevisionLink.href = 'offtake-proposal.html?edit=' + id;
-  return awaitingDeposit;
+  return awaitingDeposit || data.invoices.some(invoice => invoice.canPay);
 }
 
 async function openDetail(id, download = false) {
   pendingDetail?.abort();
-  clearTimeout(depositTimer);
+  clearTimeout(paymentTimer);
   stopTransfer();
   const controller = new AbortController();
   pendingDetail = controller;
@@ -176,6 +180,7 @@ async function openDetail(id, download = false) {
   byId('tracking-deposit-qr').removeAttribute('src');
   downloadButton.hidden = true;
   notice(depositNotice, '');
+  notice(invoiceNotice, '');
   notice(pdfNotice, '');
   editRevisionLink.hidden = true;
   detailContent.innerHTML = '<p role="status">Đang tải chi tiết…</p>';
@@ -183,7 +188,7 @@ async function openDetail(id, download = false) {
   try {
     const data = await request(path + '/' + id, { signal: controller.signal });
     if (controller.signal.aborted) return;
-    if (renderDetail(id, data)) watchDeposit(id, controller.signal);
+    if (renderDetail(id, data)) watchPayments(id, controller.signal);
     if (download) await downloadPdf();
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -345,29 +350,31 @@ function stopTransfer() {
   pendingTransfer?.abort();
 }
 
-function watchDeposit(id, signal) {
-  depositTimer = setTimeout(async () => {
+function watchPayments(id, signal) {
+  paymentTimer = setTimeout(async () => {
     if (signal.aborted || !dialog.open) return;
     try {
       const detail = await request(path + '/' + id, { signal });
       if (signal.aborted || !dialog.open) return;
-      if (detail.depositConfirmed || detail.status !== 'AwaitingDeposit') {
+      const invoiceChanged = contractDetail.invoices.some(invoice => invoice.canPay
+        && !detail.invoices.some(next => next.number === invoice.number && next.canPay && next.status === invoice.status));
+      if (detail.depositConfirmed !== contractDetail.depositConfirmed || detail.status !== contractDetail.status || invoiceChanged) {
         stopTransfer();
         depositPanel.hidden = true;
         byId('tracking-deposit-qr').removeAttribute('src');
         notice(pdfNotice, '');
-        renderDetail(id, detail);
+        const stillPending = renderDetail(id, detail);
         load();
-        return;
+        if (!stillPending) return;
       }
     } catch (error) {
       if (signal.aborted || !dialog.open) return;
       if ([401, 403, 404].includes(error.status)) {
-        notice(depositNotice, error.message, true);
+        notice(contractDetail.status === 'AwaitingDeposit' ? depositNotice : invoiceNotice, error.message, true);
         return;
       }
     }
-    watchDeposit(id, signal);
+    watchPayments(id, signal);
   }, 4000);
 }
 
@@ -392,7 +399,7 @@ async function showTransfer(button, endpoint, deposit) {
     byId('tracking-deposit-qr').src = data.qrUrl;
     depositPanel.hidden = false;
     depositPanel.scrollIntoView({ block: 'nearest' });
-    notice(pdfNotice, '');
+    notice(pdfNotice, deposit ? '' : 'Đang chờ hệ thống xác nhận thanh toán hóa đơn…');
   } catch (error) {
     if (!controller.signal.aborted) notice(pdfNotice, error.message, true);
   } finally {
@@ -549,7 +556,7 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   });
   dialog.addEventListener('close', () => {
     pendingDetail?.abort();
-    clearTimeout(depositTimer);
+    clearTimeout(paymentTimer);
     stopTransfer();
   });
   list.addEventListener('click', event => {

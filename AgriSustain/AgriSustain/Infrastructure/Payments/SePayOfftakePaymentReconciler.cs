@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgriSustain.Infrastructure.Payments;
 
-public sealed class SePayContractDepositReconciler(
+public sealed class SePayOfftakePaymentReconciler(
     HttpClient client, IConfiguration configuration, AgriSustainContext db, ContractPaymentService payments)
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
@@ -24,19 +24,28 @@ public sealed class SePayContractDepositReconciler(
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(account) || string.IsNullOrWhiteSpace(bank))
             return;
 
-        var deposits = await db.ContractMilestones.AsNoTracking()
-            .Where(m => m.MilestoneType == ContractPaymentRules.DepositType
-                && m.PaidAmount < m.Amount && m.B2bcontract.Status == "AwaitingDeposit"
-                && m.B2bcontract.SignedDate.HasValue
+        var payable = await db.ContractMilestones.AsNoTracking()
+            .Where(m => m.PaidAmount < m.Amount
                 && m.ContractVersion.VersionNo == m.B2bcontract.CurrentVersionNo
                 && m.ContractVersion.VersionStatus == "Signed")
-            .Select(m => new { m.ContractMilestoneId, SignedAt = m.B2bcontract.SignedDate!.Value })
-            .ToDictionaryAsync(m => m.ContractMilestoneId, m => m.SignedAt, cancellationToken);
-        if (deposits.Count == 0)
+            .Select(m => new
+            {
+                m.ContractMilestoneId,
+                PayableSince = m.MilestoneType == ContractPaymentRules.DepositType && m.B2bcontract.Status == "AwaitingDeposit"
+                    ? m.B2bcontract.SignedDate
+                    : m.MilestoneType == "DeliveryAndPayment" && m.B2bcontract.Status == "Active"
+                        ? m.Invoices.Where(i => i.InvoiceNumber.StartsWith("OFT-INV-")
+                            && (i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid"))
+                            .Min(i => (DateTime?)i.IssuedAt)
+                        : null
+            })
+            .Where(m => m.PayableSince.HasValue)
+            .ToDictionaryAsync(m => m.ContractMilestoneId, m => m.PayableSince!.Value, cancellationToken);
+        if (payable.Count == 0)
             return;
 
-        var firstSignedLocal = StartOfMinute(deposits.Values.Min()).Add(VietnamOffset);
-        var minDate = firstSignedLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        var firstPayableLocal = StartOfMinute(payable.Values.Min()).Add(VietnamOffset);
+        var minDate = firstPayableLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         // shortcut: SePay returns up to 5,000 recent rows per lookup, split the date range if this account outgrows it.
         var url = "https://my.sepay.vn/userapi/transactions/list?account_number=" + Uri.EscapeDataString(account)
             + "&transaction_date_min=" + Uri.EscapeDataString(minDate) + "&limit=5000";
@@ -67,9 +76,9 @@ public sealed class SePayContractDepositReconciler(
             string[] references = [Field("code"), Field("transaction_content")];
             // SePay can report a transfer with minute precision.
             if (ContractPaymentRules.FindLineId(references) is not long lineId
-                || !deposits.TryGetValue(lineId, out var signedAt)
-                || (signedAt - paidAt.UtcDateTime >= TimeSpan.FromSeconds(1)
-                    && paidAt.UtcDateTime != StartOfMinute(signedAt)))
+                || !payable.TryGetValue(lineId, out var payableSince)
+                || (payableSince - paidAt.UtcDateTime >= TimeSpan.FromSeconds(1)
+                    && paidAt.UtcDateTime != StartOfMinute(payableSince)))
                 continue;
 
             credits.Add((id, new IncomingBankTransfer("SePay", $"SEPAY-{id}", amount,
