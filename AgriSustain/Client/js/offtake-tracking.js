@@ -18,6 +18,7 @@ const pdfNotice = byId('tracking-pdf-notice');
 const editRevisionLink = byId('edit-offtake-revision');
 const depositButton = byId('pay-offtake-deposit');
 const depositPanel = byId('tracking-deposit');
+const depositNotice = byId('tracking-deposit-notice');
 const list = byId('tracking-list');
 const pagination = byId('tracking-pagination');
 const cancelDialog = byId('contract-cancel');
@@ -146,8 +147,24 @@ async function load(target = page) {
   }
 }
 
-async function openDetail(id, download = false, fromDeposit = false) {
+function renderDetail(id, data) {
+  detailContent.innerHTML = detailMarkup(data);
+  renderFulfillment(data);
+  contractDetail = data;
+  const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
+  depositButton.hidden = !awaitingDeposit;
+  notice(depositNotice, data.depositConfirmed
+    ? 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.'
+    : awaitingDeposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
+  downloadButton.hidden = false;
+  editRevisionLink.hidden = !data.canEditRevision;
+  if (data.canEditRevision) editRevisionLink.href = 'offtake-proposal.html?edit=' + id;
+  return awaitingDeposit;
+}
+
+async function openDetail(id, download = false) {
   pendingDetail?.abort();
+  clearTimeout(depositTimer);
   stopTransfer();
   const controller = new AbortController();
   pendingDetail = controller;
@@ -158,6 +175,7 @@ async function openDetail(id, download = false, fromDeposit = false) {
   depositPanel.hidden = true;
   byId('tracking-deposit-qr').removeAttribute('src');
   downloadButton.hidden = true;
+  notice(depositNotice, '');
   notice(pdfNotice, '');
   editRevisionLink.hidden = true;
   detailContent.innerHTML = '<p role="status">Đang tải chi tiết…</p>';
@@ -165,16 +183,7 @@ async function openDetail(id, download = false, fromDeposit = false) {
   try {
     const data = await request(path + '/' + id, { signal: controller.signal });
     if (controller.signal.aborted) return;
-    detailContent.innerHTML = detailMarkup(data);
-    renderFulfillment(data);
-    contractDetail = data;
-    if (fromDeposit && data.depositConfirmed) notice(pdfNotice, 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.');
-    depositButton.hidden = data.status !== 'AwaitingDeposit' || !(data.deposit > 0);
-    downloadButton.hidden = false;
-    if (data.canEditRevision) {
-      editRevisionLink.href = 'offtake-proposal.html?edit=' + id;
-      editRevisionLink.hidden = false;
-    }
+    if (renderDetail(id, data)) watchDeposit(id, controller.signal);
     if (download) await downloadPdf();
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -334,30 +343,27 @@ async function viewEvidence(id) {
 
 function stopTransfer() {
   pendingTransfer?.abort();
-  clearTimeout(depositTimer);
 }
 
 function watchDeposit(id, signal) {
   depositTimer = setTimeout(async () => {
+    if (signal.aborted || !dialog.open) return;
     try {
       const detail = await request(path + '/' + id, { signal });
       if (signal.aborted || !dialog.open) return;
-      if (detail.depositConfirmed) {
-        const url = new URL(location.href);
-        url.search = new URLSearchParams({ record: id, deposit: 'confirmed' });
-        history.replaceState(null, '', url);
-        location.reload();
-        return;
-      }
-      if (detail.status !== 'AwaitingDeposit') {
-        openDetail(id);
+      if (detail.depositConfirmed || detail.status !== 'AwaitingDeposit') {
+        stopTransfer();
+        depositPanel.hidden = true;
+        byId('tracking-deposit-qr').removeAttribute('src');
+        notice(pdfNotice, '');
+        renderDetail(id, detail);
         load();
         return;
       }
     } catch (error) {
       if (signal.aborted || !dialog.open) return;
       if ([401, 403, 404].includes(error.status)) {
-        notice(pdfNotice, error.message, true);
+        notice(depositNotice, error.message, true);
         return;
       }
     }
@@ -386,8 +392,7 @@ async function showTransfer(button, endpoint, deposit) {
     byId('tracking-deposit-qr').src = data.qrUrl;
     depositPanel.hidden = false;
     depositPanel.scrollIntoView({ block: 'nearest' });
-    notice(pdfNotice, deposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
-    if (deposit) watchDeposit(id, controller.signal);
+    notice(pdfNotice, '');
   } catch (error) {
     if (!controller.signal.aborted) notice(pdfNotice, error.message, true);
   } finally {
@@ -544,6 +549,7 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   });
   dialog.addEventListener('close', () => {
     pendingDetail?.abort();
+    clearTimeout(depositTimer);
     stopTransfer();
   });
   list.addEventListener('click', event => {
@@ -565,13 +571,8 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   if (params.has('saved')) notice(byId('tracking-notice'), 'Đã lưu bản nháp hợp đồng.');
   const id = params.get('resent') || params.get('submitted') || params.get('record');
   if (id && /^\d+$/.test(id)) {
-    const fromDeposit = params.get('deposit') === 'confirmed';
-    if (fromDeposit) {
-      params.delete('deposit');
-      history.replaceState(null, '', '?' + params);
-    }
     if (params.has('resent')) notice(byId('tracking-notice'), 'Đã gửi lại đề xuất để nông dân xác nhận.');
     if (params.has('submitted')) notice(byId('tracking-notice'), 'Đã gửi đề xuất cho nhà cung cấp.');
-    openDetail(id, false, fromDeposit);
+    openDetail(id);
   }
 }

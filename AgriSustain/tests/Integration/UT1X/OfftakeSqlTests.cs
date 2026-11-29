@@ -259,6 +259,7 @@ public sealed class OfftakeSqlTests
         contract.Status = "AwaitingDeposit";
         contract.DigitalSignatureStatus = "FullySigned";
         contract.SignedDate = fixture.Clock.GetUtcNow().UtcDateTime;
+        if (receiptMethod == "lookup") contract.SignedDate = contract.SignedDate.Value.AddSeconds(50);
         var version = Assert.Single(contract.ContractVersions);
         version.VersionStatus = "Signed";
         version.ContractSignatures.Add(new ContractSignature
@@ -335,13 +336,16 @@ public sealed class OfftakeSqlTests
                     sample with { id = 602, bank_brand_name = "TPBank" },
                     sample with { id = 603, transaction_date = "2026-10-27 07:59:59" },
                     sample with { id = 604, transaction_content = "CTP999999" },
-                    sample with { id = 605, amount_in = "0.00" }
+                    sample with { id = 605, amount_in = "0.00" },
+                    sample with { id = 606, transaction_date = "2026-10-27 08:00:30" }
                 };
                 using var lookupClient = new HttpClient(new SePayLookupStub(request =>
                 {
                     Assert.Equal(HttpMethod.Get, request.Method);
                     Assert.Equal("my.sepay.vn", request.RequestUri!.Host);
                     Assert.Contains("account_number=" + qr.AccountNumber, request.RequestUri.Query);
+                    Assert.Contains("transaction_date_min=2026-10-27 08:00:00",
+                        Uri.UnescapeDataString(request.RequestUri.Query));
                     Assert.Equal("test-lookup-token", request.Headers.Authorization!.Parameter);
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { status = 200, transactions }) };
                 }));

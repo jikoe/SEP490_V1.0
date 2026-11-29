@@ -35,7 +35,7 @@ public sealed class SePayContractDepositReconciler(
         if (deposits.Count == 0)
             return;
 
-        var firstSignedLocal = deposits.Values.Min().Add(VietnamOffset);
+        var firstSignedLocal = StartOfMinute(deposits.Values.Min()).Add(VietnamOffset);
         var minDate = firstSignedLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         // shortcut: SePay returns up to 5,000 recent rows per lookup, split the date range if this account outgrows it.
         var url = "https://my.sepay.vn/userapi/transactions/list?account_number=" + Uri.EscapeDataString(account)
@@ -65,9 +65,11 @@ public sealed class SePayContractDepositReconciler(
                 continue;
 
             string[] references = [Field("code"), Field("transaction_content")];
+            // SePay can report a transfer with minute precision.
             if (ContractPaymentRules.FindLineId(references) is not long lineId
                 || !deposits.TryGetValue(lineId, out var signedAt)
-                || signedAt - paidAt.UtcDateTime >= TimeSpan.FromSeconds(1))
+                || (signedAt - paidAt.UtcDateTime >= TimeSpan.FromSeconds(1)
+                    && paidAt.UtcDateTime != StartOfMinute(signedAt)))
                 continue;
 
             credits.Add((id, new IncomingBankTransfer("SePay", $"SEPAY-{id}", amount,
@@ -77,4 +79,7 @@ public sealed class SePayContractDepositReconciler(
         foreach (var credit in credits.OrderBy(x => x.Transfer.PaidAt).ThenBy(x => x.Id))
             await payments.TryHandleAsync(credit.Transfer, cancellationToken);
     }
+
+    private static DateTime StartOfMinute(DateTime value) =>
+        value.AddTicks(-(value.Ticks % TimeSpan.TicksPerMinute));
 }
