@@ -201,10 +201,16 @@ builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
 // UC-AUTH-03 Manage Bank Account (BR-BA-01..06). The account holder lookup uses Casso.
+// Without Casso keys in .env, Development falls back to the fake lookup so the screen still works.
 builder.Services.AddScoped<AgriSustain.Application.Interfaces.Repositories.IBankAccountRepository,
     AgriSustain.Infrastructure.Repositories.BankAccountRepository>();
 builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient<IBankAccountLookup, AgriSustain.Infrastructure.Banking.CassoBankAccountLookup>(client => client.Timeout = TimeSpan.FromSeconds(8));
+var hasCassoKeys = !string.IsNullOrWhiteSpace(builder.Configuration["CASSO_APP_ID"])
+    && !string.IsNullOrWhiteSpace(builder.Configuration["CASSO_APP_SECRET"]);
+if (!hasCassoKeys && builder.Environment.IsDevelopment())
+    builder.Services.AddScoped<IBankAccountLookup, AgriSustain.Infrastructure.Banking.FakeBankAccountLookup>();
+else
+    builder.Services.AddHttpClient<IBankAccountLookup, AgriSustain.Infrastructure.Banking.CassoBankAccountLookup>(client => client.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddSingleton<IBankAccountEmailSender, AgriSustain.Infrastructure.Email.BankAccountEmailSender>();
 builder.Services.AddScoped<IBankAccountService, BankAccountService>();
 // DuND ITE2: UC-AUTH-02, UC-FAR-07, UC-CM-02, UC-TRC-01, UC-FIN-08

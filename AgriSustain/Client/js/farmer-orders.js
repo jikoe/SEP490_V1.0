@@ -176,7 +176,7 @@ function renderOrdersTable(items) {
             ${Utils.escapeHtml(itemsDesc || "Hàng nông sản")}
             <br />
             <span style="color: #1a7545; font-weight: 600;">
-              ${ord.paymentStatus === "Paid" ? "Đã xác minh thanh toán" : "Chưa có thanh toán"}
+              ${orderPaymentDisplay.label(ord, "Đã xác minh thanh toán", "Chưa có thanh toán")}
             </span>
             <br />
             <strong>${Utils.formatVND(ord.finalAmount)}</strong>
@@ -293,7 +293,7 @@ function populateDetailView(o) {
         ? "Đã có phân bổ hàng hợp lệ"
         : "Cần kiểm tra thanh toán và phân bổ hàng";
   document.getElementById("dt-payment-status").textContent =
-    `${o.paymentStatus === "Paid" ? "Đã xác minh thanh toán" : "Chưa có thanh toán"} · ${statusDesc}`;
+    `${orderPaymentDisplay.label(o, "Đã xác minh thanh toán", "Chưa có thanh toán")} · ${statusDesc}`;
 
   // Buttons active/disabled states
   document.getElementById("btn-confirm-order").disabled = actionBusy || !o.canConfirm;

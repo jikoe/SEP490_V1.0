@@ -326,6 +326,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/order-payment-display.js"></script>
   <script>
     let allOrders = [];
     let unpaidOrders = [];
@@ -379,7 +380,7 @@
         const res = await API.getMyWholesaleOrders();
         if (res && res.success && res.data) {
           allOrders = res.data.orders || [];
-          unpaidOrders = allOrders.filter(o => o.paymentStatus === 'PendingPayment' && o.orderStatus !== 'Cancelled');
+          unpaidOrders = allOrders.filter(o => orderPaymentDisplay.canPayWholesale(o));
 
           document.getElementById('tab-all-count').textContent = allOrders.length;
           document.getElementById('tab-unpaid-count').textContent = unpaidOrders.length;
@@ -628,7 +629,7 @@
                 sePayTargetExpiryMs = srvExp;
               }
             }
-            if (res.data.paymentStatus === 'Paid' || res.data.orderStatus === 'Confirmed') {
+            if (res.data.paymentStatus === 'Paid') {
               if (sePayPollingTimer) clearInterval(sePayPollingTimer);
               if (sePayCountdownTimer) clearInterval(sePayCountdownTimer);
               document.getElementById('sepay-active-qr-body').style.display = 'none';

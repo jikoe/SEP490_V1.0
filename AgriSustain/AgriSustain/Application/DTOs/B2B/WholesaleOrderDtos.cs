@@ -192,7 +192,8 @@ public sealed record WholesaleOrderListItemDto(
     string? OrderNotes,
     string TransferContent,
     IReadOnlyList<WholesaleBatchAllocationDto> BatchAllocations,
-    DateTime? ReservationExpiresAt = null);
+    DateTime? ReservationExpiresAt = null,
+    long? ContractId = null);
 
 public sealed record WholesaleSupplierSummaryDto(
     long FarmerProfileId,

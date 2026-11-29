@@ -120,6 +120,7 @@
         </div>
       </div>
 
+      <p><a id="detail-contract-link" hidden>Xem đợt giao và hóa đơn hợp đồng →</a></p>
       <!-- Callout if unpaid -->
       <div id="detail-unpaid-banner" style="background:#eaf5ee; border:1px solid #a7f3d0; border-radius:10px; padding:14px 16px; margin:12px 0; display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div>
@@ -197,6 +198,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/order-payment-display.js"></script>
   <script>
     let allOrders = [];
 
@@ -212,7 +214,7 @@
         const res = await API.getMyWholesaleOrders();
         if (res && res.success && res.data) {
           allOrders = res.data.orders || [];
-          const unpaidCount = allOrders.filter(o => o.paymentStatus === 'PendingPayment' && o.orderStatus !== 'Cancelled').length;
+          const unpaidCount = allOrders.filter(o => orderPaymentDisplay.canPayWholesale(o)).length;
 
           document.getElementById('tab-all-count').textContent = allOrders.length;
           document.getElementById('tab-unpaid-count').textContent = unpaidCount;
@@ -256,7 +258,7 @@
         const isPaid = o.paymentStatus === 'Paid';
         const isCancelled = o.paymentStatus === 'Cancelled' || o.orderStatus === 'Cancelled';
         const badgeClass = isPaid ? 'paid' : (isCancelled ? 'cancelled' : 'unpaid');
-        const badgeLabel = isPaid ? '✓ Đã thanh toán SePay' : (isCancelled ? '✕ Đã hủy (Quá hạn TT)' : '⏳ Chờ thanh toán SePay');
+        const badgeLabel = orderPaymentDisplay.label(o, '✓ Đã thanh toán SePay', '⏳ Chờ thanh toán SePay');
         const dateStr = o.orderDate ? new Date(o.orderDate).toLocaleDateString('vi-VN') : '--';
         return `
           <tr class="ws-table-row" onclick="openOrderDetailModal('${o.orderCode}')" title="Bấm để xem chi tiết đơn hàng sỉ #${o.orderCode}">
@@ -289,7 +291,7 @@
       document.getElementById('detail-seller-code').textContent = o.sellerOrderCode || `${o.orderCode}-1`;
 
       const payBadge = document.getElementById('detail-pay-badge');
-      payBadge.textContent = isPaid ? '✓ Đã thanh toán SePay' : (isCancelled ? '✕ Đã hủy (Quá hạn TT)' : '⏳ Chờ thanh toán SePay');
+      payBadge.textContent = orderPaymentDisplay.label(o, '✓ Đã thanh toán SePay', '⏳ Chờ thanh toán SePay');
       payBadge.className = `ws-pay-badge ${isPaid ? 'paid' : (isCancelled ? 'cancelled' : 'unpaid')}`;
 
       document.getElementById('detail-date').textContent = o.orderDate ? new Date(o.orderDate).toLocaleDateString('vi-VN') : '--';
@@ -311,8 +313,11 @@
         ? batches.map(b => `${b.batchCode} (${Number(b.allocatedQuantity).toLocaleString('vi-VN')} ${b.unit || o.unit})`).join(', ')
         : 'Đã khóa giữ tự động từ lô thu hoạch';
 
+      const contractLink = document.getElementById('detail-contract-link');
+      contractLink.hidden = o.paymentMethod !== 'Contract';
+      contractLink.href = orderPaymentDisplay.contractLink(o);
       const unpaidBanner = document.getElementById('detail-unpaid-banner');
-      if (isPaid || isCancelled) {
+      if (!orderPaymentDisplay.canPayWholesale(o)) {
         unpaidBanner.style.display = 'none';
       } else {
         unpaidBanner.style.display = 'flex';
