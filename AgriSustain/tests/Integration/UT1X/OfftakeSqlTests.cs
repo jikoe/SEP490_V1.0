@@ -259,6 +259,7 @@ public sealed class OfftakeSqlTests
         contract.Status = "AwaitingDeposit";
         contract.DigitalSignatureStatus = "FullySigned";
         contract.SignedDate = fixture.Clock.GetUtcNow().UtcDateTime;
+        if (receiptMethod == "lookup") contract.SignedDate = contract.SignedDate.Value.AddSeconds(50);
         var version = Assert.Single(contract.ContractVersions);
         version.VersionStatus = "Signed";
         version.ContractSignatures.Add(new ContractSignature
@@ -335,17 +336,20 @@ public sealed class OfftakeSqlTests
                     sample with { id = 602, bank_brand_name = "TPBank" },
                     sample with { id = 603, transaction_date = "2026-10-27 07:59:59" },
                     sample with { id = 604, transaction_content = "CTP999999" },
-                    sample with { id = 605, amount_in = "0.00" }
+                    sample with { id = 605, amount_in = "0.00" },
+                    sample with { id = 606, transaction_date = "2026-10-27 08:00:30" }
                 };
                 using var lookupClient = new HttpClient(new SePayLookupStub(request =>
                 {
                     Assert.Equal(HttpMethod.Get, request.Method);
                     Assert.Equal("my.sepay.vn", request.RequestUri!.Host);
                     Assert.Contains("account_number=" + qr.AccountNumber, request.RequestUri.Query);
+                    Assert.Contains("transaction_date_min=2026-10-27 08:00:00",
+                        Uri.UnescapeDataString(request.RequestUri.Query));
                     Assert.Equal("test-lookup-token", request.Headers.Authorization!.Parameter);
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { status = 200, transactions }) };
                 }));
-                var reconciler = new SePayContractDepositReconciler(lookupClient, settings,
+                var reconciler = new SePayOfftakePaymentReconciler(lookupClient, settings,
                     scope.ServiceProvider.GetRequiredService<AgriSustainContext>(),
                     scope.ServiceProvider.GetRequiredService<ContractPaymentService>());
 
@@ -395,7 +399,8 @@ public sealed class OfftakeSqlTests
     {
         await using var fixture = await CommerceDatabase.Create(new Dictionary<string, string?>
         {
-            ["Payment:SePay:AccountNumber"] = "1234567890", ["Payment:SePay:BankShortName"] = "MB"
+            ["Payment:SePay:AccountNumber"] = "1234567890", ["Payment:SePay:BankShortName"] = "MB",
+            ["Payment:SePay:ApiToken"] = "test-lookup-token"
         });
         await using var db = fixture.Open();
         var now = fixture.Clock.GetUtcNow().UtcDateTime;
@@ -421,7 +426,7 @@ public sealed class OfftakeSqlTests
         var contract = new B2bcontract
         {
             WholesaleBuyerProfile = buyer, FarmerProfileId = farmId, ContractNumber = "OFTC-INSPECTION",
-            Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now, CurrentVersionNo = 1,
+            Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now.AddMinutes(-1), CurrentVersionNo = 1,
             ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now
         };
         var version = new ContractVersion
@@ -537,10 +542,39 @@ public sealed class OfftakeSqlTests
         var paymentUrl = $"{url}/milestones/{milestone.ContractMilestoneId}/payment";
         var payment = (await client.GetFromJsonAsync<Result<PaymentQr>>(paymentUrl))!.Data!;
         Assert.Equal(invoice.Amount, payment.Amount);
-        fixture.As(finance.UserId, "FinanceStaff");
-        using var paid = await client.PostAsJsonAsync($"api/finance/contract-payments/lines/{milestone.ContractMilestoneId}/confirm",
-            new ConfirmReceivedRequest(payment.Amount, "OFT-INVOICE-RECEIPT", null));
-        Assert.True(paid.IsSuccessStatusCode, await paid.Content.ReadAsStringAsync());
+        if (discrepancy)
+        {
+            fixture.As(finance.UserId, "FinanceStaff");
+            using var paid = await client.PostAsJsonAsync($"api/finance/contract-payments/lines/{milestone.ContractMilestoneId}/confirm",
+                new ConfirmReceivedRequest(payment.Amount, "OFT-INVOICE-RECEIPT", null));
+            Assert.True(paid.IsSuccessStatusCode, await paid.Content.ReadAsStringAsync());
+        }
+        else
+        {
+            await using var scope = fixture.Host.Services.CreateAsyncScope();
+            var credit = new { id = 900, account_number = payment.AccountNumber, bank_brand_name = "MBBank",
+                transaction_date = "2026-10-27 08:00:00", amount_in = "250000.00",
+                transaction_content = payment.Reference, reference_number = "OFT-INVOICE-RECEIPT" };
+            var transactions = new List<object>
+            {
+                credit with { id = 899, transaction_date = "2026-10-27 07:59:59" }
+            };
+            using var lookupClient = new HttpClient(new SePayLookupStub(_ =>
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { status = 200, transactions }) }));
+            var reconciler = new SePayOfftakePaymentReconciler(lookupClient,
+                scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
+                scope.ServiceProvider.GetRequiredService<AgriSustainContext>(),
+                scope.ServiceProvider.GetRequiredService<ContractPaymentService>());
+            await reconciler.ReconcileAsync(default);
+            Assert.True(Assert.Single((await BuyerDetail()).Invoices).CanPay);
+            transactions.Add(credit);
+            await reconciler.ReconcileAsync(default);
+            await reconciler.ReconcileAsync(default);
+        }
+        fixture.As(fixture.BuyerId, "WholesaleBuyer");
+        var paidInvoice = Assert.Single((await BuyerDetail()).Invoices);
+        Assert.Equal("Paid", paidInvoice.Status);
+        Assert.False(paidInvoice.CanPay);
         Assert.Equal(invoice.Amount, await db.PaymentInvoiceAllocations.AsNoTracking()
             .Where(a => a.Invoice.ContractMilestoneId == milestone.ContractMilestoneId).SumAsync(a => a.Amount));
 
