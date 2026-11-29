@@ -593,50 +593,8 @@ public sealed class FarmerOfftakeContractService(
             id,
             context =>
             {
+                ApplyCompletion(context, actor, DateTime.UtcNow);
                 string code = context.Contract.Status == "Completed" ? "MSG159" : "MSG162";
-                if (rules.CanComplete(context))
-                {
-                    context.Contract.MarkCompleted(DateTime.UtcNow);
-                    // Recompute from recorded outcomes; repeated reads cannot increment the score.
-                    decimal shipped = OfftakeContractRules
-                        .Milestones(context)
-                        .Sum(x => x.DeliveredQuantity);
-                    decimal accepted = OfftakeContractRules
-                        .Milestones(context)
-                        .Sum(x => x.AcceptedQuantity);
-                    decimal outcomeScore =
-                        shipped > 0 ? decimal.Round(5 * Math.Min(accepted / shipped, 1), 2) : 0;
-                    decimal delta = outcomeScore - context.Contract.FarmerProfile.ReputationScore;
-                    context.Contract.FarmerProfile.ReputationScore = Math.Clamp(
-                        (
-                            context.Contract.FarmerProfile.ReputationScore
-                                * context.CompletedContractCount
-                            + outcomeScore
-                        ) / (context.CompletedContractCount + 1),
-                        0,
-                        5
-                    );
-                    repository.Record(
-                        new AuditLog
-                        {
-                            PerformedByUserId = actor,
-                            EntityType = "FarmerOfftakeContract",
-                            EntityId = id,
-                            Action = "Completed",
-                            NewValue = JsonSerializer.Serialize(
-                                new
-                                {
-                                    shipped,
-                                    accepted,
-                                    delta,
-                                }
-                            ),
-                            OccurredAt = DateTime.UtcNow,
-                        }
-                    );
-                    Queue(context, "Completed", "MSG159", "complete:" + id, true);
-                    code = "MSG159";
-                }
                 return Task.FromResult(
                     FeatureResult<ContractActionResult>.Ok(
                         new(
@@ -650,6 +608,39 @@ public sealed class FarmerOfftakeContractService(
             },
             ct
         );
+    }
+
+    internal async Task CompleteAfterPaymentAsync(long farmerUserId, long id, long? actor,
+        DateTime now, CancellationToken ct)
+    {
+        var context = await repository.LoadContextAsync(farmerUserId, id, false, ct);
+        if (context is not null) ApplyCompletion(context, actor, now);
+    }
+
+    private void ApplyCompletion(OfftakeContext context, long? actor, DateTime now)
+    {
+        if (!rules.CanComplete(context)) return;
+
+        var contract = context.Contract;
+        contract.MarkCompleted(now);
+        var milestones = OfftakeContractRules.Milestones(context).ToList();
+        decimal shipped = milestones.Sum(x => x.DeliveredQuantity);
+        decimal accepted = milestones.Sum(x => x.AcceptedQuantity);
+        decimal outcomeScore = shipped > 0 ? decimal.Round(5 * Math.Min(accepted / shipped, 1), 2) : 0;
+        decimal previousScore = contract.FarmerProfile.ReputationScore;
+        contract.FarmerProfile.ReputationScore = Math.Clamp(
+            (previousScore * context.CompletedContractCount + outcomeScore) / (context.CompletedContractCount + 1),
+            0, 5);
+        repository.Record(new AuditLog
+        {
+            PerformedByUserId = actor,
+            EntityType = "FarmerOfftakeContract",
+            EntityId = contract.B2bcontractId,
+            Action = "Completed",
+            NewValue = JsonSerializer.Serialize(new { shipped, accepted, delta = outcomeScore - previousScore }),
+            OccurredAt = now
+        });
+        Queue(context, "Completed", "MSG159", "complete:" + contract.B2bcontractId, true);
     }
 
     private async Task<FeatureResult<ContractActionResult>> Execute<T>(

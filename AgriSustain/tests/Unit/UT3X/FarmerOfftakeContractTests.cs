@@ -115,8 +115,9 @@ public sealed class FarmerOfftakeContractTests
     [InlineData("no-harvest", "MSG139")]
     [InlineData("excess-stock", "MSG139")]
     [InlineData("excess-commitment", "MSG120")]
-    [InlineData("early", "MSG120")]
-    public void UT_FAR_08_005_DispatchEligibility(string condition, string expected)
+    [InlineData("early", null)]
+    [InlineData("not-effective", "MSG120")]
+    public void UT_FAR_08_005_DispatchEligibility(string condition, string? expected)
     {
         var f = new Fixture();
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
@@ -159,6 +160,7 @@ public sealed class FarmerOfftakeContractTests
             case "excess-stock": batch.AvailableQuantity = 4; break;
             case "excess-commitment": request.BatchQuantities = [new(3, 11)]; break;
             case "early": f.Milestone.DueDate = today.AddDays(1); break;
+            case "not-effective": f.Context.Contract.ValidFrom = today.AddDays(1); break;
         }
         Assert.Equal(expected, rules.ValidateDispatch(f.Context, request));
         Assert.Equal(0, f.Milestone.DeliveredQuantity);
@@ -272,10 +274,9 @@ public sealed class FarmerOfftakeContractTests
     [InlineData("unpaid")]
     [InlineData("inspection-pending")]
     [InlineData("refund-pending")]
-    [InlineData("payout-pending")]
     [InlineData("termination-pending")]
     [InlineData("missing-invoice")]
-    [InlineData("funds-unsettled")]
+    [InlineData("insufficient-receipts")]
     public async Task OpenObligationsPreventAutomaticCompletion(string obligation)
     {
         var f = new Fixture();
@@ -297,10 +298,7 @@ public sealed class FarmerOfftakeContractTests
         {
             PaymentPurpose = "ContractDelivery", PaymentStatus = "Success", Amount = 1000, PaidAt = DateTime.UtcNow
         });
-        var payout = new FarmerPayout { PayoutStatus = "Processed", ProcessedAt = DateTime.UtcNow, BankTransferRef = "TEST-REF" };
-        payout.PayoutItems.Add(new() { ContractMilestoneId = f.Milestone.ContractMilestoneId, SourceAmountSettled = 1000 });
         var context = f.Context;
-        context.Payouts.Add(payout);
         Assert.True(new OfftakeContractRules().CanComplete(context));
 
         switch (obligation)
@@ -309,12 +307,11 @@ public sealed class FarmerOfftakeContractTests
             case "unpaid": f.Milestone.PaymentStatus = "Unpaid"; break;
             case "inspection-pending": item.ReconciliationStatus = "Pending"; break;
             case "refund-pending": context.Refunds.Add(new() { RefundStatus = "Pending" }); break;
-            case "payout-pending": payout.PayoutStatus = "Processing"; break;
             case "termination-pending":
                 context.Contract.ContractTerminationRequest = new() { RequestStatus = "PendingReview" };
                 break;
             case "missing-invoice": f.Milestone.Invoices.Clear(); break;
-            case "funds-unsettled": Assert.Single(payout.PayoutItems).SourceAmountSettled = 999; break;
+            case "insufficient-receipts": Assert.Single(context.Contract.PaymentTransactions).Amount = 999; break;
         }
 
         var result = await f.Service.GetFulfillmentProgressAsync(7, 10, default);
