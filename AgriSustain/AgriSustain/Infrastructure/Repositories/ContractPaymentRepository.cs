@@ -183,7 +183,9 @@ public sealed class ContractPaymentRepository(
         }
 
         // DBR-48: the invoice of the line follows its payment status.
-        var invoices = await db.Invoices.Where(i => i.ContractMilestoneId == write.LineId)
+        var invoices = await db.Invoices.Where(i => i.ContractMilestoneId == write.LineId
+                && (!i.InvoiceNumber.StartsWith("OFT-INV-")
+                    || i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid"))
             .ToListAsync(cancellationToken);
         foreach (var invoice in invoices)
         {

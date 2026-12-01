@@ -271,15 +271,7 @@ public sealed class OfftakeContractRules
         decimal quantity = input.BatchQuantities.Sum(x => x.Quantity);
         if (line.AgreedPrice.HasValue && quantity * line.AgreedPrice.Value > 9999999999999999.99m)
             return "MSG120";
-        if (
-            quantity > milestone.DeliveryQuantity - milestone.DeliveredQuantity
-            || quantity
-                > line.CommittedQuantity
-                    - OfftakeContractRules
-                        .Milestones(context)
-                        .Where(x => x.ContractLineId == line.ContractLineId)
-                        .Sum(x => x.DeliveredQuantity)
-        )
+        if (quantity > RemainingToDispatch(context, milestone))
             return "MSG120";
         foreach (var selected in input.BatchQuantities)
         {
@@ -313,6 +305,37 @@ public sealed class OfftakeContractRules
                 return "MSG139";
         }
         return null;
+    }
+
+    public static decimal RemainingToDispatch(OfftakeContext context, ContractMilestone milestone)
+    {
+        if (milestone.DeliveryQuantity is not > 0)
+            return 0;
+        var line = Lines(context).SingleOrDefault(x => x.ContractLineId == milestone.ContractLineId);
+        if (line is null)
+            return 0;
+
+        bool allowReplacement = !context.Disputes.Any(OpenDispute);
+        decimal accounted = AccountedDispatch(milestone, allowReplacement);
+        decimal lineAccounted = Milestones(context)
+            .Where(x => x.ContractLineId == line.ContractLineId)
+            .Sum(x => AccountedDispatch(x, allowReplacement));
+        return Math.Max(0, Math.Min(
+            milestone.DeliveryQuantity.Value - accounted,
+            line.CommittedQuantity - lineAccounted));
+    }
+
+    // Only the final, unaccepted part of a reconciled shipment can be replaced.
+    // New shipments awaiting inspection still consume the remaining commitment.
+    private static decimal AccountedDispatch(ContractMilestone milestone, bool allowReplacement)
+    {
+        if (!allowReplacement)
+            return milestone.DeliveredQuantity;
+        decimal rejected = milestone.Shipments
+            .SelectMany(x => x.ShipmentItems)
+            .Where(x => x.ReconciliationStatus == "Resolved" && x.AcceptedQuantity.HasValue)
+            .Sum(x => Math.Max(0, x.ShippedQuantity - x.AcceptedQuantity!.Value));
+        return Math.Max(0, milestone.DeliveredQuantity - rejected);
     }
 
     public static bool TryConvertQuantity(

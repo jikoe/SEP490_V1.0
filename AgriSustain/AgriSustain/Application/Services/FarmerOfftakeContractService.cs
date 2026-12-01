@@ -945,6 +945,7 @@ public sealed class FarmerOfftakeContractService(
                 x.DeliveryQuantity,
                 x.DeliveredQuantity,
                 x.AcceptedQuantity,
+                dispatchableQuantity = OfftakeContractRules.RemainingToDispatch(context, x),
                 x.Amount,
                 x.PaidAmount,
                 x.PaymentStatus,

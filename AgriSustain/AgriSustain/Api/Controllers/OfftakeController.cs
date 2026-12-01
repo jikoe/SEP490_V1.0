@@ -66,6 +66,26 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         OfftakeDiscrepancyDecision request, CancellationToken ct) =>
         ToActionResult(await service.DecideDiscrepancyAsync(id, shipmentId, ticketId, request, ct));
 
+    [HttpPost("contracts/{id:long}/termination/decision")]
+    public async Task<IActionResult> DecideTermination(long id, [FromBody] OfftakeTerminationDecision request,
+        CancellationToken ct) =>
+        ToActionResult(await service.DecideTerminationAsync(id, request, ct));
+
+    [HttpGet("contracts/{id:long}/termination/evidence")]
+    public async Task<IActionResult> TerminationEvidence(long id, [FromServices] IOfftakeRepository repository,
+        [FromServices] IFarmerComplaintFiles files, CancellationToken ct)
+    {
+        var termination = await repository.FindTerminationRequestAsync(actor.UserId, id, ct);
+        var path = termination is null || string.IsNullOrWhiteSpace(termination.EvidenceUrl)
+            ? null : files.Resolve(termination.RequestedByUserId, termination.EvidenceUrl);
+        if (path is null) return NotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        return PhysicalFile(path, Path.GetExtension(path) switch
+        {
+            ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", _ => "application/pdf"
+        });
+    }
+
     [HttpPost("contracts/{id:long}/evidence")]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> UploadEvidence(long id, IFormFile file,

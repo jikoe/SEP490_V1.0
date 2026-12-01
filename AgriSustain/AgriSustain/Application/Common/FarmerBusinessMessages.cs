@@ -38,7 +38,7 @@ public static class FarmerBusinessMessages
         ["MSG152"] = "Hợp đồng đang chờ xác minh đủ tiền cọc theo thỏa thuận.",
         ["MSG153"] = "Hợp đồng đã đủ xác nhận và điều kiện tiền cọc, có thể thực hiện.",
         ["MSG154"] = "Đã gửi đề nghị sửa đổi. Vui lòng chờ bên mua chỉnh sửa và gửi lại đề xuất.",
-        ["MSG155"] = "Đã ghi nhận giao hàng theo đợt và xuất kho một lần.",
+        ["MSG155"] = "Đã ghi nhận giao hàng. Bên mua có thể kiểm nhận lô vừa giao.",
         ["MSG156"] = "Đợt giao có chênh lệch chưa được giải quyết.",
         ["MSG157"] = "Đang hiển thị kết quả thống nhất đã được ghi nhận.",
         ["MSG158"] = "Đã chuyển đề nghị xem xét tranh chấp đến người có thẩm quyền.",

@@ -206,6 +206,24 @@ async function openDetail(id, download = false) {
 
 function renderFulfillment(data) {
   const blocks = [];
+  if (data.termination) {
+    const t = data.termination;
+    const rows = [
+      ['Trạng thái', statusName(t.status)],
+      ['Ngày gửi đề nghị', date(t.requestedAt)],
+      ['Lý do chấm dứt', t.reason],
+    ];
+    if (t.resolvedAt) rows.push(['Ngày xử lý', date(t.resolvedAt)]);
+    if (t.settlementAmount != null) rows.push(['Số tiền tất toán', money(t.settlementAmount)]);
+    blocks.push('<section><h3>Đề nghị chấm dứt hợp đồng</h3><dl class="offtake-facts">' + facts(rows) + '</dl>'
+      + (t.hasEvidence ? '<p><button type="button" data-termination-evidence="1">Tải bằng chứng đính kèm</button></p>' : '')
+      + (t.canDecide
+        ? '<form class="offtake-actions" data-termination="1">'
+          + '<label>Lý do từ chối (bắt buộc nếu từ chối) <input name="reason" maxlength="500" placeholder="Nhập lý do từ chối đề nghị chấm dứt"></label>'
+          + '<button type="submit" value="approve" class="primary">Chấp nhận chấm dứt hợp đồng</button>'
+          + '<button type="submit" value="reject">Từ chối đề nghị</button></form>' : '')
+      + '</section>');
+  }
   if (data.production?.length || data.deliveryEvents?.length) {
     blocks.push('<section><h3>Tiến độ sản xuất</h3>' + (data.production ?? []).map(season =>
       '<h4>' + esc(season.product + ' · ' + season.season) + '</h4><dl class="offtake-facts">' + facts([
@@ -339,6 +357,24 @@ async function viewEvidence(id) {
     const link = document.createElement('a');
     link.href = url;
     link.download = 'bang-chung-' + id + ({ 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg' }[file.type] ?? '');
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) {
+    if (error.name !== 'AbortError') notice(pdfNotice, error.message, true);
+  }
+}
+
+async function viewTerminationEvidence() {
+  try {
+    const response = await fetch(CONFIG.API_BASE_URL + path + '/' + detailId + '/termination/evidence', {
+      headers: { Authorization: 'Bearer ' + Auth.getAccessToken() }, signal: pendingDetail.signal,
+    });
+    if (!response.ok) throw new Error('Không thể mở bằng chứng đề nghị chấm dứt.');
+    const file = await response.blob();
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'bang-chung-cham-dut-' + detailId + ({ 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg' }[file.type] ?? '');
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) {
@@ -504,11 +540,42 @@ if (Auth.requireAuth('WholesaleBuyer')) {
       if (shipment) openInspection(shipment);
     }
     if (button?.dataset.evidence) viewEvidence(button.dataset.evidence);
+    if (button?.dataset.terminationEvidence) viewTerminationEvidence();
     if (button?.dataset.payInvoice) showTransfer(button, '/milestones/' + button.dataset.payInvoice + '/payment', false);
     if (button?.hasAttribute('data-cancel-inspection')) byId('delivery-inspection')?.remove();
   });
   detailContent.addEventListener('submit', async event => {
     const form = event.target;
+    if (form.dataset.termination) {
+      event.preventDefault();
+      const approve = event.submitter?.value === 'approve';
+      const reason = new FormData(form).get('reason').trim();
+      if (!approve && !reason) {
+        notice(pdfNotice, 'Vui lòng nhập lý do từ chối đề nghị chấm dứt hợp đồng.', true);
+        return;
+      }
+      if (approve && !confirm('Bạn có chắc chắn muốn chấp nhận chấm dứt hợp đồng này không?')) return;
+      const buttons = form.querySelectorAll('button');
+      buttons.forEach(button => { button.disabled = true; });
+      const id = detailId;
+      const { signal } = pendingDetail;
+      try {
+        await request(path + '/' + id + '/termination/decision', {
+          method: 'POST', body: { approve, reason: reason || null }, signal,
+        });
+        if (signal.aborted) return;
+        await openDetail(id);
+        if (detailId === id && dialog.open) {
+          notice(pdfNotice, approve ? 'Đã chấp nhận chấm dứt hợp đồng.' : 'Đã từ chối đề nghị chấm dứt hợp đồng.');
+        }
+        load();
+      } catch (error) {
+        if (!signal.aborted) notice(pdfNotice, error.message, true);
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+      return;
+    }
     if (!form.dataset.discrepancy) return;
     event.preventDefault();
     const ticket = contractDetail.discrepancies.find(item => String(item.id) === form.dataset.discrepancy);

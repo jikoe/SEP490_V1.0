@@ -43,6 +43,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
 
     public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId, CancellationToken ct) =>
         db.B2bcontracts.Include(x => x.FarmerProfile)
+            .Include(x => x.ContractTerminationRequest)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractSignatures)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractLines)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractMilestones).ThenInclude(m => m.Invoices)
@@ -60,8 +61,10 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             .Include(s => s.ShipmentItems).ThenInclude(i => i.OrderItemBatchAllocation).ThenInclude(a => a.OrderItem)
             .Include(s => s.ContractMilestone).ThenInclude(m => m!.ContractVersion).ThenInclude(v => v.B2bcontract)
             .Include(s => s.ContractMilestone).ThenInclude(m => m!.ContractVersion).ThenInclude(v => v.ContractLines)
-            .Include(s => s.ContractMilestone).ThenInclude(m => m!.Invoices)
+            .Include(s => s.ContractMilestone).ThenInclude(m => m!.Invoices).ThenInclude(i => i.InvoiceLines)
+            .Include(s => s.ContractMilestone).ThenInclude(m => m!.Invoices).ThenInclude(i => i.PaymentInvoiceAllocations)
             .Include(s => s.ContractMilestone).ThenInclude(m => m!.ContractDepositAllocations).ThenInclude(a => a.PaymentTransaction)
+            .Include(s => s.ContractMilestone).ThenInclude(m => m!.ContractDepositAllocations).ThenInclude(a => a.PaymentInvoiceAllocations)
             .Include(s => s.ContractMilestone).ThenInclude(m => m!.Shipments).ThenInclude(s => s.ShipmentItems)
                 .ThenInclude(i => i.OrderItemBatchAllocation).ThenInclude(a => a.OrderItem)
             .AsSplitQuery().SingleOrDefaultAsync(s => s.ShipmentId == shipmentId
@@ -75,6 +78,12 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
         db.DisputeEvidences.AsNoTracking().Where(e => e.DisputeEvidenceId == evidenceId
             && (e.DisputeTicket.B2bcontractId == contractId || e.DisputeTicket.SellerOrder!.B2bcontractId == contractId)
             && Contracts(buyerUserId).Any(c => c.B2bcontractId == contractId)).SingleOrDefaultAsync(ct);
+
+    public Task<ContractTerminationRequest?> FindTerminationRequestAsync(long buyerUserId, long contractId,
+        CancellationToken ct) =>
+        db.ContractTerminationRequests.AsNoTracking()
+            .Where(t => t.B2bcontractId == contractId && Contracts(buyerUserId).Any(c => c.B2bcontractId == contractId))
+            .SingleOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<OfftakeDiscrepancyReply>> DiscrepancyRepliesAsync(long contractId,
         long ticketId, CancellationToken ct) => Replies(await db.AuditLogs.AsNoTracking()
@@ -154,6 +163,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
         var details = contracts.Where(x => x.B2bcontractId == id)
             .Include(x => x.FarmerProfile)
             .Include(x => x.WholesaleBuyerProfile)
+            .Include(x => x.ContractTerminationRequest)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractSignatures)
                 .ThenInclude(x => x.SignedByUser)
             .Include(x => x.ContractLines).ThenInclude(x => x.Product)
@@ -228,6 +238,20 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                 Replies(history, t.DisputeTicketId),
                 t.DisputeEvidences.OrderBy(e => e.SubmittedAt).Select(e =>
                     new OfftakeEvidence(e.DisputeEvidenceId, e.SubmittedByUserId == userId, e.Description)).ToList())).ToList(),
+            Termination = contract.ContractTerminationRequest is not { } termination
+                ? null
+                : new OfftakeTerminationRequest(
+                    termination.ContractTerminationRequestId,
+                    termination.RequestStatus,
+                    termination.Reason,
+                    !string.IsNullOrWhiteSpace(termination.EvidenceUrl),
+                    DateTime.SpecifyKind(termination.RequestedAt, DateTimeKind.Utc),
+                    termination.ResolvedAt.HasValue ? DateTime.SpecifyKind(termination.ResolvedAt.Value, DateTimeKind.Utc) : null,
+                    termination.SettlementAmount,
+                    !forFarmer
+                        && termination.RequestStatus is ("Pending" or "PendingReview")
+                        && contract.Status is not ("Rejected" or "Completed" or "Terminated" or "Cancelled")
+                ),
             FeedbackReason = version?.FeedbackReason,
             ProposedChanges = contract.Status == "Rejected" ? null : proposedChanges,
             DepositConfirmed = contract.DepositAmount > 0 && orderedMilestones.Any(m =>

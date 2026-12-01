@@ -12,6 +12,8 @@ public interface IOfftakeRepository
     Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId, CancellationToken ct);
     Task<Shipment?> FindShipmentForInspectionAsync(long buyerId, long contractId, long shipmentId, CancellationToken ct);
     Task<DisputeEvidence?> FindContractEvidenceAsync(long buyerUserId, long contractId, long evidenceId, CancellationToken ct);
+    Task<ContractTerminationRequest?> FindTerminationRequestAsync(long buyerUserId, long contractId, CancellationToken ct) =>
+        Task.FromResult<ContractTerminationRequest?>(null);
     Task<IReadOnlyList<OfftakeDiscrepancyReply>> DiscrepancyRepliesAsync(long contractId, long ticketId, CancellationToken ct);
     Task<IReadOnlyList<long>> OfftakeReviewersAsync(CancellationToken ct);
     Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false);

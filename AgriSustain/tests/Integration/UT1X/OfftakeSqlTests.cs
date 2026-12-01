@@ -440,6 +440,28 @@ public sealed class OfftakeSqlTests
             UnitSnapshot = "kg", PriceType = "Fixed", CommittedQuantity = 10, AgreedPrice = 25000
         };
         version.ContractLines.Add(line);
+        version.ContractSignatures.Add(new()
+        {
+            PartyRole = "Farmer", SignedByUserId = fixture.FarmerId, ConfirmationMethod = "InSystem",
+            ConfirmationStatus = "Confirmed", ConfirmedAt = now.AddMinutes(-1)
+        });
+        version.ContractSignatures.Add(new()
+        {
+            PartyRole = "WholesaleBuyer", SignedByUserId = fixture.BuyerId, ConfirmationMethod = "InSystem",
+            ConfirmationStatus = "Confirmed", ConfirmedAt = now.AddMinutes(-1)
+        });
+        if (discrepancy)
+        {
+            batch.ActualHarvestDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
+            batch.ExpirationDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7));
+            batch.StockEnteredAt ??= now;
+            if (!await db.TraceabilityQrcodes.AnyAsync(q => q.HarvestBatchId == fixture.BatchId))
+                batch.TraceabilityQrcode = new()
+                {
+                    QrcontentString = "OFT-INSPECTION-BATCH", TargetUrl = "/traceability.html",
+                    GeneratedAt = now
+                };
+        }
         var milestone = new ContractMilestone
         {
             B2bcontract = contract, ContractLine = line, MilestoneTitle = "Giao theo hợp đồng", MilestoneType = "DeliveryAndPayment",
@@ -536,11 +558,38 @@ public sealed class OfftakeSqlTests
                 $"{url}/shipments/{shipment.ShipmentId}/discrepancies/{ticket.Id}/decision",
                 new OfftakeDiscrepancyDecision(true, null, reply.At));
             Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync());
-            Assert.Equal("Resolved", Assert.Single((await BuyerDetail()).Discrepancies).Status);
+            var afterDecision = await BuyerDetail();
+            Assert.Equal("Resolved", Assert.Single(afterDecision.Discrepancies).Status);
+            Assert.Empty(afterDecision.Invoices);
+
+            fixture.Farmer();
+            using var shortageDetail = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(farmerUrl));
+            var shortage = shortageDetail.RootElement;
+            Assert.Equal(FarmerBusinessMessages.Text("MSG-OC-02"), shortage.GetProperty("completionMessage").GetString());
+            Assert.Equal(2, Assert.Single(shortage.GetProperty("milestones").EnumerateArray())
+                .GetProperty("dispatchableQuantity").GetDecimal());
+            using var dispatched = await client.PostAsJsonAsync($"{farmerUrl}/dispatch", new DispatchContractDeliveryRequest
+            {
+                MilestoneId = milestone.ContractMilestoneId,
+                BatchQuantities = [new(fixture.BatchId, 2)],
+                ExpectedVersion = shortage.GetProperty("version").GetString()!,
+                RequestKey = Guid.NewGuid().ToString()
+            });
+            Assert.True(dispatched.IsSuccessStatusCode, await dispatched.Content.ReadAsStringAsync());
+
+            fixture.As(fixture.BuyerId, "WholesaleBuyer");
+            var beforeReplacementInspection = await BuyerDetail();
+            Assert.Empty(beforeReplacementInspection.Invoices);
+            var replacement = Assert.Single(beforeReplacementInspection.Shipments, s => s.CanInspect);
+            var replacementItem = Assert.Single(replacement.Items);
+            using var inspectedReplacement = await client.PostAsJsonAsync(
+                $"{url}/shipments/{replacement.Id}/inspection",
+                new OfftakeInspectionRequest([new(replacementItem.Id, 2, 2, "Loại A")], null, null));
+            Assert.True(inspectedReplacement.IsSuccessStatusCode, await inspectedReplacement.Content.ReadAsStringAsync());
         }
         var invoice = Assert.Single((await BuyerDetail()).Invoices);
         Assert.True(invoice.CanPay);
-        Assert.Equal(discrepancy ? 200000 : 250000, invoice.Amount);
+        Assert.Equal(250000, invoice.Amount);
         var paymentUrl = $"{url}/milestones/{milestone.ContractMilestoneId}/payment";
         var payment = (await client.GetFromJsonAsync<Result<PaymentQr>>(paymentUrl))!.Data!;
         Assert.Equal(invoice.Amount, payment.Amount);
@@ -583,7 +632,7 @@ public sealed class OfftakeSqlTests
         var paidInvoice = Assert.Single(paidDetail.Invoices);
         Assert.Equal("Paid", paidInvoice.Status);
         Assert.False(paidInvoice.CanPay);
-        var expectedStatus = discrepancy ? "Active" : "Completed";
+        const string expectedStatus = "Completed";
         Assert.Equal(expectedStatus, paidDetail.Status);
         Assert.False(await db.PayoutItems.AnyAsync(p => p.ContractMilestoneId == milestone.ContractMilestoneId));
 
@@ -591,22 +640,19 @@ public sealed class OfftakeSqlTests
         using var farmerAfterPayment = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(farmerUrl));
         var projection = farmerAfterPayment.RootElement;
         Assert.Equal(expectedStatus, projection.GetProperty("status").GetString());
-        Assert.Equal(FarmerBusinessMessages.Text(discrepancy ? "MSG-OC-02" : "MSG159"),
+        Assert.Equal(FarmerBusinessMessages.Text("MSG159"),
             projection.GetProperty("completionMessage").GetString());
         Assert.Equal(0, projection.GetProperty("payouts").GetArrayLength());
 
         var completedAt = projection.GetProperty("completedAt");
-        if (discrepancy)
-            Assert.Equal(System.Text.Json.JsonValueKind.Null, completedAt.ValueKind);
-        else
-            Assert.Equal(DateTimeKind.Utc, completedAt.GetDateTime().Kind);
+        Assert.Equal(DateTimeKind.Utc, completedAt.GetDateTime().Kind);
 
         using var refreshed = await client.PostAsync($"{farmerUrl}/progress", null);
         Assert.True(refreshed.IsSuccessStatusCode, await refreshed.Content.ReadAsStringAsync());
         using var refreshedDetail = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(farmerUrl));
         Assert.Equal(expectedStatus, refreshedDetail.RootElement.GetProperty("status").GetString());
         Assert.Equal(completedAt.GetRawText(), refreshedDetail.RootElement.GetProperty("completedAt").GetRawText());
-        Assert.Equal(discrepancy ? 0 : 1, await db.AuditLogs.CountAsync(a => a.EntityType == "FarmerOfftakeContract"
+        Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.EntityType == "FarmerOfftakeContract"
             && a.EntityId == contract.B2bcontractId && a.Action == "Completed"));
         Assert.Equal(invoice.Amount, await db.PaymentInvoiceAllocations.AsNoTracking()
             .Where(a => a.Invoice.ContractMilestoneId == milestone.ContractMilestoneId).SumAsync(a => a.Amount));

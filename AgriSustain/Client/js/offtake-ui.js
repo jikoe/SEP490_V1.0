@@ -40,6 +40,7 @@ const statuses = {
   Completed: ['Hoàn thành', 'green'],
   Terminated: ['Đã chấm dứt', 'red'],
   Confirmed: ['Đã xác nhận', 'green'],
+  Approved: ['Đã phê duyệt', 'green'],
   Unpaid: ['Chưa thanh toán', 'warm'],
   Paid: ['Đã thanh toán', 'green'],
   Delivered: ['Đã giao', 'green'],

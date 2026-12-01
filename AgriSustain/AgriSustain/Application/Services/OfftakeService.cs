@@ -509,12 +509,70 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
     }
 
+    public async Task<Result> DecideTerminationAsync(long id, OfftakeTerminationDecision input, CancellationToken ct)
+    {
+        if (input is null || input.Reason?.Length > 500 || (!input.Approve && !OfftakeContractRules.Text(input.Reason, 500)))
+            return Result.Fail("Vui lòng nhập lý do từ chối đề nghị chấm dứt hợp đồng.");
+
+        const string conflict = "Đề nghị chấm dứt hợp đồng không còn ở trạng thái chờ duyệt.";
+        try
+        {
+            await using var transaction = await unitOfWork.BeginAsync(ct);
+            if (await repository.ApprovedBuyerAsync(actor.UserId, ct) is not long buyerId)
+                return Result.Fail(Ineligible, 403);
+            var contract = await repository.FindManagedAsync(buyerId, id, ct);
+            if (contract is null) return Result.Fail(Unavailable, 404);
+            var termination = contract.ContractTerminationRequest;
+            if (termination is null
+                || termination.RequestStatus is not ("Pending" or "PendingReview")
+                || contract.Status is ("Rejected" or "Completed" or "Terminated" or "Cancelled"))
+                return Result.Fail(conflict, 409);
+
+            var now = clock.GetUtcNow().UtcDateTime;
+            termination.ResolvedAt = now;
+            if (input.Approve)
+            {
+                termination.RequestStatus = "Approved";
+                contract.Status = "Terminated";
+            }
+            else
+            {
+                termination.RequestStatus = "Rejected";
+            }
+
+            var reasonNote = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
+            repository.AddNotification(new Notification
+            {
+                UserId = await repository.FarmerUserIdAsync(contract.FarmerProfileId, ct),
+                Title = $"Kết quả đề nghị chấm dứt hợp đồng {contract.ContractNumber}",
+                Content = input.Approve
+                    ? $"Bên mua đã chấp nhận đề nghị chấm dứt hợp đồng {contract.ContractNumber}. Hợp đồng đã chuyển sang trạng thái Đã chấm dứt."
+                    : $"Bên mua đã từ chối đề nghị chấm dứt hợp đồng {contract.ContractNumber}. Lý do: {reasonNote}",
+                NotificationType = "FarmerOfftakeContract",
+                DeliveryChannel = "InApp",
+                DeliveryStatus = "Sent",
+                RelatedRecordType = "B2BContract",
+                RelatedRecordId = id,
+                SentAt = now
+            });
+            await unitOfWork.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result.Ok(input.Approve
+                ? "Đã chấp nhận chấm dứt hợp đồng."
+                : "Đã từ chối đề nghị chấm dứt hợp đồng.");
+        }
+        catch (Exception ex) when (errors.IsConflict(ex))
+        {
+            return Result.Fail(conflict, 409);
+        }
+    }
+
     private static void FinalizeInspection(ContractMilestone milestone, decimal accepted, DateTime now)
     {
         milestone.AcceptedQuantity += accepted;
         milestone.FulfillmentStatus = milestone.AcceptedQuantity >= milestone.DeliveryQuantity ? "Delivered" : "PartiallyShipped";
-        if (milestone.MilestoneType != "DeliveryAndPayment" || milestone.DeliveredQuantity < milestone.DeliveryQuantity
-            || milestone.Invoices.Count != 0 || milestone.PaidAmount != 0) return;
+        if (milestone.MilestoneType != "DeliveryAndPayment"
+            || milestone.AcceptedQuantity < milestone.DeliveryQuantity) return;
         var items = milestone.Shipments.SelectMany(s => s.ShipmentItems).ToList();
         if (items.Any(i => i.ReconciliationStatus is not ("Accepted" or "Resolved")
                 || i.OrderItemBatchAllocation.OrderItem.ContractLineId != milestone.ContractLineId)
@@ -522,9 +580,26 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 is not { PriceType: "Fixed", AgreedPrice: > 0 })
             return;
 
-        var invoice = new Invoice { InvoiceNumber = $"OFT-INV-{milestone.ContractMilestoneId}",
-            IssuedAt = now, DueAt = milestone.DueDate.ToDateTime(TimeOnly.MinValue), InvoiceStatus = "Issued" };
-        foreach (var item in items.Where(i => i.AcceptedQuantity > 0))
+        var previousInvoices = milestone.Invoices
+            .Where(i => i.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
+                && i.InvoiceStatus != "Cancelled").ToList();
+        var billedItems = previousInvoices.SelectMany(i => i.InvoiceLines)
+            .Select(l => l.ShipmentItemId).ToHashSet();
+        var unbilledItems = items.Where(i => i.AcceptedQuantity > 0
+            && !billedItems.Contains(i.ShipmentItemId)).ToList();
+        if (unbilledItems.Count == 0) return;
+
+        var openInvoice = previousInvoices.SingleOrDefault(i => i.InvoiceStatus is "Issued" or "PartiallyPaid");
+        var invoice = openInvoice ?? new Invoice
+        {
+            InvoiceNumber = milestone.Invoices.Count == 0
+                ? $"OFT-INV-{milestone.ContractMilestoneId}"
+                : $"OFT-INV-{milestone.ContractMilestoneId}-{milestone.Invoices.Count + 1}",
+            IssuedAt = now,
+            DueAt = milestone.DueDate.ToDateTime(TimeOnly.MinValue),
+            InvoiceStatus = "Issued"
+        };
+        foreach (var item in unbilledItems)
         {
             var orderItem = item.OrderItemBatchAllocation.OrderItem;
             invoice.InvoiceLines.Add(new InvoiceLine
@@ -535,12 +610,14 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
         invoice.TotalAmount = invoice.InvoiceLines.Sum(l => l.LineAmount);
         if (invoice.TotalAmount <= 0) return;
-        var remaining = invoice.TotalAmount;
+        var remaining = invoice.TotalAmount - invoice.PaymentInvoiceAllocations.Sum(a => a.Amount);
         foreach (var allocation in milestone.ContractDepositAllocations.Where(a =>
                      OfftakeContractRules.Verified(a.PaymentTransaction.PaymentStatus) && a.PaymentTransaction.PaidAt != null))
         {
-            var amount = Math.Min(remaining, allocation.Amount);
-            if (amount <= 0) break;
+            if (remaining <= 0) break;
+            var availableDeposit = allocation.Amount - allocation.PaymentInvoiceAllocations.Sum(a => a.Amount);
+            var amount = Math.Min(remaining, availableDeposit);
+            if (amount <= 0) continue;
             invoice.PaymentInvoiceAllocations.Add(new PaymentInvoiceAllocation
             {
                 PaymentTransaction = allocation.PaymentTransaction, ContractDepositAllocation = allocation,
@@ -548,10 +625,14 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             });
             remaining -= amount;
         }
-        milestone.Amount = remaining;
-        milestone.PaymentStatus = remaining == 0 ? "Paid" : "Unpaid";
-        invoice.InvoiceStatus = milestone.PaymentStatus == "Unpaid" ? "Issued" : milestone.PaymentStatus;
-        milestone.Invoices.Add(invoice);
+        milestone.Amount = milestone.PaidAmount + remaining;
+        milestone.PaymentStatus = remaining == 0
+            ? "Paid"
+            : milestone.PaidAmount > 0 ? "PartiallyPaid" : "Unpaid";
+        if (remaining == 0)
+            invoice.InvoiceStatus = "Paid";
+        if (openInvoice is null)
+            milestone.Invoices.Add(invoice);
     }
 
     public async Task<Result<OfftakeTrackingPage>> TrackAsync(bool orders,

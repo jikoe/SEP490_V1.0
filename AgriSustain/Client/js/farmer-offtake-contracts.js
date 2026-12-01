@@ -171,9 +171,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (row.lines.length) $("#contractSeason").value = row.lines[0].cropSeasonId || "";
     ui.options(
       "#shipmentMilestone",
-      row.milestones.filter((item) => item.deliveryQuantity > item.deliveredQuantity),
+      row.milestones.filter((item) => item.dispatchableQuantity > 0),
       (item) =>
-        `${item.milestoneTitle} · ${ui.date(item.dueDate)} · còn ${ui.number(item.deliveryQuantity - item.deliveredQuantity)} ${milestoneUnit(item, row.lines)}`,
+        `${item.milestoneTitle} · ${ui.date(item.dueDate)} · còn có thể giao ${ui.number(item.dispatchableQuantity)} ${milestoneUnit(item, row.lines)}`,
       "Chọn đợt giao",
     );
     ui.options(
@@ -351,7 +351,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       input.max = String(
         Math.min(
           Math.floor(batch.availableContractQuantity * 1000) / 1000,
-          milestone.deliveryQuantity - milestone.deliveredQuantity,
+          milestone.dispatchableQuantity,
           999999999999,
         ),
       );
@@ -383,7 +383,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       busy ||
       !current ||
       ["AwaitingDeposit", "Completed", "Terminated", "Rejected"].includes(current.status);
-    $("#dispatchButton").disabled = busy || current?.status !== "Active";
+    $("#dispatchButton").disabled =
+      busy ||
+      current?.status !== "Active" ||
+      !current.milestones.some((item) => item.dispatchableQuantity > 0);
     $("#delayButton").disabled = busy || current?.status !== "Active";
     $("#terminationButton").disabled =
       busy ||
@@ -596,6 +599,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         ))
     )
       return ui.m.fileInvalid;
+    if (control.id === "shipmentQuantity" && control.validity.rangeOverflow)
+      return ui.m.contractQuantityLimit(ui.number(Number(control.max)));
     if (control.validity.rangeOverflow) return `Giá trị tối đa là ${control.max}.`;
     if (control.validity.rangeUnderflow) return `Giá trị tối thiểu là ${control.min}.`;
     if (control.validity.stepMismatch)

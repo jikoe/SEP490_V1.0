@@ -11,6 +11,7 @@ const FarmerBusinessMessages = {
   contractProposedLabel: (unit) => `Đề xuất số lượng${unit ? ` (${unit})` : ""}`,
   contractAffectedLabel: (unit) => `Số lượng bị ảnh hưởng${unit ? ` (${unit})` : ""} *`,
   contractQuantityLabel: (unit) => `Số lượng giao${unit ? ` (${unit})` : ""} *`,
+  contractQuantityLimit: (quantity) => `Số lượng giao tối đa theo đợt và tồn lô là ${quantity}.`,
   batchStockSummary: (quantity, unit, contractQuantity, contractUnit) =>
     `Tồn khả dụng: ${quantity} ${unit}.${unit !== contractUnit ? ` Tương đương ${contractQuantity} ${contractUnit} theo hợp đồng.` : ""}`,
   batchAvailable: (code, quantity, unit, contractQuantity, contractUnit) =>

@@ -146,6 +146,7 @@ public sealed record OfftakeTrackingDetail(
     public IReadOnlyList<OfftakeSeasonProgress> Production { get; init; } = [];
     public IReadOnlyList<OfftakeContractEvent> DeliveryEvents { get; init; } = [];
     public IReadOnlyList<OfftakeDiscrepancy> Discrepancies { get; init; } = [];
+    public OfftakeTerminationRequest? Termination { get; init; }
 }
 
 public sealed record OfftakeSeasonProgress(
@@ -206,6 +207,19 @@ public sealed record OfftakeInspectionRequest(
 public sealed record OfftakeInspectionResult(long? TicketId);
 
 public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, DateTime? ReplyAt);
+
+public sealed record OfftakeTerminationRequest(
+    long Id,
+    string Status,
+    string Reason,
+    bool HasEvidence,
+    DateTime RequestedAt,
+    DateTime? ResolvedAt,
+    decimal? SettlementAmount,
+    bool CanDecide
+);
+
+public sealed record OfftakeTerminationDecision(bool Approve, string? Reason = null);
 
 public sealed record OfftakeDocumentDetails(
     OfftakeParty Supplier,
