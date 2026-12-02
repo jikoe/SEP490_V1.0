@@ -251,14 +251,14 @@ public sealed class RefundProcessingService(
 
         var order = refund.DisputeTicket?.SellerOrder
             ?? await repository.GetFarmerRejectedSellerOrderAsync(refund, cancellationToken);
-        if (order?.Order is null)
+        var contract = refund.ContractTerminationRequest?.B2bcontract;
+        if ((order?.Order?.BuyerUserId ?? contract?.WholesaleBuyerProfile.UserId) is not long buyerId)
         {
             return Result<RefundActionResponse>.FailureResult(new Error(
                 "REFUND_CUSTOMER_UNKNOWN", "Không xác định được khách hàng của yêu cầu hoàn tiền này.", "Conflict"));
         }
 
-        long buyerId = order.Order.BuyerUserId;
-        string orderCode = order.Order.OrderCode;
+        string orderCode = order?.Order?.OrderCode ?? contract!.ContractNumber;
         // MSG-RF-07, sent again as a reminder.
         AddInApp(buyerId, refund, "Cần tài khoản nhận hoàn tiền",
             $"Khoản hoàn {refund.Amount:N0} ₫ cho đơn {orderCode} ({refund.RefundCode}) đang chờ chuyển. "

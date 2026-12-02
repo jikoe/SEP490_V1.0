@@ -40,7 +40,7 @@ public sealed class OfftakeSqlTests
             new BuyerActor(fixture.BuyerId), new PersistenceErrorClassifier(), fixture.Clock,
             new AccountNotificationSettings(null));
         var proposal = new OfftakeProposalRequest(Guid.NewGuid(), farmerId, fixture.ProductId,
-            20, 25000, new(2026, 11, 1), new(2026, 12, 31), new(2026, 11, 20),
+            20, 25000, new(2026, 11, 1), new(2026, 12, 20), new(2026, 11, 20),
             string.Join("\n\n", new[] { 1, 2, 3, 4, 6, 7, 8 }.Select(number => $"Điều {number}: Điều khoản\n  Nội dung {number}")),
             "Thanh toán khi nhận", 100000);
 
@@ -72,6 +72,7 @@ public sealed class OfftakeSqlTests
                 Assert.Equal("InApp", inApp.DeliveryChannel);
                 Assert.Equal("Sent", inApp.DeliveryStatus);
             });
+        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddDays(7), detail.ReplyByUtc);
         Assert.Equal(proposal.DeliveryDate, Assert.Single(detail.Milestones).DueDate);
         Assert.Null(await repository.DetailAsync(fixture.OtherBuyerId, false, id, default));
         var farmerUrl = $"api/farmer/offtake-proposals/{id}";
@@ -107,6 +108,14 @@ public sealed class OfftakeSqlTests
         Assert.Equal(HttpStatusCode.NotFound, oldConfirmation.StatusCode);
         using var blocked = await buyer.PostAsync($"api/b2b/contracts/{id}/cancellation", null);
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+
+        var revised = proposal with { Quantity = 21, ReplyDays = 2 };
+        using var resubmitted = await buyer.PutAsJsonAsync($"api/b2b/contracts/{id}/draft/1?submit=true", revised);
+        Assert.Equal(HttpStatusCode.OK, resubmitted.StatusCode);
+        var revisedDetail = await repository.DetailAsync(fixture.BuyerId, false, id, default);
+        Assert.Equal("PendingApproval", revisedDetail!.Status);
+        Assert.Equal(rejection, revisedDetail.Versions.Single(v => v.Version == 1).Feedback);
+        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddDays(2), revisedDetail.ReplyByUtc);
 
         var draftProposal = proposal with { RequestId = Guid.NewGuid() };
         using var saveResponse = await buyer.PostAsJsonAsync("api/b2b/contracts/drafts", draftProposal);
@@ -206,6 +215,20 @@ public sealed class OfftakeSqlTests
         fixture.As(fixture.BuyerId, "WholesaleBuyer");
         using var cancelled = await buyer.PostAsync($"api/b2b/contracts/{draftId}/cancellation", null);
         Assert.Equal(HttpStatusCode.Conflict, cancelled.StatusCode);
+
+        await db.ContractVersions.Where(v => v.B2bcontractId == id && v.VersionNo == 2)
+            .ExecuteUpdateAsync(s => s.SetProperty(v => v.ReplyByUtc, fixture.Clock.GetUtcNow().UtcDateTime));
+        using var expiry = new OfftakeProposalExpiryWorker(fixture.Host.Services.GetRequiredService<IServiceScopeFactory>(),
+            fixture.Clock, NullLogger<OfftakeProposalExpiryWorker>.Instance);
+        await expiry.StartAsync(default);
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!await db.B2bcontracts.AnyAsync(c => c.B2bcontractId == id && c.Status == "Expired", timeout.Token))
+                await Task.Delay(50, timeout.Token);
+            Assert.Equal("PendingApproval", (await repository.DetailAsync(fixture.BuyerId, false, draftId, default))!.Status);
+        }
+        finally { await expiry.StopAsync(default); }
     }
 
     [CommerceSqlTheory]
@@ -239,7 +262,7 @@ public sealed class OfftakeSqlTests
         var service = new OfftakeService(new OfftakeRepository(db), new SqlUnitOfWork(db),
             new BuyerActor(fixture.BuyerId), new PersistenceErrorClassifier(), fixture.Clock, new AccountNotificationSettings(null));
         var request = new OfftakeProposalRequest(Guid.NewGuid(), farmerId, fixture.ProductId,
-            40, 25000, new(2026, 11, 1), new(2026, 12, 31), new(2026, 11, 20),
+            40, 25000, new(2026, 11, 1), new(2026, 12, 20), new(2026, 11, 20),
             string.Join("\n\n", new[] { 1, 2, 3, 4, 6, 7, 8 }.Select(n => $"Điều {n}: Điều khoản\n  Nội dung {n}")),
             "Thanh toán khi nhận");
         var proposal = await service.ProposeAsync(request, default);
@@ -256,6 +279,8 @@ public sealed class OfftakeSqlTests
         }
 
         var contract = await db.B2bcontracts.Include(c => c.ContractVersions).SingleAsync(c => c.B2bcontractId == id);
+        Assert.Equal(0, contract.DepositAmount);
+        contract.DepositAmount = 100000;
         contract.Status = "AwaitingDeposit";
         contract.DigitalSignatureStatus = "FullySigned";
         contract.SignedDate = fixture.Clock.GetUtcNow().UtcDateTime;
@@ -388,6 +413,74 @@ public sealed class OfftakeSqlTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(response(request));
+    }
+
+    [CommerceSqlTheory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task TerminationNeedsCounterpartyOrSupportAndSettlesOnlyOnce(bool farmerStarts, bool escalate)
+    {
+        await using var fixture = await CommerceDatabase.Create();
+        await using var db = fixture.Open();
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
+        var contract = new B2bcontract {
+            FarmerProfileId = await db.FarmerProfiles.Where(x => x.UserId == fixture.FarmerId).Select(x => x.FarmerProfileId).SingleAsync(),
+            WholesaleBuyerProfile = new WholesaleBuyerProfile { UserId = fixture.BuyerId, CompanyName = "Buyer", TaxCode = "0123456789",
+                RepresentativeName = "Buyer", BusinessAddress = "Depot", VerificationStatus = "Approved" },
+            ContractNumber = "OFT-TERM", Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now,
+            CurrentVersionNo = 1, ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now
+        };
+        contract.ContractVersions.Add(new ContractVersion { VersionNo = 1, ProposedByUserId = fixture.BuyerId,
+            VersionStatus = "Signed", TermsAndConditions = "Theo vụ", CreatedAt = now });
+        contract.PaymentTransactions.Add(new PaymentTransaction { PaymentType = "BankTransfer", PaymentPurpose = "ContractDeposit",
+            PaymentStatus = "Succeeded", Amount = 500, TransactionCode = "test-deposit", RequestKey = "test-deposit",
+            GatewayProvider = "Test", PaidAt = now, RequestedAt = now });
+        db.B2bcontracts.Add(contract);
+        await db.SaveChangesAsync();
+        var buyerUrl = $"api/b2b/contracts/{contract.B2bcontractId}";
+        var farmerUrl = $"api/farmer/offtake-contracts/{contract.B2bcontractId}";
+        async Task<HttpStatusCode> Send(bool farmer, TerminationCommand input)
+        {
+            var client = farmer ? fixture.Farmer() : fixture.As(fixture.BuyerId, "WholesaleBuyer");
+            using var response = await client.PostAsJsonAsync((farmer ? farmerUrl : buyerUrl) + "/termination-requests", input);
+            return response.StatusCode;
+        }
+        var offer = new TerminationCommand("Mutual", null, "Đề nghị kết thúc sớm", "Hoàn lại một phần tiền đặt cọc", 300, null);
+        using var foreign = await fixture.As(fixture.OtherBuyerId, "WholesaleBuyer").PostAsJsonAsync(buyerUrl + "/termination-requests", offer);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(farmerStarts, offer with { RefundAmount = 501 }));
+        Assert.Equal(HttpStatusCode.OK, await Send(farmerStarts, offer));
+        var first = await db.ContractTerminationRequests.AsNoTracking().SingleAsync(r => r.B2bcontractId == contract.B2bcontractId);
+        var reply = offer with { Action = escalate ? "Decline" : "Accept", RequestId = first.ContractTerminationRequestId };
+        Assert.Equal(HttpStatusCode.Conflict, await Send(farmerStarts, reply));
+        Assert.Equal(HttpStatusCode.OK, await Send(!farmerStarts, reply));
+        Assert.Equal(HttpStatusCode.Conflict, await Send(!farmerStarts, reply));
+        var status = await db.B2bcontracts.AsNoTracking().Where(c => c.B2bcontractId == contract.B2bcontractId).Select(c => c.Status).SingleAsync();
+        if (escalate)
+        {
+            Assert.Equal("Active", status);
+            var breach = offer with { Action = "Breach", RequestId = first.ContractTerminationRequestId };
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(false, breach));
+            using var upload = new MultipartFormDataContent();
+            upload.Add(new ByteArrayContent("%PDF-1.4 proof"u8.ToArray()), "file", "proof.pdf");
+            var client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
+            using var uploaded = await client.PostAsync(buyerUrl + "/evidence", upload);
+            uploaded.EnsureSuccessStatusCode();
+            var file = await uploaded.Content.ReadFromJsonAsync<Result<Dictionary<string, string>>>();
+            Assert.Equal(HttpStatusCode.OK, await Send(false, breach with { EvidenceUrl = file!.Data!["url"] }));
+            var pending = await db.ContractTerminationRequests.AsNoTracking().SingleAsync(r => r.RequestKind == "Breach");
+            Assert.Equal("Pending", pending.RequestStatus);
+            Assert.Equal(HttpStatusCode.Conflict, await Send(true, reply with { Action = "Accept", RequestId = pending.ContractTerminationRequestId }));
+            Assert.False(await db.RefundTransactions.AnyAsync(r => r.ContractTerminationRequestId != null));
+        }
+        else
+        {
+            Assert.Equal("Terminated", status);
+            var refund = await db.RefundTransactions.SingleAsync(r => r.ContractTerminationRequestId == first.ContractTerminationRequestId);
+            Assert.Equal(300, refund.Amount);
+            Assert.Equal("Pending", refund.RefundStatus);
+        }
     }
 
     private sealed record BuyerActor(long UserId) : IActorContext;

@@ -9,9 +9,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgriSustain.Infrastructure.Repositories;
 
-public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepository
+public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepository, IOfftakeTerminationRepository
 {
     private static readonly string[] s_wholesaleOrderTypes = ["B2B", "Wholesale", "PreOrder"];
+
+    public Task<B2bcontract?> ForTerminationAsync(long userId, long id, bool farmer, CancellationToken ct) =>
+        db.B2bcontracts.Include(c => c.TerminationRequests)
+            .Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)
+            .Include(c => c.PaymentTransactions).ThenInclude(p => p.RefundTransactions).AsSplitQuery()
+            .SingleOrDefaultAsync(c => c.B2bcontractId == id && (farmer
+                ? c.FarmerProfile.UserId == userId && c.FarmerProfile.User.Status == "Active" && c.FarmerProfile.VerificationStatus == "Approved"
+                : c.WholesaleBuyerProfile.UserId == userId && c.WholesaleBuyerProfile.User.Status == "Active"
+                    && c.WholesaleBuyerProfile.VerificationStatus == "Approved"), ct);
 
     public Task<long?> ApprovedBuyerAsync(long userId, CancellationToken ct) =>
         db.WholesaleBuyerProfiles.Where(x => x.UserId == userId
@@ -21,20 +30,19 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
     public async Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword,
         CancellationToken ct)
     {
-        var products = db.Products.AsNoTracking().Where(MarketplaceRules.PublicProduct);
+        var products = db.Products.AsNoTracking().Where(MarketplaceRules.PublicProduct).Where(p => p.WholesaleMinQuantity > 0);
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             products = products.Where(x => x.ProductName.Contains(keyword));
         }
-        return await ProductOptions(products.OrderBy(x => x.ProductName).ThenBy(x => x.ProductId)
-            .Take(50)).ToListAsync(ct);
+        return await ProductsWithCapacityAsync(products.OrderBy(x => x.ProductName).ThenBy(x => x.ProductId)
+            .Take(50), ct);
     }
 
-    public Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId,
+    public async Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId,
         CancellationToken ct) =>
-        ProductOptions(db.Products.AsNoTracking().Where(MarketplaceRules.PublicProduct)
-            .Where(x => x.FarmerProfileId == farmerId && x.ProductId == productId))
-            .SingleOrDefaultAsync(ct);
+        (await ProductsWithCapacityAsync(db.Products.AsNoTracking().Where(MarketplaceRules.PublicProduct).Where(p => p.WholesaleMinQuantity > 0)
+            .Where(x => x.FarmerProfileId == farmerId && x.ProductId == productId), ct)).SingleOrDefault();
 
     public Task<B2bcontract?> FindSubmissionAsync(long buyerId, string code, CancellationToken ct) =>
         db.B2bcontracts.AsNoTracking().Include(x => x.ContractVersions)
@@ -151,7 +159,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
     private async Task<OfftakeTrackingDetail?> ContractDetailAsync(IQueryable<B2bcontract> contracts,
         long userId, long id, bool forFarmer, CancellationToken ct)
     {
-        var details = contracts.Where(x => x.B2bcontractId == id)
+        var details = contracts.Where(x => x.B2bcontractId == id).Include(c => c.TerminationRequests)
             .Include(x => x.FarmerProfile)
             .Include(x => x.WholesaleBuyerProfile)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractSignatures)
@@ -206,17 +214,26 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             : OfftakeContractRules.SplitAmendment(version.TermsAndConditions);
         var history = forFarmer ? [] : await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
-                && (a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"))
+                && (a.Action == "Reject" || a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"))
             .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
         var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
                 t.DisputeReason == "ContractDeliveryDiscrepancy"
                 && t.B2bcontractId == id && t.SellerOrder!.Order.BuyerUserId == userId)
             .Include(t => t.DisputeEvidences).OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
+        var depositDue = orderedMilestones.FirstOrDefault(m => m.ContractVersionId == version?.ContractVersionId
+            && ContractPaymentRules.IsDeposit(m.MilestoneType))?.DueDate;
         return new(contract.ContractNumber, contract.Status, partner,
             version?.VersionNo, terms, contract.PaymentTerms,
             contract.DepositAmount, contract.ValidFrom, contract.ValidUntil, lines, milestones,
             Shipments(contract.SellerOrders, version, contract.Status == "Active"), Invoices(invoices, contract), confirmations)
         {
+            Termination = TerminationView.From(contract.ContractTerminationRequest, userId),
+            ReplyByUtc = version?.ReplyByUtc is DateTime deadline ? DateTime.SpecifyKind(deadline, DateTimeKind.Utc) : null,
+            DepositDue = depositDue,
+            RejectedAt = contract.Status is "Rejected" or "Closed" && history.FirstOrDefault(a => a.Action == "Reject") is { } rejection
+                ? DateTime.SpecifyKind(rejection.OccurredAt, DateTimeKind.Utc) : null,
+            Versions = contract.ContractVersions.OrderByDescending(v => v.VersionNo).Select(v =>
+                new OfftakeVersionSummary(v.VersionNo, DateTime.SpecifyKind(v.CreatedAt, DateTimeKind.Utc), v.VersionNo == contract.CurrentVersionNo && contract.Status == "Expired" ? "Expired" : v.VersionStatus, v.FeedbackReason)).ToList(),
             Production = forFarmer ? [] : await ProductionAsync(versionLines, ct),
             DeliveryEvents = history.Where(a => a.Action == "Delay").Select(a =>
             {
@@ -233,10 +250,11 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             DepositConfirmed = contract.DepositAmount > 0 && orderedMilestones.Any(m =>
                 m.ContractVersionId == version?.ContractVersionId && ContractPaymentRules.IsDeposit(m.MilestoneType)
                 && m.PaidAmount >= contract.DepositAmount),
-            CanEditRevision = !forFarmer && contract.Status is ("Negotiating" or "UnderNegotiation")
-                && version is { VersionStatus: "Pending" }
-                && version.ProposedByUserId == farmer.UserId
-                && !confirmations.Any(x => (x.Role is "WholesaleBuyer" or "Buyer") && x.Status == "Confirmed")
+            CanEditRevision = !forFarmer && (contract.Status == "Rejected" && version?.VersionStatus == "Rejected"
+                    && contract.ContractVersions.Count(v => v.VersionStatus == "Rejected") <= 3
+                || contract.Status is ("Negotiating" or "UnderNegotiation") && version is { VersionStatus: "Pending" }
+                    && version.ProposedByUserId == farmer.UserId
+                    && !confirmations.Any(x => (x.Role is "WholesaleBuyer" or "Buyer") && x.Status == "Confirmed"))
                 && !await HasCommitmentsAsync(id, ct, editingRevision: true),
             Document = forFarmer ? null : new(
                 new(farmer.FarmName, farmer.RepresentativeName, farmer.Address, null),
@@ -411,11 +429,36 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             Status = order.OrderStatus
         };
 
+    private async Task<List<OfftakeProduct>> ProductsWithCapacityAsync(IQueryable<Product> query, CancellationToken ct)
+    {
+        var products = await ProductOptions(query).ToListAsync(ct);
+        var ids = products.Select(p => p.Id).ToArray();
+        var seasons = await db.CropSeasons.Where(s => ids.Contains(s.ProductId)
+            && s.FarmerProfileId == s.Product.FarmerProfileId && s.YieldUnit == s.Product.Unit
+            && (s.Status == "Planned" || s.Status == "Planning" || s.Status == "Planting"
+                || s.Status == "Growing" || s.Status == "Harvesting"))
+            .Select(s => new {
+                s.ProductId, s.EstimatedHarvestDate, s.EstimatedYield,
+                Reserved = s.PreOrderCampaigns.Where(c => c.Status != "Cancelled").Sum(c => c.CommittedYield),
+                Committed = s.ContractLines.Where(l => l.ContractVersion.VersionNo == l.B2bcontract.CurrentVersionNo
+                    && (l.B2bcontract.Status == "Active" || l.B2bcontract.Status == "AwaitingDeposit" || l.B2bcontract.Status == "Completed"))
+                    .Sum(l => l.CommittedQuantity),
+                Delivered = s.ContractLines.Where(l => l.B2bcontract.Status == "Terminated"
+                    && l.ContractVersion.VersionNo == l.B2bcontract.CurrentVersionNo)
+                    .SelectMany(l => l.ContractMilestones).Sum(m => m.DeliveredQuantity)
+            }).ToListAsync(ct);
+        var byProduct = seasons.ToLookup(s => s.ProductId);
+        return products.Select(p => p with {
+            AvailableQuantity = byProduct[p.Id].Sum(s => Math.Max(0, s.EstimatedYield - s.Committed - s.Reserved - s.Delivered)),
+            LatestHarvest = byProduct[p.Id].Max(s => (DateOnly?)s.EstimatedHarvestDate)
+        }).ToList();
+    }
+
     private static IQueryable<OfftakeProduct> ProductOptions(IQueryable<Product> products) =>
         products.Select(x => new OfftakeProduct(x.ProductId, x.FarmerProfileId,
             x.FarmerProfile.FarmName, x.ProductName, x.Category.CategoryName, x.Unit,
             x.ProductImages.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder)
-                .ThenBy(i => i.ProductImageId).Select(i => i.ImageUrl).FirstOrDefault()));
+                .ThenBy(i => i.ProductImageId).Select(i => i.ImageUrl).FirstOrDefault()) { MinimumQuantity = x.WholesaleMinQuantity!.Value });
 
     private static List<OfftakeInvoice> Invoices(IEnumerable<Invoice> invoices, B2bcontract? contract = null) =>
         invoices.DistinctBy(x => x.InvoiceId).OrderBy(x => x.IssuedAt)

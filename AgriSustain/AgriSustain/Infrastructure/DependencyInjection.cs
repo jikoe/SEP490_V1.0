@@ -21,6 +21,8 @@ public static class DependencyInjection
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
         services.AddScoped<IKycVerificationRepository, KycVerificationRepository>();
         services.AddScoped<IOfftakeRepository, OfftakeRepository>();
+        services.AddScoped<IOfftakeTerminationRepository, OfftakeRepository>();
+        services.AddScoped<AgriSustain.Application.Services.OfftakeTerminationService>();
         services.AddScoped<IUseCaseUnitOfWork, SqlUnitOfWork>();
         services.AddSingleton<IPersistenceErrorClassifier, PersistenceErrorClassifier>();
         return services;

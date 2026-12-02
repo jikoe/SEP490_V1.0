@@ -185,6 +185,7 @@ public sealed class FarmerOfftakeContractService(
                 var revision = new ContractVersion
                 {
                     VersionNo = context.Contract.CurrentVersionNo + 1,
+                    ReplyByUtc = DateTime.UtcNow.AddDays(OfftakeService.ReadSnapshot(old)?.ReplyDays ?? 7),
                     ProposedByUserId = actor,
                     CreatedAt = DateTime.UtcNow,
                     VersionStatus = "Pending",
@@ -554,15 +555,17 @@ public sealed class FarmerOfftakeContractService(
                     || input.SettlementProposal?.Length > 2000
                 )
                     return "MSG02";
-                if (context.Contract.Status is "Rejected" or "Completed" or "Terminated")
+                if (context.Contract.Status is not ("AwaitingDeposit" or "Active"))
                     return "MSG131";
-                if (context.Contract.ContractTerminationRequest != null)
+                if (context.Contract.ContractTerminationRequest?.RequestStatus is "Pending" or "PendingReview")
                     return "MSG122";
                 if (context.Reviewers.Count == 0)
                     return "MSG131";
                 context.Contract.ContractTerminationRequest = new ContractTerminationRequest
                 {
                     RequestedByUserId = actor,
+                    RequestKind = "Breach",
+                    SettlementTerms = input.SettlementProposal,
                     Reason = input.Reason!.Trim(),
                     EvidenceUrl = input.Evidence[0],
                     RequestedAt = DateTime.UtcNow,
@@ -684,6 +687,10 @@ public sealed class FarmerOfftakeContractService(
                 }
                 if (OfftakeContractRules.Version(context) != input.ExpectedVersion)
                     return Task.FromResult(Fail<ContractActionResult>("MSG163"));
+                if (action is "Confirm" or "Reject" or "Amend" && (context.Contract.Status is "Closed" or "Expired" or "Cancelled"
+                    || context.Contract.Status is ("PendingApproval" or "Negotiating" or "UnderNegotiation")
+                    && OfftakeContractRules.Current(context).ReplyByUtc <= DateTime.UtcNow))
+                    return Task.FromResult(Fail<ContractActionResult>("MSG131"));
                 string code = apply(context);
                 if (
                     code
@@ -989,15 +996,7 @@ public sealed class FarmerOfftakeContractService(
                     e.FileUrl,
                 }),
             }),
-            termination = contract.ContractTerminationRequest is not { } t
-                ? null
-                : new
-                {
-                    t.RequestStatus,
-                    t.Reason,
-                    t.SettlementAmount,
-                    t.ResolvedAt,
-                },
+            termination = TerminationView.From(contract.ContractTerminationRequest, contract.FarmerProfile.UserId),
             payments = contract.PaymentTransactions.Select(x => new
             {
                 x.TransactionCode,

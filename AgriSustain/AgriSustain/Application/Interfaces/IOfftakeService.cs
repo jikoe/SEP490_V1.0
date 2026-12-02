@@ -5,6 +5,7 @@ namespace AgriSustain.Application.Interfaces;
 
 public interface IOfftakeService
 {
+    Task<Result> CloseRejectedAsync(long id, int version, CancellationToken ct);
     Task<Result<OfftakeCatalog>> CatalogAsync(string? keyword, CancellationToken ct);
     Task<Result<OfftakeProposalReceipt>> ProposeAsync(
         OfftakeProposalRequest request, CancellationToken ct, bool draft = false);

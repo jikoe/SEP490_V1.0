@@ -135,6 +135,10 @@ public sealed class OfftakeContractRules
             || season.Status is "Cancelled" or "Crop Failure" or "Completed"
         )
             return "MSG120";
+        if (Current(context).ReplyByUtc.HasValue && (context.Contract.ValidUntil.DayNumber - season.EstimatedHarvestDate.DayNumber > 60
+            || context.Contract.DepositAmount > 0 && Milestones(context).Any(m => m.DeliveryQuantity > 0
+                && m.DueDate <= DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))))
+            return "MSG120";
         decimal committed = context
             .OtherCommitments.Where(x => x.CropSeasonId == seasonId)
             .Sum(x =>
@@ -178,6 +182,18 @@ public sealed class OfftakeContractRules
             )
             .Sum(x => x.Amount);
 
+    public static DateOnly DepositDueDate(DateTime signedAt, int workingDays, DateOnly delivery)
+    {
+        var day = DateOnly.FromDateTime(signedAt.AddHours(7));
+        var last = delivery.AddDays(-1);
+        while (workingDays > 0 && day < last)
+        {
+            day = day.AddDays(1);
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) workingDays--;
+        }
+        return day < last ? day : last;
+    }
+
     public static ContractMilestone? PrepareDeposit(
         B2bcontract contract,
         ContractVersion version,
@@ -215,7 +231,7 @@ public sealed class OfftakeContractRules
             MilestoneTitle = DepositTitle,
             MilestoneType = ContractPaymentRules.DepositType,
             Amount = contract.DepositAmount,
-            DueDate = DateOnly.FromDateTime(signedAt.AddHours(7)),
+            DueDate = DepositDueDate(signedAt, OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3, delivery.DueDate),
             FulfillmentStatus = "Pending",
             PaymentStatus = "Unpaid",
         };

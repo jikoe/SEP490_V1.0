@@ -366,6 +366,7 @@ builder.Services.AddScoped<FarmerPaymentRequestService>();
 builder.Services.AddScoped<PayoutNotificationService>();
 builder.Services.AddScoped<RevenueAggregationRules>();
 builder.Services.AddScoped<AgriSustain.Api.Controllers.FarmerBusinessInputFilter>();
+builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OfftakeProposalExpiryWorker>();
 if (builder.Configuration.GetValue("OfftakeContracts:EnableNotificationWorker", true))
     builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OfftakeContractNotificationWorker>();
 

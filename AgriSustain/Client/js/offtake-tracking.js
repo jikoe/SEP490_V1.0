@@ -1,12 +1,13 @@
 import { esc, money, request } from './page-ui.js';
-import { badge, byId, date, dateRange, detailMarkup, facts, hasBuyerParty, loadBuyerParty, notice, number, statusName, thumbnail } from './offtake-ui.js';
+import { badge, buyerDepositText, byId, date, dateRange, detailMarkup, facts, hasBuyerParty, loadBuyerParty, notice, number, statusName, thumbnail } from './offtake-ui.js';
+
 
 const params = new URLSearchParams(location.search);
 const path = '/b2b/contracts';
 const filters = byId('tracking-filters');
 const statusFilter = byId('tracking-status');
 const contractStatuses = ['Draft', 'PendingApproval', 'Negotiating', 'Signed', 'AwaitingDeposit',
-  'Active', 'Completed', 'Rejected', 'Cancelled', 'Terminated'];
+  'Active', 'Completed', 'Rejected', 'Closed', 'Expired', 'Cancelled', 'Terminated'];
 const results = byId('tracking-result');
 const retry = byId('tracking-retry');
 const exportButton = byId('export-list');
@@ -16,6 +17,7 @@ const detailContent = byId('tracking-detail-content');
 const downloadButton = byId('download-offtake');
 const pdfNotice = byId('tracking-pdf-notice');
 const editRevisionLink = byId('edit-offtake-revision');
+const terminationLink = byId('open-offtake-termination');
 const depositButton = byId('pay-offtake-deposit');
 const depositPanel = byId('tracking-deposit');
 const depositNotice = byId('tracking-deposit-notice');
@@ -80,6 +82,10 @@ function pageButton(label, target, active = false, disabled = false) {
   return button;
 }
 
+function terminationUrl(id) {
+  return 'offtake-termination.html?id=' + encodeURIComponent(id);
+}
+
 function rowActions(row) {
   const id = Number(row.id);
   const draft = row.status === 'Draft';
@@ -94,8 +100,9 @@ function rowActions(row) {
     + action('edit', 'Chỉnh sửa', '✎', draft || row.canEditRevision)
     + action('submit', 'Gửi phê duyệt', '➤', draft)
     + action('pdf', 'Tải xuống PDF', '↓')
-    + action('cancel', 'Hủy hợp đồng', '×', canCancel)
-    + (canCancel ? '' : '<small>Trạng thái hiện tại không cho phép hủy trực tiếp.</small>')
+    + (canCancel ? action('cancel', 'Rút đề xuất', '×')
+      : ['Active', 'AwaitingDeposit', 'Terminated'].includes(row.status)
+        ? action('termination', row.status === 'Terminated' ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng', '→') : '')
     + '</div></details>';
 }
 
@@ -149,13 +156,19 @@ async function load(target = page) {
 }
 
 function renderDetail(id, data) {
-  detailContent.innerHTML = detailMarkup(data);
+  detailContent.innerHTML = detailMarkup(data, buyerDepositText(data));
   renderFulfillment(data);
   contractDetail = data;
+  terminationLink.hidden = !data.termination && !['Active', 'AwaitingDeposit'].includes(data.status);
+  terminationLink.href = terminationUrl(id);
+  terminationLink.textContent = data.termination ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng';
   const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
-  depositButton.hidden = !awaitingDeposit;
+  depositButton.hidden = !awaitingDeposit || data.depositOverdue;
+  byId('close-rejected-proposal').hidden = data.status !== 'Rejected';
   notice(depositNotice, data.depositConfirmed
     ? 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.'
+    : data.depositOverdue ? 'Đã quá hạn đặt cọc ngày ' + date(data.depositDue)
+    : awaitingDeposit && data.depositDue ? 'Vui lòng đặt cọc chậm nhất ngày ' + date(data.depositDue)
     : awaitingDeposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
   const paidInvoices = data.invoices.filter(invoice => invoice.status === 'Paid' && invoice.number.startsWith('OFT-INV-'));
   notice(invoiceNotice, paidInvoices.length
@@ -174,6 +187,7 @@ async function openDetail(id, download = false) {
   pendingDetail = controller;
   contractDetail = null;
   detailId = id;
+  terminationLink.hidden = true;
   depositButton.hidden = true;
   depositButton.disabled = false;
   depositPanel.hidden = true;
@@ -182,6 +196,7 @@ async function openDetail(id, download = false) {
   notice(depositNotice, '');
   notice(invoiceNotice, '');
   notice(pdfNotice, '');
+  byId('close-rejected-proposal').hidden = true;
   editRevisionLink.hidden = true;
   detailContent.innerHTML = '<p role="status">Đang tải chi tiết…</p>';
   if (!dialog.open) dialog.showModal();
@@ -358,7 +373,7 @@ function watchPayments(id, signal) {
       if (signal.aborted || !dialog.open) return;
       const invoiceChanged = contractDetail.invoices.some(invoice => invoice.canPay
         && !detail.invoices.some(next => next.number === invoice.number && next.canPay && next.status === invoice.status));
-      if (detail.depositConfirmed !== contractDetail.depositConfirmed || detail.status !== contractDetail.status || invoiceChanged) {
+      if (detail.depositOverdue !== contractDetail.depositOverdue || detail.depositConfirmed !== contractDetail.depositConfirmed || detail.status !== contractDetail.status || invoiceChanged) {
         stopTransfer();
         depositPanel.hidden = true;
         byId('tracking-deposit-qr').removeAttribute('src');
@@ -430,7 +445,7 @@ async function downloadPdf() {
 
 function openCancellation(id, code) {
   cancellation = { id, code };
-  byId('contract-cancel-description').textContent = 'Hủy hợp đồng ' + code
+  byId('contract-cancel-description').textContent = 'Rút đề xuất ' + code
     + ' sẽ dừng xử lý đề xuất.';
   notice(cancelNotice, '');
   cancelDialog.showModal();
@@ -440,7 +455,7 @@ async function cancelContract() {
   const { id, code } = cancellation;
   cancelConfirm.disabled = true;
   cancelBack.disabled = true;
-  notice(cancelNotice, 'Đang hủy hợp đồng…');
+  notice(cancelNotice, 'Đang rút đề xuất…');
   try {
     const receipt = await request(path + '/' + id + '/cancellation', { method: 'POST' });
     if (String(receipt?.id) !== id) {
@@ -448,7 +463,7 @@ async function cancelContract() {
       return;
     }
     cancelDialog.close();
-    notice(byId('tracking-notice'), 'Đã hủy hợp đồng ' + code + '.');
+    notice(byId('tracking-notice'), 'Đã rút đề xuất ' + code + '.');
     await load();
   } catch (error) {
     notice(cancelNotice, error.status === 405
@@ -496,6 +511,18 @@ async function exportList() {
 
 if (Auth.requireAuth('WholesaleBuyer')) {
   renderStatusOptions();
+  byId('close-rejected-proposal').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const id = detailId;
+    button.disabled = true;
+    try {
+      await request(path + '/' + id + '/versions/' + contractDetail.version + '/close', { method: 'POST' });
+      if (detailId === id && dialog.open) await openDetail(id);
+      await load(page);
+    } catch (error) {
+      if (detailId === id) notice(pdfNotice, error.message, true);
+    } finally { button.disabled = false; }
+  });
   depositButton.addEventListener('click', () => showTransfer(depositButton, '/deposit', true));
   detailContent.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -570,6 +597,8 @@ if (Auth.requireAuth('WholesaleBuyer')) {
       location.href = 'offtake-proposal.html?edit=' + record + (action === 'submit' ? '&review=1' : '');
     } else if (action === 'cancel') {
       openCancellation(record, button.closest('tr').querySelector('.offtake-code').textContent);
+    } else if (action === 'termination') {
+      location.href = terminationUrl(record);
     } else {
       openDetail(record, action === 'pdf');
     }

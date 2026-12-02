@@ -1,5 +1,7 @@
 import { statusName } from "./offtake-ui.js";
 
+import { showTermination } from "./offtake-termination.js";
+
 document.addEventListener("DOMContentLoaded", async () => {
   if (!Auth.requireAuth("Farmer")) return;
   const ui = new FarmerBusinessUI();
@@ -211,6 +213,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     const firstTicket = row.disputes[0];
     if (firstTicket) $("#disputeTicket").value = firstTicket.id;
     inspection();
+    showTermination($("#mutual-termination"), row, base + "/" + row.id, true, async () => {
+      if (current?.id === row.id) await detail(row.id, "changes");
+    });
     const termination = row.termination;
     text(
       "#terminationResult",
@@ -388,8 +393,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("#terminationButton").disabled =
       busy ||
       !current ||
-      !!current.termination ||
-      ["Completed", "Terminated", "Rejected"].includes(current.status);
+      ["Pending", "PendingReview"].includes(current.termination?.requestStatus) ||
+      !["Active", "AwaitingDeposit"].includes(current.status);
     const ticket = current?.disputes.find((item) => item.id === Number(value("#disputeTicket")));
     const closed = !ticket || ["Resolved", "Closed", "Rejected"].includes(ticket.ticketStatus);
     $("#submitDiscrepancy").disabled = busy || closed;

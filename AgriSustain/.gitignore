@@ -101,3 +101,5 @@ desktop.ini
 /frontend/
 /database/
 *.sql
+!AgriSustain/Infrastructure/Data/20261201-offtake-reply-deadline.sql
+!AgriSustain/Infrastructure/Data/20261202-offtake-termination.sql

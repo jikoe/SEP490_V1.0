@@ -98,18 +98,29 @@ export function termsMarkup(terms, paymentTerms) {
     + articles + '</section>' : '';
 }
 
-export function detailMarkup(detail) {
+export function buyerDepositText(detail, format = money) {
+  return detail.deposit === 0
+    && ['Draft', 'PendingApproval', 'Negotiating', 'UnderNegotiation'].includes(detail.status)
+    ? 'Chờ nông dân nhập mức cọc' : format(detail.deposit);
+}
+
+export function detailMarkup(detail, depositText = money(detail.deposit)) {
   const info = [['Đối tác', detail.partner], ['Trạng thái', statusName(detail.status)]];
   if (detail.version != null) {
     info.push(['Phiên bản', detail.version], ['Hiệu lực', dateRange(detail.validFrom, detail.validUntil)],
-      ['Tiền cọc', money(detail.deposit)]);
+      ['Tiền cọc', depositText]);
   }
+  if (detail.replyByUtc) info.push(['Hạn trả lời đề xuất', localTime(detail.replyByUtc)]);
+  if (detail.depositDue) info.push(['Hạn đặt cọc', date(detail.depositDue)]);
   const feedback = [];
+  if (detail.rejectedAt) feedback.push(['Bên từ chối', detail.partner], ['Thời điểm từ chối', localTime(detail.rejectedAt)]);
   if (detail.feedbackReason) feedback.push([
-    detail.status === 'Rejected' ? 'Lý do từ chối' : 'Lý do đề nghị sửa', detail.feedbackReason,
+    ['Rejected', 'Closed'].includes(detail.status) ? 'Lý do từ chối' : 'Lý do đề nghị sửa', detail.feedbackReason,
   ]);
   if (detail.proposedChanges) feedback.push(['Nội dung đề nghị thay đổi', detail.proposedChanges]);
   return '<h3>' + esc(detail.code) + '</h3><dl class="offtake-facts">' + facts(info) + '</dl>'
+    + (detail.versions?.length ? detailTable('Lịch sử phiên bản', ['Phiên bản', 'Ngày tạo', 'Trạng thái', 'Phản hồi'],
+      detail.versions.map(v => [v.version, localTime(v.createdAt), statusName(v.status), v.feedback || '—'])) : '')
     + detailTable('Sản phẩm', ['Sản phẩm', 'Số lượng', 'Giá / cơ chế giá'], detail.lines.map(line =>
       [line.product, number(line.quantity) + ' ' + line.unit, line.priceFormula || money(line.unitPrice)]))
     + (detail.version == null ? '' : termsMarkup(detail.terms, detail.paymentTerms))

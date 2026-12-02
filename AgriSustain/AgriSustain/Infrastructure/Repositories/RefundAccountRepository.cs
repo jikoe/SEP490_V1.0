@@ -38,13 +38,13 @@ public sealed class RefundAccountRepository(AgriSustainContext db) : IRefundAcco
             {
                 r.RefundTransactionId,
                 r.RefundCode,
-                OrderCode = r.PaymentTransaction.Order != null ? r.PaymentTransaction.Order.OrderCode : null,
-                FarmName = r.DisputeTicket != null && r.DisputeTicket.SellerOrder != null
+                OrderCode = r.ContractTerminationRequest != null ? r.ContractTerminationRequest.B2bcontract.ContractNumber : r.PaymentTransaction.Order != null ? r.PaymentTransaction.Order.OrderCode : null,
+                FarmName = r.ContractTerminationRequest != null ? r.ContractTerminationRequest.B2bcontract.FarmerProfile.FarmName : r.DisputeTicket != null && r.DisputeTicket.SellerOrder != null
                     ? r.DisputeTicket.SellerOrder.FarmerProfile.FarmName : null,
                 r.Amount,
                 r.Reason,
                 r.RefundStatus,
-                ApprovedAt = r.DisputeTicket != null ? r.DisputeTicket.DecisionAt : null,
+                ApprovedAt = r.ContractTerminationRequest != null ? r.ContractTerminationRequest.ResolvedAt : r.DisputeTicket != null ? r.DisputeTicket.DecisionAt : null,
                 r.ReceiverBankCode,
                 ReceiverBankShortName = r.ReceiverBankCodeNavigation != null ? r.ReceiverBankCodeNavigation.ShortName : null,
                 r.ReceiverAccountNumber,
@@ -158,7 +158,8 @@ public sealed class RefundAccountRepository(AgriSustainContext db) : IRefundAcco
 
     private IQueryable<RefundTransaction> Mine(long userId) =>
         db.RefundTransactions.Where(r =>
-            (r.DisputeTicket != null && r.DisputeTicket.SubmittedByUserId == userId)
+            (r.ContractTerminationRequest != null && r.ContractTerminationRequest.B2bcontract.WholesaleBuyerProfile.UserId == userId)
+            || (r.DisputeTicket != null && r.DisputeTicket.SubmittedByUserId == userId)
             || (r.DisputeTicket == null && r.PaymentTransaction.Order != null
                 && r.PaymentTransaction.Order.BuyerUserId == userId));
 
