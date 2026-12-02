@@ -125,6 +125,7 @@ public class WholesaleOrderRepository(AgriSustainContext database) : IWholesaleO
     public async Task<Order?> GetWholesaleOrderForPaymentAsync(string orderCode, CancellationToken cancellationToken)
     {
         return await _db.Orders
+            .FromSqlInterpolated($"SELECT * FROM dbo.[Order] WITH (UPDLOCK,HOLDLOCK) WHERE OrderCode = {orderCode}")
             .Include(o => o.PaymentTransactions)
             .Include(o => o.VoucherRedemptions)
             .Include(o => o.SellerOrders)
@@ -134,12 +135,6 @@ public class WholesaleOrderRepository(AgriSustainContext database) : IWholesaleO
                     .ThenInclude(oi => oi.OrderItemBatchAllocations)
                         .ThenInclude(ba => ba.HarvestBatch)
             .SingleOrDefaultAsync(o => o.OrderCode == orderCode, cancellationToken);
-    }
-
-    public async Task AddPaymentTransactionAsync(PaymentTransaction transaction, CancellationToken cancellationToken)
-    {
-        _db.PaymentTransactions.Add(transaction);
-        await _db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)

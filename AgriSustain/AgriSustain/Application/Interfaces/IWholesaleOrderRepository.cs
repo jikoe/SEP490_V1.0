@@ -13,7 +13,6 @@ public interface IWholesaleOrderRepository
     Task<Order?> GetOrderByCodeAsync(string orderCode, CancellationToken cancellationToken);
     Task<IReadOnlyList<Order>> GetBuyerWholesaleOrdersAsync(long buyerUserId, CancellationToken cancellationToken);
     Task<Order?> GetWholesaleOrderForPaymentAsync(string orderCode, CancellationToken cancellationToken);
-    Task AddPaymentTransactionAsync(PaymentTransaction transaction, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Voucher>> GetActiveVouchersAsync(long farmerProfileId, CancellationToken cancellationToken) =>
