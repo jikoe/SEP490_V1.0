@@ -1,0 +1,141 @@
+.termination-page {
+    --review-ink: #243d32;
+    --review-muted: #607568;
+    --review-line: #dce6df;
+    --review-green: #176a49;
+    width: 100%;
+    max-width: none;
+    padding: 28px clamp(16px, 2vw, 36px) 36px;
+    color: var(--review-ink);
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.termination-page [hidden] { display: none !important; }
+.termination-page h1 { margin: 0 0 18px; font-size: 28px; color: var(--review-ink); }
+.termination-page h2 { margin: 0 0 12px; font-size: 18px; color: var(--review-ink); }
+.termination-page .cs-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--review-line);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.termination-page .termination-list { padding: 0; overflow: hidden; }
+.termination-list > h2 {
+    margin: 0;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--review-line);
+}
+
+.termination-page .cs-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr) auto;
+    align-items: end;
+    gap: 12px;
+    padding: 18px;
+}
+
+.termination-page .cs-filters label,
+.termination-form label { display: block; min-width: 0; font-weight: 600; }
+.termination-page .cs-label { display: block; margin-bottom: 5px; }
+
+.termination-page input,
+.termination-page select,
+.termination-page textarea {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #cbdad1;
+    border-radius: 7px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-weight: 400;
+}
+
+.termination-page .cs-btn {
+    min-height: 38px;
+    padding: 7px 13px;
+    border: 1px solid #cbdad1;
+    border-radius: 7px;
+    color: var(--review-green);
+    background: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.termination-page .cs-btn.primary { border-color: var(--review-green); color: #fff; background: var(--review-green); }
+.termination-page .cs-btn:not(:disabled):hover { filter: brightness(.94); }
+.termination-page .cs-btn:disabled { opacity: .5; cursor: default; }
+.termination-page .cs-filters .cs-btn { min-height: 42px; white-space: nowrap; }
+.termination-page :focus-visible { outline: 2px solid var(--review-green); outline-offset: 2px; }
+
+.termination-scroll { max-width: 100%; overflow-x: auto; }
+.termination-page .cs-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
+.termination-page .cs-table th,
+.termination-page .cs-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--review-line);
+    vertical-align: middle;
+    text-align: left;
+}
+.termination-page .cs-table th {
+    background: #f0f5f2;
+    color: var(--review-muted);
+    font-size: 13px;
+    text-transform: none;
+    white-space: nowrap;
+}
+.termination-page .cs-table td[colspan] { padding-block: 18px; color: var(--review-muted); }
+.termination-page .cs-pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 14px 18px;
+}
+.termination-page #review-count { color: var(--review-muted); font-size: 14px; }
+
+.termination-page #review-detail,
+.termination-grid { display: grid; gap: 16px; min-width: 0; }
+.termination-page #review-back { justify-self: start; }
+.termination-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.termination-page .cs-card p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.termination-page .cs-card p:last-child { margin-bottom: 0; }
+.termination-form label { margin: 0 0 12px; }
+.termination-form label :is(input, select, textarea) { margin-top: 5px; }
+.termination-form textarea { min-height: 80px; resize: vertical; }
+.termination-form fieldset {
+    min-width: 0;
+    margin: 0 0 16px;
+    padding: 14px;
+    border: 1px solid var(--review-line);
+    border-radius: 8px;
+}
+.termination-form legend { padding-inline: 5px; font-weight: 650; }
+.termination-error { display: block; margin-top: 4px; color: #a12b22; font-size: 13px; }
+.termination-error:empty { display: none; }
+.termination-form [aria-invalid="true"] { border-color: #a12b22; }
+.termination-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+
+.termination-page dialog {
+    width: min(520px, calc(100% - 32px));
+    max-width: none;
+    padding: 20px;
+    border: 1px solid var(--review-line);
+    border-radius: 10px;
+    color: var(--review-ink);
+}
+.termination-page dialog::backdrop { background: #14312666; }
+
+@media (max-width: 880px) {
+    .termination-page .cs-filters, .termination-grid { grid-template-columns: minmax(0, 1fr); }
+    .termination-page .cs-filters .cs-btn { justify-self: start; }
+}

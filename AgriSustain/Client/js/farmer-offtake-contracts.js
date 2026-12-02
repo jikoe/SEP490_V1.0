@@ -253,7 +253,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         statusLabel(termination.requestStatus),
         termination.reason,
         termination.settlementProposal,
-        termination.settlementAmount > 0 ? money(termination.settlementAmount) : "",
+        termination.settlementAmount > 0
+          ? [ui.m.terminationDisposition[termination.disposition], money(termination.settlementAmount)].filter(Boolean).join(": ")
+          : "",
+        termination.additionalAmount > 0
+          ? [ui.m.terminationAdditionalBeneficiary[termination.additionalBeneficiary], money(termination.additionalAmount)].filter(Boolean).join(": ")
+          : "",
         termination.decisionReason,
         row.terminationFinancePending ? ui.m.terminationPendingFinance : "",
       ].filter(Boolean).join(" · ") : ui.m.noTermination,

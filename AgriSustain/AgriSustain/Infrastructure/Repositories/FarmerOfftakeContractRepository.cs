@@ -168,8 +168,8 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
                 && x.B2bcontract.Status != "Completed"
                 && (x.ContractVersion.VersionStatus != "Pending"
-                    || x.ContractVersion.ResponseDueAtUtc == null
-                    || x.ContractVersion.ResponseDueAtUtc > DateTime.UtcNow)
+                    || (x.ContractVersion.ResponseDueAtUtc ?? x.ContractVersion.ReplyByUtc) == null
+                    || (x.ContractVersion.ResponseDueAtUtc ?? x.ContractVersion.ReplyByUtc) > DateTime.UtcNow)
             )
             .Include(x => x.B2bcontract)
             .Include(x => x.ContractMilestones)
@@ -247,8 +247,13 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 .AuditLogs.Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == id)
                 .OrderBy(x => x.AuditLogId)
                 .ToListAsync(ct),
+            SupportReview = contract.ContractTerminationRequest is
+                { RequestStatus: "Approved" or "Rejected", RequestKind: "Violation" or "Breach" } reviewed
+                ? await db.Set<ContractTerminationReview>().AsNoTracking().SingleOrDefaultAsync(x =>
+                    x.ContractTerminationRequestId == reviewed.ContractTerminationRequestId, ct)
+                : null,
             Reviewers = await db
-                .Users.Where(x => x.Status == "Active" && x.Role == "CustomerSupport")
+                .Users.Where(x => x.Status == "Active" && OfftakeReviewRepository.SupportRoles.Contains(x.Role))
                 .ToListAsync(ct),
             FinanceUsers = await db.Users.Where(x => x.Status == "Active" && x.Role == "FinanceStaff")
                 .Select(x => x.UserId).ToListAsync(ct),

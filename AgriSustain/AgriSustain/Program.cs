@@ -357,6 +357,8 @@ builder.Services.AddAuthorization();
 // UC-FAR-08 / UC-FAR-09: farmer contract coordination and read-only financial projections.
 builder.Services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContractRepository>();
 builder.Services.AddScoped<FarmerOfftakeContractService>();
+builder.Services.AddScoped<OfftakeReviewRepository>();
+builder.Services.AddScoped<OfftakeReviewService>();
 builder.Services.AddScoped<OfftakeContractRules>();
 builder.Services.AddScoped<FarmerRevenueRepository>();
 builder.Services.AddScoped<IFarmerRevenueRepository>(sp => sp.GetRequiredService<FarmerRevenueRepository>());

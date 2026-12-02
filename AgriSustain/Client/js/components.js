@@ -113,6 +113,7 @@ const ROLE_CONFIGS = {
     navItems: [
       { key: 'support-dash', label: 'Trung tâm hỗ trợ', icon: '📊', path: 'CustomerSupport/dashboard.html' },
       { key: 'support-complaints', label: 'Xử lý khiếu nại', icon: '⚖️', path: 'CustomerSupport/complaints.html' },
+      { key: 'support-offtake', label: 'Xét chấm dứt hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-termination.html' },
     ],
   },
   promotion_staff: {

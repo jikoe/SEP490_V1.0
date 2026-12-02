@@ -71,6 +71,9 @@ public sealed class FarmerOfftakeContractService(
             input,
             context =>
             {
+                var old = OfftakeContractRules.Current(context);
+                if (FarmerResponseExpired(old, DateTime.UtcNow))
+                    return "MSG-OC-09";
                 var error = rules.ValidateConfirmation(
                     context,
                     input.CropSeasonId,
@@ -79,7 +82,6 @@ public sealed class FarmerOfftakeContractService(
                 if (error != null)
                     return error;
                 var contract = context.Contract;
-                var old = OfftakeContractRules.Current(context);
                 if (!input.DepositAmount.HasValue)
                 {
                     return "MSG-OC-12";
@@ -147,7 +149,7 @@ public sealed class FarmerOfftakeContractService(
                     )
                 )
                     return "MSG131";
-                if (OfftakeContractRules.Expired(OfftakeContractRules.Current(context), DateTime.UtcNow))
+                if (FarmerResponseExpired(OfftakeContractRules.Current(context), DateTime.UtcNow))
                 {
                     return "MSG-OC-09";
                 }
@@ -178,9 +180,9 @@ public sealed class FarmerOfftakeContractService(
                 var old = OfftakeContractRules.Current(context);
                 var now = DateTime.UtcNow;
                 if ((!OfftakeContractRules.AwaitingResponse(contract.Status)
-                     && contract.Status != "Active") || OfftakeContractRules.Expired(old, now))
+                     && contract.Status != "Active") || FarmerResponseExpired(old, now))
                 {
-                    return OfftakeContractRules.Expired(old, now) ? "MSG-OC-09" : "MSG131";
+                    return FarmerResponseExpired(old, now) ? "MSG-OC-09" : "MSG131";
                 }
                 if (!rules.PreserveAcceptedCommitments(context) || (contract.Status == "Active"
                     && contract.ContractVersions.Any(v => v.VersionNo > contract.CurrentVersionNo
@@ -617,7 +619,7 @@ public sealed class FarmerOfftakeContractService(
             {
                 return "MSG120";
             }
-            var request = current ?? new ContractTerminationRequest();
+            var request = new ContractTerminationRequest();
             request.RequestedByUserId = actor;
             request.Reason = input.Reason!.Trim();
             request.RequestKind = kind;
@@ -640,7 +642,7 @@ public sealed class FarmerOfftakeContractService(
             var contract = context.Contract;
             var request = contract.ContractTerminationRequest;
             if (!OfftakeTermination.Eligible(contract)
-                || request is not { RequestKind: "Agreement", RequestStatus: "Pending" }
+                || request is not { RequestKind: "Agreement" or "Mutual", RequestStatus: "Pending" }
                 || request.ContractTerminationRequestId != input.TerminationRequestId
                 || request.RequestedByUserId != contract.WholesaleBuyerProfile.UserId)
             {
@@ -918,6 +920,10 @@ public sealed class FarmerOfftakeContractService(
             ? "MSG159"
             : OfftakeContractRules.CompletionBlocker(context) ?? "MSG-OC-07";
 
+    private static bool FarmerResponseExpired(ContractVersion version, DateTime now) =>
+        OfftakeContractRules.Expired(version, now)
+        || (version.VersionStatus == "Pending" && version.ResponseDueAtUtc is null && version.ReplyByUtc <= now);
+
     private static DateTime? Utc(DateTime? date) =>
         date.HasValue ? DateTime.SpecifyKind(date.Value, DateTimeKind.Utc) : null;
 
@@ -944,7 +950,7 @@ public sealed class FarmerOfftakeContractService(
             contract.ValidUntil,
             contract.DepositAmount,
             depositDueAtUtc = Utc(contract.DepositDueAtUtc),
-            responseDueAtUtc = Utc(version.ResponseDueAtUtc),
+            responseDueAtUtc = Utc(version.ResponseDueAtUtc ?? version.ReplyByUtc),
             contract.CancellationReason,
             maxDeposit = OfftakeContractRules.GoodsValue(version),
             pendingAmendment = contract.ContractVersions.Where(v => v.VersionNo > contract.CurrentVersionNo
@@ -957,7 +963,7 @@ public sealed class FarmerOfftakeContractService(
             version.FeedbackReason,
             proposedChanges = contract.Status == "Rejected" ? null : proposedChanges,
             versionHasFarmerDeposit = version.FarmerProposedDeposit.HasValue,
-            canConfirmTerms = !OfftakeContractRules.Expired(version, DateTime.UtcNow)
+            canConfirmTerms = !FarmerResponseExpired(version, DateTime.UtcNow)
                 && OfftakeContractRules.CanConfirmProposal(
                 version,
                 contract.FarmerProfile.UserId
@@ -1096,21 +1102,25 @@ public sealed class FarmerOfftakeContractService(
                 }),
             }),
             refundableDeposit = OfftakeTermination.Refundable(contract),
-            terminationFinancePending = context.Refunds.Any(r => r.ContractTerminationRequestId != null
+            terminationFinancePending = context.SupportReview?.FinanceStatus == "Pending" || context.Refunds.Any(r => r.ContractTerminationRequestId != null
                 && r.RefundStatus is not ("Completed" or "Success" or "Succeeded" or "Rejected" or "Cancelled")),
             termination = contract.ContractTerminationRequest is not { } t
                 ? null
                 : new
                 {
                     id = t.ContractTerminationRequestId,
-                    t.RequestStatus,
-                    t.RequestKind,
-                    t.SettlementProposal,
+                    requestStatus = t.RequestKind == "Breach" && t.RequestStatus == "Pending"
+                        ? "PendingReview" : t.RequestStatus,
+                    requestKind = t.RequestKind switch { "Mutual" => "Agreement", "Breach" => "Violation", _ => t.RequestKind },
+                    settlementProposal = context.SupportReview?.SettlementBasis ?? t.SettlementProposal ?? t.SettlementTerms,
                     t.DecisionReason,
                     t.Reason,
-                    waitingForFarmer = t.RequestKind == "Agreement" && t.RequestStatus == "Pending"
+                    waitingForFarmer = (t.RequestKind is "Agreement" or "Mutual") && t.RequestStatus == "Pending"
                         && t.RequestedByUserId == contract.WholesaleBuyerProfile.UserId,
-                    t.SettlementAmount,
+                    settlementAmount = context.SupportReview?.Amount ?? t.SettlementAmount,
+                    disposition = context.SupportReview?.Disposition,
+                    additionalAmount = context.SupportReview?.AdditionalAmount,
+                    additionalBeneficiary = context.SupportReview?.AdditionalBeneficiary,
                     t.ResolvedAt,
                 },
             payments = contract.PaymentTransactions.Select(x => new

@@ -27,6 +27,20 @@ public partial class AgriSustainContext
             .HasMaxLength(2000);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.DecisionReason)
             .HasMaxLength(500);
+        modelBuilder.Entity<ContractTerminationReview>(entity =>
+        {
+            entity.ToTable("ContractTerminationReview");
+            entity.HasKey(x => x.ContractTerminationRequestId);
+            entity.Property(x => x.ContractTerminationRequestId).ValueGeneratedNever();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.AdditionalAmount).HasPrecision(18, 2);
+            entity.Property(x => x.SettlementBasis).HasMaxLength(2000);
+            entity.HasOne<ContractTerminationRequest>().WithOne()
+                .HasForeignKey<ContractTerminationReview>(x => x.ContractTerminationRequestId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewerUserId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
         modelBuilder.Entity<FarmOrchard>(entity =>
         {
             entity.ToTable("FarmOrchard");

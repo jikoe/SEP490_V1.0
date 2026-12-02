@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Xét đề nghị chấm dứt hợp đồng - AgriSustain</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/support-offtake.css">
+</head>
+<body>
+    <div class="app-shell">
+        <aside id="app-sidebar" class="sidebar"></aside>
+        <div class="workspace">
+            <header id="app-header"></header>
+            <main class="termination-page">
+                <h1>Xét đề nghị chấm dứt hợp đồng</h1>
+                <p id="review-notice" role="status" hidden></p>
+                <section id="review-list" class="cs-card termination-list" aria-labelledby="review-list-title">
+                    <h2 id="review-list-title">Danh sách yêu cầu do vi phạm</h2>
+                    <form class="cs-filters" id="review-filters">
+                        <label><span class="cs-label">Từ khóa</span>
+                            <input name="keyword" type="search" maxlength="100" placeholder="Mã yêu cầu hoặc hợp đồng">
+                        </label>
+                        <label><span class="cs-label">Trạng thái yêu cầu</span>
+                            <select name="status">
+                                <option value="PendingReview">Chờ xem xét</option>
+                                <option value="">Tất cả</option>
+                                <option value="Approved">Đã chấp thuận</option>
+                                <option value="Rejected">Đã từ chối</option>
+                                <option value="Cancelled">Đã hủy</option>
+                            </select>
+                        </label>
+                        <button class="cs-btn primary" type="submit">Tìm kiếm</button>
+                    </form>
+                    <div class="termination-scroll" tabindex="0" aria-labelledby="review-list-title">
+                        <table class="cs-table">
+                            <thead><tr><th scope="col">Mã yêu cầu</th><th scope="col">Hợp đồng</th><th scope="col">Bên gửi</th><th scope="col">Ngày gửi</th><th scope="col">Trạng thái yêu cầu</th><th scope="col">Thao tác</th></tr></thead>
+                            <tbody id="review-rows"></tbody>
+                        </table>
+                    </div>
+                    <div class="cs-pager">
+                        <span id="review-count" aria-live="polite"></span>
+                        <button class="cs-btn" id="review-prev" type="button">Trang trước</button>
+                        <button class="cs-btn" id="review-next" type="button">Trang sau</button>
+                    </div>
+                </section>
+                <section id="review-detail" hidden aria-label="Chi tiết yêu cầu">
+                    <button class="cs-btn" id="review-back" type="button">← Danh sách yêu cầu</button>
+                    <div id="review-summary" class="cs-card"></div>
+                    <div class="termination-grid">
+                        <div class="cs-card" id="review-evidence"></div>
+                        <div class="cs-card" id="review-basis"></div>
+                    </div>
+                    <form id="review-form" class="cs-card termination-form" novalidate hidden>
+                        <h2>Quyết định xử lý</h2>
+                        <label>Quyết định *
+                            <span data-error="Decision" class="termination-error"></span>
+                            <select name="Decision" required>
+                                <option value="">Chọn quyết định</option>
+                                <option value="Approve">Chấp thuận</option>
+                                <option value="Reject">Từ chối</option>
+                            </select>
+                        </label>
+                        <label>Lý do *
+                            <span data-error="Reason" class="termination-error"></span>
+                            <textarea name="Reason" maxlength="500" required></textarea>
+                        </label>
+                        <fieldset id="review-settlement" hidden disabled>
+                            <legend>Quyết toán</legend>
+                            <label>Bên vi phạm *
+                                <span data-error="FaultParty" class="termination-error"></span>
+                                <select name="FaultParty" required>
+                                    <option value="">Chọn bên vi phạm</option>
+                                    <option value="Farmer">Nông dân</option>
+                                    <option value="WholesaleBuyer">Doanh nghiệp mua hàng</option>
+                                </select>
+                            </label>
+                            <label>Căn cứ quyết toán *
+                                <span data-error="SettlementBasis" class="termination-error"></span>
+                                <textarea name="SettlementBasis" maxlength="2000" required></textarea>
+                            </label>
+                            <div class="termination-grid">
+                                <label>Xử lý tiền còn lại
+                                    <select name="Disposition"><option value="Refund">Hoàn cho doanh nghiệp</option><option value="Farmer">Chi cho nông dân</option></select>
+                                </label>
+                                <label>Số tiền từ khoản đã thu (đ)
+                                    <span data-error="Amount" class="termination-error"></span>
+                                    <input name="Amount" type="number" value="0" min="0" step="1" required>
+                                </label>
+                                <label>Khoản phải trả thêm theo hợp đồng (đ)
+                                    <span data-error="AdditionalAmount" class="termination-error"></span>
+                                    <input name="AdditionalAmount" type="number" min="0" step="1" value="0" required>
+                                </label>
+                                <label id="review-beneficiary" hidden>Bên nhận khoản phải trả thêm *
+                                    <span data-error="AdditionalBeneficiary" class="termination-error"></span>
+                                    <select name="AdditionalBeneficiary"><option value="">Chọn bên nhận</option><option value="Farmer">Nông dân</option><option value="WholesaleBuyer">Doanh nghiệp mua hàng</option></select>
+                                </label>
+                            </div>
+                        </fieldset>
+                        <div class="termination-actions"><button class="cs-btn primary" type="submit">Xem lại và xác nhận</button></div>
+                    </form>
+                    <div id="review-result" class="cs-card termination-result" hidden></div>
+                </section>
+                <dialog id="review-confirm" aria-labelledby="review-confirm-title">
+                    <h2 id="review-confirm-title">Xác nhận quyết định</h2>
+                    <p id="review-confirm-summary"></p>
+                    <form method="dialog" class="termination-actions">
+                        <button value="cancel" class="cs-btn">Quay lại chỉnh sửa</button>
+                        <button value="save" class="cs-btn primary">Xác nhận</button>
+                    </form>
+                </dialog>
+            </main>
+        </div>
+    </div>
+    <script src="../js/config.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../messages/index.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components.js"></script>
+    <script type="module" src="../js/support-offtake-review.js"></script>
+</body>
+</html>
