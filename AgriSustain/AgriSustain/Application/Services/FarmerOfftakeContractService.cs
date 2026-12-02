@@ -72,7 +72,7 @@ public sealed class FarmerOfftakeContractService(
             context =>
             {
                 var old = OfftakeContractRules.Current(context);
-                if (FarmerResponseExpired(old, DateTime.UtcNow))
+                if (OfftakeContractRules.Expired(old, DateTime.UtcNow))
                     return "MSG-OC-09";
                 var error = rules.ValidateConfirmation(
                     context,
@@ -149,7 +149,7 @@ public sealed class FarmerOfftakeContractService(
                     )
                 )
                     return "MSG131";
-                if (FarmerResponseExpired(OfftakeContractRules.Current(context), DateTime.UtcNow))
+                if (OfftakeContractRules.Expired(OfftakeContractRules.Current(context), DateTime.UtcNow))
                 {
                     return "MSG-OC-09";
                 }
@@ -180,9 +180,9 @@ public sealed class FarmerOfftakeContractService(
                 var old = OfftakeContractRules.Current(context);
                 var now = DateTime.UtcNow;
                 if ((!OfftakeContractRules.AwaitingResponse(contract.Status)
-                     && contract.Status != "Active") || FarmerResponseExpired(old, now))
+                     && contract.Status != "Active") || OfftakeContractRules.Expired(old, now))
                 {
-                    return FarmerResponseExpired(old, now) ? "MSG-OC-09" : "MSG131";
+                    return OfftakeContractRules.Expired(old, now) ? "MSG-OC-09" : "MSG131";
                 }
                 if (!rules.PreserveAcceptedCommitments(context) || (contract.Status == "Active"
                     && contract.ContractVersions.Any(v => v.VersionNo > contract.CurrentVersionNo
@@ -920,10 +920,6 @@ public sealed class FarmerOfftakeContractService(
             ? "MSG159"
             : OfftakeContractRules.CompletionBlocker(context) ?? "MSG-OC-07";
 
-    private static bool FarmerResponseExpired(ContractVersion version, DateTime now) =>
-        OfftakeContractRules.Expired(version, now)
-        || (version.VersionStatus == "Pending" && version.ResponseDueAtUtc is null && version.ReplyByUtc <= now);
-
     private static DateTime? Utc(DateTime? date) =>
         date.HasValue ? DateTime.SpecifyKind(date.Value, DateTimeKind.Utc) : null;
 
@@ -950,7 +946,7 @@ public sealed class FarmerOfftakeContractService(
             contract.ValidUntil,
             contract.DepositAmount,
             depositDueAtUtc = Utc(contract.DepositDueAtUtc),
-            responseDueAtUtc = Utc(version.ResponseDueAtUtc ?? version.ReplyByUtc),
+            responseDueAtUtc = Utc(version.ResponseDueAtUtc),
             contract.CancellationReason,
             maxDeposit = OfftakeContractRules.GoodsValue(version),
             pendingAmendment = contract.ContractVersions.Where(v => v.VersionNo > contract.CurrentVersionNo
@@ -963,7 +959,7 @@ public sealed class FarmerOfftakeContractService(
             version.FeedbackReason,
             proposedChanges = contract.Status == "Rejected" ? null : proposedChanges,
             versionHasFarmerDeposit = version.FarmerProposedDeposit.HasValue,
-            canConfirmTerms = !FarmerResponseExpired(version, DateTime.UtcNow)
+            canConfirmTerms = !OfftakeContractRules.Expired(version, DateTime.UtcNow)
                 && OfftakeContractRules.CanConfirmProposal(
                 version,
                 contract.FarmerProfile.UserId

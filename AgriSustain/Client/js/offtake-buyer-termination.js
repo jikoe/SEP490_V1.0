@@ -7,12 +7,14 @@ const output = byId('termination-notice');
 const retry = byId('termination-retry');
 const content = byId('termination-content');
 const panel = byId('termination-request');
+const withdrawal = byId('termination-withdrawal');
+const withdrawButton = byId('withdraw-offtake');
+const endpoint = '/b2b/contracts/' + encodeURIComponent(id);
 
 async function load(updated = false) {
   retry.hidden = true;
   content.hidden = true;
   notice(output, 'Đang tải hợp đồng…');
-  const endpoint = '/b2b/contracts/' + encodeURIComponent(id);
   try {
     const detail = await request(endpoint);
     byId('termination-contract').innerHTML = facts([
@@ -21,8 +23,10 @@ async function load(updated = false) {
       ['Trạng thái hợp đồng', statusName(detail.status)],
       ['Tiền cọc', buyerDepositText(detail)],
     ]);
-    showTermination(panel, detail, endpoint, false, () => load(true));
-    byId('termination-unavailable').hidden = !panel.hidden;
+    withdrawal.hidden = !detail.canWithdraw;
+    showTermination(panel, detail, endpoint, () => load(true));
+    byId('termination-unavailable').hidden = !panel.hidden || !withdrawal.hidden
+      || detail.status === 'Cancelled';
     content.hidden = false;
     notice(output, updated ? 'Đã cập nhật yêu cầu chấm dứt.' : '');
   } catch (error) {
@@ -36,6 +40,19 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   if (/^[1-9]\d*$/.test(id)) {
     byId('termination-detail-link').href = 'contracts.html?record=' + encodeURIComponent(id);
     retry.addEventListener('click', () => load());
+    withdrawButton.addEventListener('click', async () => {
+      if (!window.confirm('Rút đề xuất và dừng xử lý phiên bản hiện tại?')) return;
+      withdrawButton.disabled = true;
+      try {
+        await request(endpoint + '/cancellation', { method: 'POST' });
+        await load();
+        if (!content.hidden) notice(output, 'Đã rút đề xuất.');
+      } catch (error) {
+        notice(output, error.message, true);
+      } finally {
+        withdrawButton.disabled = false;
+      }
+    });
     load();
   } else {
     notice(output, 'Vui lòng chọn hợp đồng từ danh sách Hợp đồng Offtake.', true);
