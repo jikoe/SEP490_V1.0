@@ -32,6 +32,10 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         [FromQuery] bool submit = false) =>
         ToActionResult(await service.UpdateDraftAsync(id, version, request, submit, ct));
 
+    [HttpPost("contracts/{id:long}/versions/{version:int}/close")]
+    public async Task<IActionResult> Close(long id, int version, CancellationToken ct) =>
+        ToActionResult(await service.CloseRejectedAsync(id, version, ct));
+
     [HttpPost("contracts/{id:long}/cancellation")]
     public async Task<IActionResult> Cancel(long id, CancellationToken ct) =>
         ToActionResult(await service.CancelAsync(id, ct));

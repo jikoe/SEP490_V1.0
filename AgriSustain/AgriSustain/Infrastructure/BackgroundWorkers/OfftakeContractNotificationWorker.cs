@@ -125,7 +125,7 @@ public sealed class OfftakeContractNotificationWorker(
                         $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId={id}")
                     .Include(c => c.ContractVersions).ThenInclude(v => v.ContractMilestones)
                     .Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)
-                    .Include(c => c.PaymentTransactions).Include(c => c.ContractTerminationRequest)
+                    .Include(c => c.PaymentTransactions).Include(c => c.TerminationRequests)
                     .AsSplitQuery().SingleAsync(ct);
                 long[] recipients = [contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId];
                 foreach (var version in contract.ContractVersions.Where(v =>

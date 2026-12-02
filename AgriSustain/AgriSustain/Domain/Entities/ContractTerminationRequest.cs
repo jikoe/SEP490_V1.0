@@ -19,9 +19,10 @@ public partial class ContractTerminationRequest
 
     public string RequestStatus { get; set; } = null!;
 
-    public decimal? SettlementAmount { get; set; }
-
     public string? RequestKind { get; set; }
+    public string? SettlementTerms { get; set; }
+
+    public decimal? SettlementAmount { get; set; }
 
     public string? SettlementProposal { get; set; }
 

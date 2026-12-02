@@ -255,6 +255,18 @@ public sealed class OfftakeContractRules
             )
             .Sum(x => x.Amount);
 
+    public static DateOnly DepositDueDate(DateTime signedAt, int workingDays, DateOnly delivery)
+    {
+        var day = DateOnly.FromDateTime(signedAt.AddHours(7));
+        var last = delivery.AddDays(-1);
+        while (workingDays > 0 && day < last)
+        {
+            day = day.AddDays(1);
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) workingDays--;
+        }
+        return day < last ? day : last;
+    }
+
     public static ContractMilestone? PrepareDeposit(
         B2bcontract contract,
         ContractVersion version,
@@ -294,7 +306,7 @@ public sealed class OfftakeContractRules
             Amount = contract.DepositAmount,
             DueDate = contract.DepositDueAtUtc is { } deadline
                 ? DateOnly.FromDateTime(deadline.AddHours(7).AddTicks(-1))
-                : DateOnly.FromDateTime(signedAt.AddHours(7)),
+                : DepositDueDate(signedAt, OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3, delivery.DueDate),
             FulfillmentStatus = "Pending",
             PaymentStatus = "Unpaid",
         };

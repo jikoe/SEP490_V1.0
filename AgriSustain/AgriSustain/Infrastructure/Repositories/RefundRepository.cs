@@ -65,6 +65,7 @@ public sealed class RefundRepository : IRefundRepository
             long? ticketId = long.TryParse(query.Search, out long parsed) ? parsed : null;
             refunds = refunds.Where(refund => refund.RefundCode.Contains(query.Search)
                 || refund.PaymentTransaction.TransactionCode.Contains(query.Search)
+                || (refund.ContractTerminationRequest != null && refund.ContractTerminationRequest.B2bcontract.ContractNumber.Contains(query.Search))
                 || (refund.PaymentTransaction.Order != null
                     && refund.PaymentTransaction.Order.OrderCode.Contains(query.Search))
                 || (refund.DisputeTicket != null && refund.DisputeTicket.SellerOrder != null
@@ -77,14 +78,14 @@ public sealed class RefundRepository : IRefundRepository
         {
             var from = fromDate.ToDateTime(TimeOnly.MinValue) - s_vietnamOffset;
             refunds = refunds.Where(refund =>
-                (refund.DisputeTicket != null ? refund.DisputeTicket.DecisionAt : refund.ProcessedAt) >= from);
+                (refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.ResolvedAt : refund.DisputeTicket != null ? refund.DisputeTicket.DecisionAt : refund.ProcessedAt) >= from);
         }
 
         if (query.ToDate is DateOnly toDate)
         {
             var before = toDate.AddDays(1).ToDateTime(TimeOnly.MinValue) - s_vietnamOffset;
             refunds = refunds.Where(refund =>
-                (refund.DisputeTicket != null ? refund.DisputeTicket.DecisionAt : refund.ProcessedAt) < before);
+                (refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.ResolvedAt : refund.DisputeTicket != null ? refund.DisputeTicket.DecisionAt : refund.ProcessedAt) < before);
         }
 
         int total = await refunds.CountAsync(cancellationToken);
@@ -102,7 +103,7 @@ public sealed class RefundRepository : IRefundRepository
                 refund.Amount,
                 refund.RefundStatus,
                 refund.RefundMethod,
-                refund.DisputeTicketId != null ? RefundSources.Complaint : RefundSources.FarmerRejection,
+                refund.ContractTerminationRequestId != null ? RefundSources.ContractTermination : refund.DisputeTicketId != null ? RefundSources.Complaint : RefundSources.FarmerRejection,
                 refund.DisputeTicketId,
                 refund.DisputeTicket != null && refund.DisputeTicket.SellerOrder != null
                     ? refund.DisputeTicket.SellerOrder.SellerOrderCode
@@ -111,12 +112,12 @@ public sealed class RefundRepository : IRefundRepository
                             FarmerRejectKeyPrefix + sellerOrder.SellerOrderId.ToString() + ":"))
                         .Select(sellerOrder => sellerOrder.SellerOrderCode)
                         .FirstOrDefault(),
-                refund.PaymentTransaction.Order == null ? null : refund.PaymentTransaction.Order.OrderCode,
-                refund.PaymentTransaction.Order == null
-                    ? null : refund.PaymentTransaction.Order.BuyerUser.FullName,
+                refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.B2bcontract.ContractNumber : refund.PaymentTransaction.Order == null ? null : refund.PaymentTransaction.Order.OrderCode,
+                refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.B2bcontract.WholesaleBuyerProfile.User.FullName
+                    : refund.PaymentTransaction.Order == null ? null : refund.PaymentTransaction.Order.BuyerUser.FullName,
                 refund.ReceiverBankCode != null && refund.ReceiverBankCode != ""
                     && refund.ReceiverAccountNumber != null && refund.ReceiverAccountNumber != "",
-                refund.DisputeTicket == null ? refund.ProcessedAt : refund.DisputeTicket.DecisionAt,
+                refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.ResolvedAt : refund.DisputeTicket == null ? refund.ProcessedAt : refund.DisputeTicket.DecisionAt,
                 refund.ProcessedAt))
             .ToListAsync(cancellationToken);
         return (total, items);
@@ -135,6 +136,7 @@ public sealed class RefundRepository : IRefundRepository
         CancellationToken cancellationToken)
     {
         var refund = await _context.RefundTransactions.AsNoTracking()
+            .Include(r => r.ContractTerminationRequest!).ThenInclude(r => r.B2bcontract).ThenInclude(c => c.WholesaleBuyerProfile).ThenInclude(b => b.User)
             .Include(item => item.PaymentTransaction)
                 .ThenInclude(payment => payment.Order)
                     .ThenInclude(order => order!.BuyerUser)
@@ -191,7 +193,7 @@ public sealed class RefundRepository : IRefundRepository
         bool complaint = refund.DisputeTicketId is not null;
         string refundType = !complaint ? "Cancellation"
             : sellerOrder is not null && refund.Amount >= sellerOrder.FinalAmount ? "Full" : "Partial";
-        var buyer = payment.Order?.BuyerUser;
+        var buyer = payment.Order?.BuyerUser ?? refund.ContractTerminationRequest?.B2bcontract.WholesaleBuyerProfile.User;
         return new RefundDetailDto(
             refund.RefundTransactionId,
             refund.RefundCode,
@@ -202,9 +204,9 @@ public sealed class RefundRepository : IRefundRepository
             refund.GatewayReference,
             refund.ProcessedAt,
             refund.RefundStatus == RefundTransaction.StatusCompleted ? refund.ProcessedByUser?.FullName : null,
-            complaint ? RefundSources.Complaint : RefundSources.FarmerRejection,
+            refund.ContractTerminationRequestId != null ? RefundSources.ContractTermination : complaint ? RefundSources.Complaint : RefundSources.FarmerRejection,
             refundType,
-            ticket?.DecisionAt ?? refund.ProcessedAt,
+            ticket?.DecisionAt ?? refund.ContractTerminationRequest?.ResolvedAt ?? refund.ProcessedAt,
             refund.DisputeTicketId,
             ticket?.DisputeReason,
             ticket?.FaultParty,
@@ -215,7 +217,7 @@ public sealed class RefundRepository : IRefundRepository
             sellerOrder?.Status,
             sellerOrder?.FinalAmount,
             sellerOrderRefundable,
-            payment.Order?.OrderCode,
+            payment.Order?.OrderCode ?? refund.ContractTerminationRequest?.B2bcontract.ContractNumber,
             payment.Order?.OrderStatus,
             buyer?.FullName,
             buyer?.Email,
@@ -324,6 +326,7 @@ public sealed class RefundRepository : IRefundRepository
         CancellationToken cancellationToken)
     {
         return _context.RefundTransactions
+            .Include(r => r.ContractTerminationRequest!).ThenInclude(r => r.B2bcontract).ThenInclude(c => c.WholesaleBuyerProfile)
             .Include(refund => refund.PaymentTransaction)
                 .ThenInclude(payment => payment.RefundTransactions)
             .Include(refund => refund.DisputeTicket!)

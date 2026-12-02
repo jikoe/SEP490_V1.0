@@ -11,7 +11,8 @@ namespace AgriSustain.Application.Services.B2B;
 public class WholesaleOrderService(
     IWholesaleOrderRepository repository,
     IShippingRateProvider? shippingRateProvider = null,
-    IAddressCatalog? addressCatalog = null) : IWholesaleOrderService
+    IAddressCatalog? addressCatalog = null,
+    IUseCaseUnitOfWork? unitOfWork = null) : IWholesaleOrderService
 {
     private readonly IWholesaleOrderRepository _repository = repository;
     private readonly IShippingRateProvider? _shippingRateProvider = shippingRateProvider;
@@ -377,6 +378,7 @@ public class WholesaleOrderService(
             OrderNotes = $"[Hóa đơn DN: {companyName} - MST: {taxCode}] " + (orderNotes?.Trim() ?? string.Empty),
             CheckoutRequestKey = !string.IsNullOrWhiteSpace(request.RequestKey) ? request.RequestKey : Guid.NewGuid().ToString("N")
         };
+        FinancePaymentRules.AddSePayRequest(order);
 
         var sellerOrder = new SellerOrder
         {
@@ -609,8 +611,9 @@ public class WholesaleOrderService(
         }
 
         var cleanCode = orderCode.Trim().TrimStart('#');
+        await using var transaction = unitOfWork == null ? null : await unitOfWork.BeginAsync(cancellationToken);
         var order = await _repository.GetWholesaleOrderForPaymentAsync(cleanCode, cancellationToken);
-        if (order == null)
+        if (order?.OrderType != "Wholesale")
         {
             return Result<WholesaleOrderListItemDto>.Fail($"Không tìm thấy đơn hàng sỉ #{cleanCode}.", 404);
         }
@@ -618,14 +621,11 @@ public class WholesaleOrderService(
         if (ContractOrderPayment.AppliesTo(order))
             return Result<WholesaleOrderListItemDto>.Fail("Đơn hợp đồng không thuộc luồng thanh toán mua sỉ.", 400);
 
-        var alreadyPaid = string.Equals(order.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                          string.Equals(order.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                          order.PaymentTransactions.Any(p => p.IsCaptured);
-
-        if (!alreadyPaid && !string.Equals(order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        var now = DateTime.UtcNow;
+        if (IsOrderExpiredAndUnpaid(order, now))
         {
-            var now = DateTime.UtcNow;
             order.OrderStatus = "Cancelled";
+            FinancePaymentRules.ExpireSePayRequest(order);
 
             foreach (var sellerOrder in order.SellerOrders)
             {
@@ -664,6 +664,8 @@ public class WholesaleOrderService(
             }, cancellationToken);
         }
 
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
         var refreshed = await _repository.GetOrderByCodeAsync(cleanCode, cancellationToken) ?? order;
         var buyerKyc = await _repository.GetBuyerKycProfileAsync(refreshed.BuyerUserId, cancellationToken);
         return Result<WholesaleOrderListItemDto>.Ok(MapOrderToListItemDto(refreshed, buyerKyc));
@@ -688,9 +690,7 @@ public class WholesaleOrderService(
             return false;
         }
 
-        var hasSuccessPayment = order.PaymentTransactions.Any(p => p.IsCaptured);
-
-        return !hasSuccessPayment;
+        return !order.PaymentTransactions.Any(FinancePaymentRules.IsCaptured);
     }
 
     public async Task<Result<WholesaleOrderListItemDto>> ConfirmSePayWholesaleOrderAsync(
@@ -703,8 +703,8 @@ public class WholesaleOrderService(
         }
 
         var cleanCode = orderCode.Trim().TrimStart('#');
-        var order = await _repository.GetWholesaleOrderForPaymentAsync(cleanCode, cancellationToken);
-        if (order == null)
+        var order = await _repository.GetOrderByCodeAsync(cleanCode, cancellationToken);
+        if (order?.OrderType != "Wholesale")
         {
             return Result<WholesaleOrderListItemDto>.Fail($"Không tìm thấy đơn hàng sỉ #{cleanCode}.", 404);
         }
@@ -712,52 +712,13 @@ public class WholesaleOrderService(
         if (ContractOrderPayment.AppliesTo(order))
             return Result<WholesaleOrderListItemDto>.Fail("Thanh toán đơn hợp đồng qua hóa đơn của đợt giao.", 400);
 
-        var now = DateTime.UtcNow;
-        var alreadyPaid = string.Equals(order.OrderStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) ||
-                          string.Equals(order.OrderStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                          order.PaymentTransactions.Any(p => p.IsCaptured);
-
-        if (!alreadyPaid)
+        if (!order.PaymentTransactions.Any(FinancePaymentRules.IsCaptured))
         {
-            order.OrderStatus = "Pending";
-            foreach (var sellerOrder in order.SellerOrders)
-            {
-                sellerOrder.Status = "Pending";
-            }
-
-            var txCode = $"SEPAY-WS-{order.OrderId}-{Random.Shared.Next(1000, 9999)}";
-            await _repository.AddPaymentTransactionAsync(new PaymentTransaction
-            {
-                OrderId = order.OrderId,
-                TransactionCode = txCode,
-                GatewayProvider = "SePay",
-                Amount = order.FinalAmount,
-                PaymentType = "Transfer",
-                PaymentStatus = "Success",
-                PaidAt = now,
-                PaymentPurpose = "RetailOrderPayment",
-                RequestedAt = now,
-                RequestKey = Guid.NewGuid().ToString("N"),
-                ProviderTransactionReference = cleanCode.Replace("-", "")
-            }, cancellationToken);
-
-            await _repository.AddNotificationAsync(new Notification
-            {
-                UserId = order.BuyerUserId,
-                Title = "Thanh toán đơn hàng sỉ SePay thành công",
-                Content = $"Đơn hàng sỉ #{order.OrderCode} ({order.FinalAmount:N0} ₫) đã được xác nhận thanh toán qua chuyển khoản QR SePay.",
-                NotificationType = "OrderPayment",
-                DeliveryChannel = "InApp",
-                DeliveryStatus = "Sent",
-                SentAt = now,
-                RelatedRecordType = "Order",
-                RelatedRecordId = order.OrderId
-            }, cancellationToken);
+            return Result<WholesaleOrderListItemDto>.Fail("SePay chưa xác minh khoản chuyển của đơn sỉ.", 409);
         }
 
-        var refreshed = await _repository.GetOrderByCodeAsync(cleanCode, cancellationToken) ?? order;
-        var buyerKyc = await _repository.GetBuyerKycProfileAsync(refreshed.BuyerUserId, cancellationToken);
-        return Result<WholesaleOrderListItemDto>.Ok(MapOrderToListItemDto(refreshed, buyerKyc));
+        var buyerKyc = await _repository.GetBuyerKycProfileAsync(order.BuyerUserId, cancellationToken);
+        return Result<WholesaleOrderListItemDto>.Ok(MapOrderToListItemDto(order, buyerKyc));
     }
 
     private static WholesaleOrderListItemDto MapOrderToListItemDto(Order order, WholesaleBuyerProfile? buyerKyc)

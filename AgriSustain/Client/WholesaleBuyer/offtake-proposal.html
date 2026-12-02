@@ -62,6 +62,7 @@
               <div class="offtake-product" id="proposal-product-card" hidden></div>
               <div class="offtake-fields">
                 <label>Số lượng dự kiến
+                  <small id="proposal-quantity-range"></small>
                   <input name="quantity" type="number" min="0.001" step="0.001" required>
                 </label>
                 <label>Đơn vị số lượng <input id="proposal-unit" readonly></label>
@@ -81,9 +82,18 @@
                   <label>Ngày giao hàng dự kiến <input name="deliveryDate" type="date" required>
                     <small>Cách ngày bắt đầu hiệu lực ít nhất 3 ngày.</small>
                   </label>
-                  <label>Hạn phản hồi (ngày)
-                    <input id="proposal-response-days" type="number" min="1" max="14" step="1" value="7" required>
-                  </label>
+                  <div>
+                    <label>Hạn trả lời kể từ khi gửi (ngày)
+                      <input name="replyDays" type="number" min="1" max="14" value="7" required aria-describedby="reply-days-hint">
+                    </label>
+                    <small id="reply-days-hint">Có thể nhập từ 1 đến 14 ngày.</small>
+                  </div>
+                  <div>
+                    <label>Hạn thanh toán nếu có cọc (ngày làm việc sau khi hai bên xác nhận)
+                      <input name="depositDays" type="number" min="1" max="7" value="3" required aria-describedby="deposit-days-hint">
+                    </label>
+                    <small id="deposit-days-hint">Có thể nhập từ 1 đến 7 ngày làm việc (thứ Hai đến thứ Sáu). Hạn cọc chậm nhất là ngày trước lần giao đầu tiên.</small>
+                  </div>
                 </div>
               </fieldset>
               <div id="proposal-articles"></div>
@@ -117,8 +127,6 @@
       </main>
     </div>
   </div>
-  <script src="../messages/common.js"></script>
-  <script src="../messages/farmer-business.js"></script>
   <script src="../js/config.js"></script>
   <script src="../js/utils.js"></script>
   <script src="../js/auth.js"></script>

@@ -131,7 +131,6 @@ async function loadCatalog() {
   }
 }
 
-
 function updateSummary(current) {
   if (current?.id !== selected?.id || current?.unit !== selected?.unit) {
     quantity.value = '';
@@ -140,6 +139,10 @@ function updateSummary(current) {
   selected = current;
   unit.value = selected?.unit ?? '';
   quantity.disabled = !selected;
+  quantity.min = selected?.minimumQuantity ?? 0.001;
+  quantity.max = selected?.availableQuantity ?? '';
+  byId('proposal-quantity-range').textContent = selected
+    ? 'Tối thiểu ' + number(selected.minimumQuantity) + ', còn có thể cam kết ' + number(selected.availableQuantity) + ' ' + selected.unit : '';
   product.value = selected?.name ?? '';
   farmer.value = selected?.farmer ?? '';
   const card = byId('proposal-product-card');
@@ -159,6 +162,15 @@ function updateDateLimits() {
   const earliestDelivery = validFrom.valueAsDate;
   if (earliestDelivery) earliestDelivery.setUTCDate(earliestDelivery.getUTCDate() + 3);
   validUntil.min = deliveryDate.min = earliestDelivery?.toISOString().slice(0, 10) ?? '';
+  const start = validFrom.valueAsDate;
+  const harvest = selected?.latestHarvest ? new Date(selected.latestHarvest + 'T00:00:00Z') : null;
+  if (harvest) harvest.setUTCDate(harvest.getUTCDate() + 60);
+  if (start) {
+    const month = start.getUTCMonth();
+    start.setUTCFullYear(start.getUTCFullYear() + 1);
+    if (month !== start.getUTCMonth()) start.setUTCDate(0);
+  }
+  validUntil.max = [start, harvest].filter(Boolean).map(d => d.toISOString().slice(0, 10)).sort()[0] ?? '';
   deliveryDate.max = validUntil.value;
 }
 
@@ -184,7 +196,7 @@ function readProposal() {
     farmerId: selected.farmerId, productId: selected.id,
     quantity: quantity.valueAsNumber,
     unitPrice: unitPrice.valueAsNumber,
-    responseDays: byId("proposal-response-days").valueAsNumber,
+    replyDays: Number(values.replyDays), depositDays: Number(values.depositDays),
     validFrom: values.validFrom, validUntil: values.validUntil, deliveryDate: values.deliveryDate,
     deliveryTerms: writeContractTerms(fields.getAll('articleTitle').map((title, index) => ({ title, body: bodies[index] }))),
     paymentTerms: null,
@@ -243,8 +255,10 @@ function showReview(body) {
     ['Số lượng', number(body.quantity) + ' ' + selected.unit],
     ['Đơn giá', money(body.unitPrice) + '/' + selected.unit],
     ['Ngày giao dự kiến', date(body.deliveryDate)],
-    ['Hạn phản hồi', String(body.responseDays) + ' ngày'],
-    ['Tiền cọc', FarmerBusinessMessages.depositByFarmer],
+    ['Hạn phản hồi', body.replyDays + ' ngày sau khi gửi'],
+    ['Tiền cọc', draft?.proposal.depositAmount > 0
+      ? money(draft.proposal.depositAmount) : 'Chờ nông dân nhập mức cọc'],
+    ['Hạn cọc nếu có', body.depositDays + ' ngày làm việc sau khi xác nhận, chậm nhất trước ngày giao'],
     ['Hiệu lực', dateRange(body.validFrom, body.validUntil)],
   ]);
   byId('proposal-review-terms').innerHTML = termsMarkup(body.deliveryTerms, body.paymentTerms);
@@ -302,8 +316,7 @@ async function loadDraft() {
   notice(message, 'Đang tải đề xuất…');
   try {
     draft = await request('/b2b/contracts/' + edit + '/draft');
-    byId("proposal-response-days").value = draft.proposal.responseDays ?? 7;
-    editingRevision = draft.revisionChanges != null;
+    editingRevision = draft.isRejected || draft.revisionChanges != null;
     byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake';
     byId('proposal-code').value = draft.code;
     byId('proposal-today').value = date(draft.createdAt);
@@ -314,16 +327,16 @@ async function loadDraft() {
     numberArticles();
     for (const [name, value] of Object.entries(draft.proposal)) {
       const field = form.elements.namedItem(name);
-      if (field) field.value = value ?? '';
+      if (field && value != null) field.value = value;
     }
     updateDateLimits();
     if (editingRevision) {
       byId('proposal-title').textContent = 'Chỉnh sửa và gửi lại đề xuất Offtake';
       byId('proposal-description').textContent = 'Cập nhật điều khoản theo yêu cầu của nông dân rồi gửi lại để nông dân xác nhận.';
-      byId('proposal-status').innerHTML = 'Trạng thái hợp đồng ' + badge('Negotiating');
+      byId('proposal-status').innerHTML = 'Trạng thái hợp đồng ' + badge(draft.isRejected ? 'Rejected' : 'Negotiating');
       byId('proposal-amendment-details').innerHTML = facts([
         ...(draft.revisionReason ? [['Lý do', draft.revisionReason]] : []),
-        ['Nội dung đề nghị', draft.revisionChanges],
+        ...(draft.revisionChanges ? [['Nội dung đề nghị', draft.revisionChanges]] : []),
       ]);
       byId('proposal-amendment').hidden = false;
       byId('proposal-cancel').href = 'contracts.html?record=' + edit;
@@ -354,6 +367,7 @@ async function loadDraft() {
 
 if (Auth.requireAuth('WholesaleBuyer')) {
   appendArticle({ title: 'Nội dung hợp đồng' });
+  appendArticle({ title: 'Quyền rút đề xuất', body: 'Bên mua có quyền hủy đề nghị trước khi bên bán chấp nhận.' });
   numberArticles();
   addArticle.addEventListener('click', () => {
     const article = appendArticle();

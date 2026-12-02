@@ -133,5 +133,6 @@ public static class RefundMethods
 public static class RefundSources
 {
     public const string Complaint = "Complaint";
+    public const string ContractTermination = "ContractTermination";
     public const string FarmerRejection = "FarmerRejection";
 }

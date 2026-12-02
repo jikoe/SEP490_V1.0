@@ -243,7 +243,8 @@ const Components = {
       const fullLink = `${root}${item.path}`;
       const isSelected = currentPath.endsWith(item.path.split('/').pop().toLowerCase())
         || (item.path.includes('dashboard.html') && currentPath.includes('kyc.html'))
-        || (item.key === 'wholesale-contracts' && currentPath.endsWith('/offtake-proposal.html'))
+        || (item.key === 'wholesale-contracts'
+          && ['/offtake-proposal.html', '/offtake-termination.html'].some(path => currentPath.endsWith(path)))
         || (item.key === 'wholesale-suppliers' && currentPath.endsWith('/supplier-capacity.html'));
 
       return `

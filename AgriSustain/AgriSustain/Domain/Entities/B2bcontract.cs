@@ -41,7 +41,18 @@ public partial class B2bcontract
 
     public virtual ICollection<ContractMilestone> ContractMilestones { get; set; } = new List<ContractMilestone>();
 
-    public virtual ContractTerminationRequest? ContractTerminationRequest { get; set; }
+    public virtual ICollection<ContractTerminationRequest> TerminationRequests { get; set; } = new List<ContractTerminationRequest>();
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public ContractTerminationRequest? ContractTerminationRequest
+    {
+        get => TerminationRequests.OrderByDescending(r => r.RequestedAt).ThenByDescending(r => r.ContractTerminationRequestId).FirstOrDefault();
+        set
+        {
+            if (value is not null && !TerminationRequests.Contains(value))
+                TerminationRequests.Add(value);
+        }
+    }
 
     public virtual ICollection<ContractVersion> ContractVersions { get; set; } = new List<ContractVersion>();
 
