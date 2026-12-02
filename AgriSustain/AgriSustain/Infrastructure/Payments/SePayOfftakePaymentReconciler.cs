@@ -24,6 +24,7 @@ public sealed class SePayOfftakePaymentReconciler(
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(account) || string.IsNullOrWhiteSpace(bank))
             return;
 
+        var recentCutoff = DateTime.UtcNow.AddDays(-30);
         var payable = await db.ContractMilestones.AsNoTracking()
             .Where(m => m.PaidAmount < m.Amount
                 && m.ContractVersion.VersionNo == m.B2bcontract.CurrentVersionNo
@@ -32,7 +33,11 @@ public sealed class SePayOfftakePaymentReconciler(
             {
                 m.ContractMilestoneId,
                 m.MilestoneType,
-                PayableSince = m.MilestoneType == ContractPaymentRules.DepositType && m.B2bcontract.Status == "AwaitingDeposit"
+                PayableSince = m.MilestoneType == ContractPaymentRules.DepositType
+                    && (m.B2bcontract.Status == "AwaitingDeposit"
+                        || (m.B2bcontract.Status == "Cancelled"
+                            && m.B2bcontract.CancellationReason == "DepositOverdue"
+                            && m.B2bcontract.DepositDueAtUtc >= recentCutoff))
                     ? m.B2bcontract.SignedDate
                     : m.MilestoneType == "DeliveryAndPayment" && m.B2bcontract.Status == "Active"
                         ? m.Invoices.Where(i => i.InvoiceNumber.StartsWith("OFT-INV-")

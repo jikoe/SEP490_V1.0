@@ -131,19 +131,6 @@ async function loadCatalog() {
   }
 }
 
-function depositAmount(baseQuantity, price) {
-  if (!(baseQuantity >= 0.001 && baseQuantity < 1e15 && price >= 0.01 && price < 1e16)) return null;
-  const scaledInteger = (value, places) => {
-    const [whole, fraction = ''] = String(value).split('.');
-    return fraction.length <= places ? BigInt(whole + fraction.padEnd(places, '0')) : null;
-  };
-  // Match the API: round the total to two decimals, then round 10% to whole VND.
-  const quantityMillis = scaledInteger(baseQuantity, 3);
-  const priceCents = scaledInteger(price, 2);
-  if (quantityMillis === null || priceCents === null) return null;
-  const totalCents = (quantityMillis * priceCents + 500n) / 1000n;
-  return Number((totalCents + 500n) / 1000n);
-}
 
 function updateSummary(current) {
   if (current?.id !== selected?.id || current?.unit !== selected?.unit) {
@@ -177,9 +164,6 @@ function updateDateLimits() {
 
 function showStep(index, focus = true) {
   step = index;
-  if (step === 1) {
-    byId('proposal-deposit').value = money(depositAmount(quantity.valueAsNumber, unitPrice.valueAsNumber));
-  }
   panels.forEach((panel, i) => { panel.hidden = i !== step; });
   steps.forEach((item, i) => {
     if (i === step) item.setAttribute('aria-current', 'step');
@@ -200,6 +184,7 @@ function readProposal() {
     farmerId: selected.farmerId, productId: selected.id,
     quantity: quantity.valueAsNumber,
     unitPrice: unitPrice.valueAsNumber,
+    responseDays: byId("proposal-response-days").valueAsNumber,
     validFrom: values.validFrom, validUntil: values.validUntil, deliveryDate: values.deliveryDate,
     deliveryTerms: writeContractTerms(fields.getAll('articleTitle').map((title, index) => ({ title, body: bodies[index] }))),
     paymentTerms: null,
@@ -258,7 +243,8 @@ function showReview(body) {
     ['Số lượng', number(body.quantity) + ' ' + selected.unit],
     ['Đơn giá', money(body.unitPrice) + '/' + selected.unit],
     ['Ngày giao dự kiến', date(body.deliveryDate)],
-    ['Tiền cọc (10%)', money(depositAmount(body.quantity, body.unitPrice))],
+    ['Hạn phản hồi', String(body.responseDays) + ' ngày'],
+    ['Tiền cọc', FarmerBusinessMessages.depositByFarmer],
     ['Hiệu lực', dateRange(body.validFrom, body.validUntil)],
   ]);
   byId('proposal-review-terms').innerHTML = termsMarkup(body.deliveryTerms, body.paymentTerms);
@@ -316,6 +302,7 @@ async function loadDraft() {
   notice(message, 'Đang tải đề xuất…');
   try {
     draft = await request('/b2b/contracts/' + edit + '/draft');
+    byId("proposal-response-days").value = draft.proposal.responseDays ?? 7;
     editingRevision = draft.revisionChanges != null;
     byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake';
     byId('proposal-code').value = draft.code;

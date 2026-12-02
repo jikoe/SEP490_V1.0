@@ -15,6 +15,39 @@ public partial class AgriSustainContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<B2bcontract>().Property(x => x.Status).IsConcurrencyToken();
+        modelBuilder.Entity<B2bcontract>().Property(x => x.CurrentVersionNo).IsConcurrencyToken();
+        modelBuilder.Entity<B2bcontract>().Property(x => x.CancellationReason).HasMaxLength(50);
+        modelBuilder.Entity<ContractVersion>().Property(x => x.FarmerProposedDeposit)
+            .HasColumnType("decimal(18, 2)");
+        modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestStatus)
+            .IsConcurrencyToken();
+        modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestKind).HasMaxLength(20);
+        modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.SettlementProposal)
+            .HasMaxLength(2000);
+        modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.DecisionReason)
+            .HasMaxLength(500);
+        modelBuilder.Entity<FarmOrchard>(entity =>
+        {
+            entity.ToTable("FarmOrchard");
+            entity.HasKey(x => x.FarmOrchardId);
+            entity.Property(x => x.Name).HasMaxLength(150);
+            entity.HasIndex(x => new { x.FarmerProfileId, x.Name }).IsUnique()
+                .HasDatabaseName("UX_FarmOrchard_Farm_Name");
+            entity.HasOne<FarmerProfile>().WithMany().HasForeignKey(x => x.FarmerProfileId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+        modelBuilder.Entity<CropSeason>(entity =>
+        {
+            entity.Property(x => x.ActualYield).HasColumnType("decimal(24, 9)");
+            entity.HasOne(x => x.FarmOrchard).WithMany().HasForeignKey(x => x.FarmOrchardId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(x => new { x.FarmOrchardId, x.CycleYear }).IsUnique()
+                .HasFilter("[FarmOrchardId] IS NOT NULL")
+                .HasDatabaseName("UX_CropSeason_Orchard_Year");
+        });
         modelBuilder.Entity<Product>()
             .HasOne(x => x.FarmCertificate).WithMany()
             .HasForeignKey(x => x.FarmCertificateId)

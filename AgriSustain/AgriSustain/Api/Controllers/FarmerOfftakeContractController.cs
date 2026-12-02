@@ -80,6 +80,11 @@ public sealed class FarmerOfftakeContractController(
         CancellationToken ct
     ) => Respond(await service.RequestTerminationAsync(actor.UserId, id, request, ct));
 
+    [HttpPost("{id:long}/termination/decision")]
+    public async Task<IActionResult> RespondToTermination(
+        long id, RespondToTerminationRequest request, CancellationToken ct
+    ) => Respond(await service.RespondToTerminationAsync(actor.UserId, id, request, ct));
+
     [HttpPost("{id:long}/progress")]
     public async Task<IActionResult> FulfillmentProgress(long id, CancellationToken ct) =>
         Respond(await service.GetFulfillmentProgressAsync(actor.UserId, id, ct));

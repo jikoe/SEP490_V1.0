@@ -28,7 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
       el($("#filters"), "filterSeason"),
       ui.optionsData.seasons,
       "cropSeasonId",
-      (x) => x.seasonName,
+      (x) => ui.seasonName(x),
       "Tất cả mùa vụ",
     );
   }
@@ -38,9 +38,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const seasons = ui.optionsData.seasons.filter(
       (x) =>
         x.productId === productId &&
-        (current || ["Planting", "Growing", "Harvesting"].includes(x.status)),
+        (current || (x.cycleYear
+          ? x.status === "Harvesting"
+          : ["Planting", "Growing", "Harvesting"].includes(x.status))),
     );
-    ui.options(el(f, "season"), seasons, "cropSeasonId", (x) => x.seasonName, "Chọn mùa vụ");
+    ui.options(el(f, "season"), seasons, "cropSeasonId", (x) => ui.seasonName(x), "Chọn mùa vụ / vườn và năm");
     if (selected) el(f, "season").value = selected;
     el(f, "unit").value =
       ui.optionsData.products.find((x) => x.productId === productId)?.unit || "";
@@ -52,7 +54,8 @@ document.addEventListener("DOMContentLoaded", () => {
       (x) => x.cropSeasonId === Number(ui.value(f, "season")),
     );
     el(f, "harvest").min = season?.plantingDate || "";
-    el(f, "harvest").max = ui.optionsData.today;
+    const yearEnd = season?.cycleYear ? season.cycleYear + "-12-31" : "";
+    el(f, "harvest").max = yearEnd && yearEnd < ui.optionsData.today ? yearEnd : ui.optionsData.today;
     el(f, "expiry").min = ui.value(f, "harvest");
   }
 
@@ -146,7 +149,7 @@ document.addEventListener("DOMContentLoaded", () => {
               /* HTML */ ` <tr>
                 <td><strong>${ui.escape(b.batchCode)}</strong><br />${ui.escape(b.productName)}</td>
                 <td>
-                  ${ui.escape(b.seasonName)}<br />Thu hoạch ${ui.date(b.actualHarvestDate)}<br />HSD
+                  ${ui.escape(ui.linkedSeasonName(b))}<br />Thu hoạch ${ui.date(b.actualHarvestDate)}<br />HSD
                   ${ui.date(b.expirationDate)}
                 </td>
                 <td>

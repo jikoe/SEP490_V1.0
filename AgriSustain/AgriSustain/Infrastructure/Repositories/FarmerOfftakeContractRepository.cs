@@ -51,6 +51,10 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 x.ValidUntil,
                 x.CurrentVersionNo,
                 x.DepositAmount,
+                x.DepositDueAtUtc,
+                x.CancellationReason,
+                responseDueAtUtc = x.ContractVersions.Where(v => v.VersionNo == x.CurrentVersionNo)
+                    .Select(v => v.ResponseDueAtUtc).FirstOrDefault(),
                 products = x
                     .ContractLines.Where(l => l.ContractVersion.VersionNo == x.CurrentVersionNo)
                     .Select(l => new
@@ -116,6 +120,7 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
             .ThenInclude(x => x.ShipmentItems)
             .ThenInclude(x => x.OrderItemBatchAllocation)
             .ThenInclude(x => x.HarvestBatch)
+            .Include(x => x.PaymentTransactions).ThenInclude(x => x.RefundTransactions)
             .Include(x => x.PaymentTransactions)
             .ThenInclude(x => x.ContractDepositAllocations)
             .ThenInclude(x => x.PaymentInvoiceAllocations)
@@ -132,7 +137,7 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
         if (contract is null)
             return null;
         long farmer = contract.FarmerProfileId;
-        var seasons = await db.CropSeasons.Where(x => x.FarmerProfileId == farmer).ToListAsync(ct);
+        var seasons = await db.CropSeasons.Include(x => x.Product).Include(x => x.FarmOrchard).Where(x => x.FarmerProfileId == farmer).ToListAsync(ct);
         var batches = update
             ? await db
                 .HarvestBatches.FromSqlInterpolated(
@@ -159,7 +164,12 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                         s.PartyRole == "Farmer" && s.ConfirmationStatus == "Confirmed"
                     )
                 )
-                && x.B2bcontract.Status != "Rejected"
+                && x.B2bcontract.Status != "Rejected" && x.B2bcontract.Status != "Expired"
+                && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
+                && x.B2bcontract.Status != "Completed"
+                && (x.ContractVersion.VersionStatus != "Pending"
+                    || x.ContractVersion.ResponseDueAtUtc == null
+                    || x.ContractVersion.ResponseDueAtUtc > DateTime.UtcNow)
             )
             .Include(x => x.B2bcontract)
             .Include(x => x.ContractMilestones)
@@ -218,6 +228,7 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 .PreOrderCampaigns.Where(x =>
                     x.CropSeason.FarmerProfileId == farmer && x.Status != "Cancelled"
                 )
+                .Include(x => x.Product).Include(x => x.PreOrderReservations)
                 .ToListAsync(ct),
             Contract = contract,
             Seasons = seasons,
@@ -237,11 +248,10 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 .OrderBy(x => x.AuditLogId)
                 .ToListAsync(ct),
             Reviewers = await db
-                .Users.Where(x =>
-                    x.Status == "Active"
-                    && (x.Role == "CustomerSupport" || x.Role == "FinanceStaff")
-                )
+                .Users.Where(x => x.Status == "Active" && x.Role == "CustomerSupport")
                 .ToListAsync(ct),
+            FinanceUsers = await db.Users.Where(x => x.Status == "Active" && x.Role == "FinanceStaff")
+                .Select(x => x.UserId).ToListAsync(ct),
         };
     }
 

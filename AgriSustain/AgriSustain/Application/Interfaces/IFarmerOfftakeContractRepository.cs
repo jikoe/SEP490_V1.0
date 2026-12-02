@@ -18,6 +18,7 @@ public sealed class OfftakeContext
     public required List<DisputeTicket> Disputes { get; init; }
     public required List<RefundTransaction> Refunds { get; init; }
     public required List<User> Reviewers { get; init; }
+    public List<long> FinanceUsers { get; init; } = [];
 }
 
 public interface IFarmerOfftakeContractRepository

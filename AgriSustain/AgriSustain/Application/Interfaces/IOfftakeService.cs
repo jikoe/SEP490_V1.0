@@ -12,6 +12,8 @@ public interface IOfftakeService
     Task<Result<OfftakeProposalReceipt>> UpdateDraftAsync(long id, int version,
         OfftakeProposalRequest request, bool submit, CancellationToken ct);
     Task<Result<OfftakeProposalReceipt>> CancelAsync(long id, CancellationToken ct);
+    Task<Result> ConfirmFarmerDepositAsync(long id, int versionNo, CancellationToken ct);
+    Task<Result> RequestTerminationAsync(long id, TerminateContractRequest input, CancellationToken ct);
     Task<Result<PaymentQr>> RequestDepositAsync(long id, IPaymentQrProvider qrProvider, CancellationToken ct);
     Task<Result<PaymentQr>> DeliveryPaymentAsync(long id, long milestoneId, IPaymentQrProvider qrProvider, CancellationToken ct);
     Task<Result<OfftakeInspectionResult>> InspectAsync(long id, long shipmentId, OfftakeInspectionRequest input,

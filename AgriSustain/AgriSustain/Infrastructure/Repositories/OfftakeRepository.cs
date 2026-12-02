@@ -42,12 +42,18 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                 && x.ContractNumber == code, ct);
 
     public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId, CancellationToken ct) =>
-        db.B2bcontracts.Include(x => x.FarmerProfile)
+        db.B2bcontracts.FromSqlInterpolated(
+                $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId={contractId}")
+            .Include(x => x.FarmerProfile)
+            .Include(x => x.WholesaleBuyerProfile)
             .Include(x => x.ContractTerminationRequest)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractSignatures)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractLines)
             .Include(x => x.ContractVersions).ThenInclude(x => x.ContractMilestones).ThenInclude(m => m.Invoices)
-            .Include(x => x.PaymentTransactions).AsSplitQuery()
+            .Include(x => x.PaymentTransactions).ThenInclude(x => x.RefundTransactions)
+            .Include(x => x.PaymentTransactions).ThenInclude(x => x.ContractDepositAllocations)
+                .ThenInclude(x => x.PaymentInvoiceAllocations)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(x => x.WholesaleBuyerProfileId == buyerId
                 && x.B2bcontractId == contractId, ct);
 
@@ -94,6 +100,10 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
         await db.Users.Where(u => u.Status == "Active" && u.Role == "CustomerSupport")
             .Select(u => u.UserId).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<long>> OfftakeFinanceUsersAsync(CancellationToken ct) =>
+        await db.Users.Where(u => u.Status == "Active" && u.Role == "FinanceStaff")
+            .Select(u => u.UserId).ToListAsync(ct);
+
     private IQueryable<B2bcontract> ContractsWithCommitments(bool editingRevision) =>
         db.B2bcontracts.Where(x => x.SignedDate != null || x.DigitalSignatureStatus == "FullySigned"
                 || x.PaymentTransactions.Any() || x.SellerOrders.Any()
@@ -101,6 +111,8 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                     || m.Invoices.Any() || m.Shipments.Any())
                 || x.ContractVersions.Any(v => v.VersionStatus == "Signed"
                     || ((!editingRevision || v.ProposedByUserId != x.FarmerProfile.UserId)
+                        && v.VersionStatus != "Rejected" && v.VersionStatus != "Superseded"
+                        && v.VersionStatus != "Expired" && v.VersionStatus != "Withdrawn"
                         && v.ContractSignatures.Any(s => s.PartyRole == "Farmer"
                             && s.ConfirmationStatus == "Confirmed"))));
 
@@ -204,6 +216,16 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             .Select(Delivery).ToList();
         var invoices = contract.ContractMilestones.SelectMany(x => x.Invoices)
             .Concat(contract.SellerOrders.SelectMany(x => x.Invoices));
+        var confirmationProposal = contract.Status == "Active"
+            ? contract.ContractVersions.Where(v => v.VersionNo > contract.CurrentVersionNo
+                && v.VersionStatus == "Pending").OrderByDescending(v => v.VersionNo).FirstOrDefault()
+            : version;
+        var canConfirm = !forFarmer && contract.Status is ("Negotiating" or "Active")
+            && confirmationProposal?.FarmerProposedDeposit != null
+            && !OfftakeContractRules.Expired(confirmationProposal, DateTime.UtcNow)
+            && confirmationProposal.VersionStatus == "Pending"
+            && confirmationProposal.ContractSignatures.Any(s => s.PartyRole == "Farmer"
+                && OfftakeContractRules.Confirmed(s));
         var confirmations = version?.ContractSignatures.Select(x => new OfftakeConfirmation(
             x.PartyRole, x.ConfirmedAt, x.ConfirmationStatus,
             x.ConfirmationStatus == "Confirmed" && x.ConfirmedAt.HasValue
@@ -248,20 +270,35 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                     DateTime.SpecifyKind(termination.RequestedAt, DateTimeKind.Utc),
                     termination.ResolvedAt.HasValue ? DateTime.SpecifyKind(termination.ResolvedAt.Value, DateTimeKind.Utc) : null,
                     termination.SettlementAmount,
-                    !forFarmer
-                        && termination.RequestStatus is ("Pending" or "PendingReview")
-                        && contract.Status is not ("Rejected" or "Completed" or "Terminated" or "Cancelled")
-                ),
+                    !forFarmer && termination.RequestKind == "Agreement"
+                        && termination.RequestStatus == "Pending"
+                        && termination.RequestedByUserId == farmer.UserId
+                        && OfftakeTermination.Eligible(contract))
+                {
+                    Kind = termination.RequestKind,
+                    SettlementProposal = termination.SettlementProposal,
+                },
             FeedbackReason = version?.FeedbackReason,
-            ProposedChanges = contract.Status == "Rejected" ? null : proposedChanges,
+            ProposedChanges = contract.Status == "Rejected" ? null
+                : confirmationProposal != null && confirmationProposal != version
+                    ? OfftakeContractRules.SplitAmendment(confirmationProposal.TermsAndConditions).Changes
+                    : proposedChanges,
+            CanConfirmFarmerDeposit = canConfirm,
+            ConfirmationVersion = canConfirm ? confirmationProposal!.VersionNo : null,
+            ConfirmationDeposit = canConfirm ? confirmationProposal!.FarmerProposedDeposit : null,
+            ResponseDueAtUtc = version?.ResponseDueAtUtc is { } deadline
+                ? DateTime.SpecifyKind(deadline, DateTimeKind.Utc) : null,
             DepositConfirmed = contract.DepositAmount > 0 && orderedMilestones.Any(m =>
                 m.ContractVersionId == version?.ContractVersionId && ContractPaymentRules.IsDeposit(m.MilestoneType)
                 && m.PaidAmount >= contract.DepositAmount),
-            CanEditRevision = !forFarmer && contract.Status is ("Negotiating" or "UnderNegotiation")
+            CanEditRevision = !forFarmer && (contract.Status == "Rejected"
+                && contract.ContractVersions.Count(v => v.VersionStatus == "Rejected") <= 3
+                || (contract.Status is ("Negotiating" or "UnderNegotiation")
                 && version is { VersionStatus: "Pending" }
                 && version.ProposedByUserId == farmer.UserId
                 && !confirmations.Any(x => (x.Role is "WholesaleBuyer" or "Buyer") && x.Status == "Confirmed")
-                && !await HasCommitmentsAsync(id, ct, editingRevision: true),
+                && version.FarmerProposedDeposit == null
+                && !await HasCommitmentsAsync(id, ct, editingRevision: true))),
             Document = forFarmer ? null : new(
                 new(farmer.FarmName, farmer.RepresentativeName, farmer.Address, null),
                 new(buyer.CompanyName, buyer.RepresentativeName, buyer.BusinessAddress, buyer.TaxCode),
@@ -398,13 +435,15 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                 ? lines.Sum(x => x.CommittedQuantity * x.AgreedPrice) : null,
             CreatedAt = contract.CreatedAt, DeliveryFrom = milestones.Min(x => (DateOnly?)x.DueDate),
             DeliveryTo = milestones.Max(x => (DateOnly?)x.DueDate), Status = contract.Status,
-            CanEditRevision = (contract.Status == "Negotiating" || contract.Status == "UnderNegotiation")
+            CanEditRevision = (contract.Status == "Rejected"
+                    && contract.ContractVersions.Count(v => v.VersionStatus == "Rejected") <= 3)
+                || ((contract.Status == "Negotiating" || contract.Status == "UnderNegotiation")
                 && contract.ContractVersions.Any(v => v.VersionNo == contract.CurrentVersionNo
                     && v.ProposedByUserId == contract.FarmerProfile.UserId
                     && v.VersionStatus == "Pending" && !v.ContractSignatures.Any(s =>
                         (s.PartyRole == "WholesaleBuyer" || s.PartyRole == "Buyer")
                         && s.ConfirmationStatus == "Confirmed"))
-                && !committed.Any(x => x.B2bcontractId == contract.B2bcontractId)
+                && !committed.Any(x => x.B2bcontractId == contract.B2bcontractId))
         };
     }
 

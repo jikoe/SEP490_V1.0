@@ -16,6 +16,8 @@ public interface IOfftakeRepository
         Task.FromResult<ContractTerminationRequest?>(null);
     Task<IReadOnlyList<OfftakeDiscrepancyReply>> DiscrepancyRepliesAsync(long contractId, long ticketId, CancellationToken ct);
     Task<IReadOnlyList<long>> OfftakeReviewersAsync(CancellationToken ct);
+    Task<IReadOnlyList<long>> OfftakeFinanceUsersAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<long>>([]);
     Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false);
     Task<long> FarmerUserIdAsync(long farmerId, CancellationToken ct);
     void AddNotification(Notification notification);

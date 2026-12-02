@@ -13,6 +13,10 @@ public partial class B2bcontract
 
     public string ContractNumber { get; set; } = null!;
 
+    public DateTime? DepositDueAtUtc { get; set; }
+
+    public string? CancellationReason { get; set; }
+
     public decimal DepositAmount { get; set; }
 
     public string? PaymentTerms { get; set; }

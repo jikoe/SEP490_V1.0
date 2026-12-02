@@ -6,7 +6,7 @@ const path = '/b2b/contracts';
 const filters = byId('tracking-filters');
 const statusFilter = byId('tracking-status');
 const contractStatuses = ['Draft', 'PendingApproval', 'Negotiating', 'Signed', 'AwaitingDeposit',
-  'Active', 'Completed', 'Rejected', 'Cancelled', 'Terminated'];
+  'Active', 'Completed', 'Rejected', 'Expired', 'Cancelled', 'Terminated'];
 const results = byId('tracking-result');
 const retry = byId('tracking-retry');
 const exportButton = byId('export-list');
@@ -17,6 +17,7 @@ const downloadButton = byId('download-offtake');
 const pdfNotice = byId('tracking-pdf-notice');
 const editRevisionLink = byId('edit-offtake-revision');
 const depositButton = byId('pay-offtake-deposit');
+const confirmDepositButton = byId('confirm-farmer-deposit');
 const depositPanel = byId('tracking-deposit');
 const depositNotice = byId('tracking-deposit-notice');
 const invoiceNotice = byId('tracking-invoice-notice');
@@ -83,7 +84,7 @@ function pageButton(label, target, active = false, disabled = false) {
 function rowActions(row) {
   const id = Number(row.id);
   const draft = row.status === 'Draft';
-  const canCancel = draft || ['PendingApproval', 'UnderNegotiation', 'Negotiating'].includes(row.status);
+  const canCancel = draft || ['PendingApproval', 'UnderNegotiation', 'Negotiating', 'Rejected'].includes(row.status);
   const action = (type, title, icon, enabled = true) =>
     '<button type="button" data-record="' + id + '" data-action="' + type + '"'
     + (enabled ? '' : ' disabled') + '><span aria-hidden="true">' + icon + '</span>'
@@ -154,6 +155,11 @@ function renderDetail(id, data) {
   contractDetail = data;
   const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
   depositButton.hidden = !awaitingDeposit;
+  confirmDepositButton.hidden = !data.canConfirmFarmerDeposit;
+  if (data.canConfirmFarmerDeposit) {
+    confirmDepositButton.textContent = FarmerBusinessMessages.buyerConfirmsDeposit(
+      data.confirmationVersion, money(data.confirmationDeposit));
+  }
   notice(depositNotice, data.depositConfirmed
     ? 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.'
     : awaitingDeposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
@@ -175,6 +181,7 @@ async function openDetail(id, download = false) {
   contractDetail = null;
   detailId = id;
   depositButton.hidden = true;
+  confirmDepositButton.hidden = true;
   depositButton.disabled = false;
   depositPanel.hidden = true;
   byId('tracking-deposit-qr').removeAttribute('src');
@@ -212,6 +219,7 @@ function renderFulfillment(data) {
       ['Trạng thái', statusName(t.status)],
       ['Ngày gửi đề nghị', date(t.requestedAt)],
       ['Lý do chấm dứt', t.reason],
+      ['Phương án quyết toán', t.settlementProposal],
     ];
     if (t.resolvedAt) rows.push(['Ngày xử lý', date(t.resolvedAt)]);
     if (t.settlementAmount != null) rows.push(['Số tiền tất toán', money(t.settlementAmount)]);
@@ -285,6 +293,8 @@ function openInspection(shipment) {
       + '<label>Phẩm cấp thực tế <input name="grade" maxlength="255" required></label></div></fieldset>').join('')
     + '<label>Lý do chênh lệch <textarea name="reason" rows="3" maxlength="500"></textarea></label>'
     + '<label>Bằng chứng chênh lệch (JPG, PNG, PDF) <input name="evidence" type="file" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
+    + '<label><input type="checkbox" name="settleWithinTolerance"> '
+    + esc(FarmerBusinessMessages.acknowledgeTolerance) + '</label>'
     + '<p id="delivery-inspection-notice" role="status" class="offtake-notice" hidden></p><div class="offtake-actions">'
     + '<button type="button" data-cancel-inspection>Quay lại</button><button type="submit" class="primary">Lưu kiểm nhận</button></div></form>');
   const form = byId('delivery-inspection');
@@ -332,7 +342,7 @@ async function saveInspection(form, shipment) {
       evidence.push((await request(path + '/' + id + '/evidence', { method: 'POST', body, signal })).url);
     }
     const result = await request(path + '/' + id + '/shipments/' + shipment.id + '/inspection', {
-      method: 'POST', body: { items, reason, evidence }, signal,
+      method: 'POST', body: { items, reason, evidence, settleWithinTolerance: values.has('settleWithinTolerance') }, signal,
     });
     if (signal.aborted) return;
     await openDetail(id);
@@ -532,6 +542,21 @@ async function exportList() {
 
 if (Auth.requireAuth('WholesaleBuyer')) {
   renderStatusOptions();
+  confirmDepositButton.addEventListener('click', async () => {
+    if (!contractDetail?.canConfirmFarmerDeposit || confirmDepositButton.disabled) return;
+    const id = detailId;
+    const version = contractDetail.confirmationVersion ?? contractDetail.version;
+    confirmDepositButton.disabled = true;
+    try {
+      await request(path + '/' + id + '/versions/' + version + '/farmer-deposit/confirm', { method: 'POST' });
+      await openDetail(id);
+      await load();
+    } catch (error) {
+      notice(depositNotice, error.message, true);
+    } finally {
+      confirmDepositButton.disabled = false;
+    }
+  });
   depositButton.addEventListener('click', () => showTransfer(depositButton, '/deposit', true));
   detailContent.addEventListener('click', event => {
     const button = event.target.closest('button');

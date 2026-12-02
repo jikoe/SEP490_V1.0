@@ -19,6 +19,8 @@ public sealed record OfftakeProposalRequest(
     // Quantity and UnitPrice use the product unit. Older snapshots may retain a display unit.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? QuantityUnit { get; init; }
+
+    public int? ResponseDays { get; init; }
 }
 
 public sealed record OfftakeProposalReceipt(long Id, string Code);
@@ -141,6 +143,10 @@ public sealed record OfftakeTrackingDetail(
     public OfftakeDocumentDetails? Document { get; init; }
     public bool CanEditRevision { get; init; }
     public bool DepositConfirmed { get; init; }
+    public bool CanConfirmFarmerDeposit { get; init; }
+    public int? ConfirmationVersion { get; init; }
+    public decimal? ConfirmationDeposit { get; init; }
+    public DateTime? ResponseDueAtUtc { get; init; }
     public string? FeedbackReason { get; init; }
     public string? ProposedChanges { get; init; }
     public IReadOnlyList<OfftakeSeasonProgress> Production { get; init; } = [];
@@ -201,7 +207,8 @@ public sealed record OfftakeInspectionLine(
 public sealed record OfftakeInspectionRequest(
     IReadOnlyList<OfftakeInspectionLine> Items,
     string? Reason,
-    IReadOnlyList<string>? Evidence
+    IReadOnlyList<string>? Evidence,
+    bool SettleWithinTolerance = false
 );
 
 public sealed record OfftakeInspectionResult(long? TicketId);
@@ -217,7 +224,11 @@ public sealed record OfftakeTerminationRequest(
     DateTime? ResolvedAt,
     decimal? SettlementAmount,
     bool CanDecide
-);
+)
+{
+    public string? Kind { get; init; }
+    public string? SettlementProposal { get; init; }
+}
 
 public sealed record OfftakeTerminationDecision(bool Approve, string? Reason = null);
 

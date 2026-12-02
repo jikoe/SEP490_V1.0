@@ -19,14 +19,14 @@ document.addEventListener("DOMContentLoaded", () => {
         el(form, name),
         seasons,
         "cropSeasonId",
-        (x) => `${x.seasonName} · ${ui.m.stage[x.status] || x.status}`,
+        (x) => `${ui.seasonName(x)} · ${ui.m.stage[x.status] || x.status}`,
         "Chọn mùa vụ",
       );
     ui.options(
       ui.$("#filters").elements.filterSeason,
       seasons,
       "cropSeasonId",
-      (x) => x.seasonName,
+      (x) => ui.seasonName(x),
       "Tất cả mùa vụ",
     );
     for (const [form, name] of [
@@ -43,6 +43,15 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
   function requirements(form, prefix) {
+    const season = ui.optionsData.seasons.find(
+      (x) => x.cropSeasonId === Number(ui.value(form, prefix + "season")),
+    );
+    const activityInput = el(form, prefix + "activity");
+    const planting = [...activityInput.options].find((option) => option.value === "Gieo trồng");
+    if (planting) {
+      planting.hidden = planting.disabled = Boolean(season?.cycleYear);
+      if (planting.disabled && activityInput.value === planting.value) activityInput.value = "";
+    }
     const activity = ui.value(form, prefix + "activity"),
       pest = activity === "Phòng trừ sâu bệnh";
     el(form, prefix + "material").required = pest || activity === "Bón phân";
@@ -60,11 +69,10 @@ document.addEventListener("DOMContentLoaded", () => {
         label = form.querySelector('label[for="' + input.id + '"]');
       if (label) label.textContent = title + (required ? " *" : "");
     }
-    const season = ui.optionsData.seasons.find(
-      (x) => x.cropSeasonId === Number(ui.value(form, prefix + "season")),
-    );
     el(form, prefix + "execution").min = season?.plantingDate || "";
-    el(form, prefix + "execution").max = ui.optionsData.today;
+    const yearEnd = season?.cycleYear ? season.cycleYear + "-12-31" : "";
+    el(form, prefix + "execution").max = yearEnd && yearEnd < ui.optionsData.today
+      ? yearEnd : ui.optionsData.today;
   }
   function fresh() {
     f.reset();
@@ -104,7 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (seq !== selection) return;
       original = data;
       $("#originalLog").innerHTML = /* HTML */ `<strong>NK-${data.cultivationLogId}</strong> ·
-        ${ui.escape(data.seasonName)} · ${ui.date(data.actionDate)} ·
+        ${ui.escape(ui.linkedSeasonName(data))} · ${ui.date(data.actionDate)} ·
         ${ui.escape(data.detailDescription)}<br />Người thực hiện:
         ${ui.escape(data.performedBy)}${ui.proofs(data.evidenceUrls)}`;
       const activity = ui.optionsData.activities.includes(data.actionType) ? data.actionType : "";
@@ -144,7 +152,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const l = await ui.request("/" + id);
       const box = $("#proofContent");
-      box.innerHTML = /* HTML */ `<h3>NK-${l.cultivationLogId} · ${ui.escape(l.seasonName)}</h3>
+      box.innerHTML = /* HTML */ `<h3>NK-${l.cultivationLogId} · ${ui.escape(ui.linkedSeasonName(l))}</h3>
         <p>${ui.date(l.actionDate)} · ${ui.escape(l.actionType)}</p>
         <p>${ui.escape(l.detailDescription)}</p>
         <p>${ui.escape(l.inputMaterial)} · ${ui.escape(l.dosage)}</p>
@@ -173,7 +181,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ui.pager(data);
       const season = ui.optionsData.seasons.find((x) => x.cropSeasonId === Number(q.seasonId));
       $("#seasonContext").textContent = season
-        ? `${season.seasonName} · ${ui.m.stage[season.status]} · Trồng ${ui.date(season.plantingDate)} · ${ui.number(season.cultivatedArea)} ha`
+        ? `${ui.seasonName(season)} · ${ui.m.stage[season.status]} · ${season.cycleYear ? "Chăm sóc từ" : "Trồng"} ${ui.date(season.plantingDate)} · ${ui.number(season.cultivatedArea)} ha`
         : "Chỉ hiển thị mùa vụ và nhật ký thuộc nông trại. Bản gốc và các bản đính chính được giữ nguyên.";
       ui.table(
         data.items
@@ -182,7 +190,7 @@ document.addEventListener("DOMContentLoaded", () => {
               /* HTML */ `<tr>
                 <td>
                   <strong>NK-${l.cultivationLogId}</strong><br />${ui.date(l.actionDate)} ·
-                  ${ui.escape(l.actionType)}<br />${ui.escape(l.seasonName)}${l.correctsLogId
+                  ${ui.escape(l.actionType)}<br />${ui.escape(ui.linkedSeasonName(l))}${l.correctsLogId
                     ? '<br><span class="pill amber">' +
                       ui.escape(ui.m.correction(l.correctsLogId)) +
                       "</span><br><small>Lý do: " +
@@ -262,7 +270,10 @@ document.addEventListener("DOMContentLoaded", () => {
         ? original.cropSeasonId
         : Number(ui.value(form, prefix + "season"));
       const season = ui.optionsData.seasons.find((x) => x.cropSeasonId === seasonId);
-      if (!correcting && !["Planting", "Growing", "Harvesting"].includes(season?.status)) {
+      const eligibleStages = season?.cycleYear
+        ? ["Caring", "Harvesting", "PostHarvestCare"]
+        : ["Planting", "Growing", "Harvesting"];
+      if (!correcting && !eligibleStages.includes(season?.status)) {
         ui.fieldProblem(form, prefix + "season", ui.m.MSG133);
         return;
       }

@@ -1,4 +1,6 @@
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services;
+using AgriSustain.Domain.Entities;
 using AgriSustain.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +23,7 @@ public sealed class OfftakeContractNotificationWorker(
                 var db = scope.ServiceProvider.GetRequiredService<AgriSustainContext>();
                 var gateway = scope.ServiceProvider.GetRequiredService<INotificationGateway>();
                 DateTime now = DateTime.UtcNow;
+                await ApplyDeadlinesAsync(db, now, stoppingToken);
                 var ids = await db
                     .Notifications.AsNoTracking()
                     .Where(x =>
@@ -99,5 +102,80 @@ public sealed class OfftakeContractNotificationWorker(
                 );
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+    private static async Task ApplyDeadlinesAsync(
+        AgriSustainContext db, DateTime now, CancellationToken ct)
+    {
+        var ids = await db.B2bcontracts.AsNoTracking().Where(c =>
+                (c.Status == "AwaitingDeposit" && c.DepositDueAtUtc <= now)
+                || c.ContractVersions.Any(v => v.VersionStatus == "Pending"
+                    && v.ResponseDueAtUtc <= now
+                    && (c.Status == "Active" && v.VersionNo > c.CurrentVersionNo
+                        || v.VersionNo == c.CurrentVersionNo
+                        && (c.Status == "PendingApproval" || c.Status == "Proposed"
+                            || c.Status == "Pending" || c.Status == "PendingConfirmation"
+                            || c.Status == "Negotiating" || c.Status == "UnderNegotiation"))))
+            .OrderBy(c => c.B2bcontractId).Select(c => c.B2bcontractId).Take(30).ToListAsync(ct);
+        foreach (var id in ids)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                var contract = await db.B2bcontracts.FromSqlInterpolated(
+                        $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId={id}")
+                    .Include(c => c.ContractVersions).ThenInclude(v => v.ContractMilestones)
+                    .Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)
+                    .Include(c => c.PaymentTransactions).Include(c => c.ContractTerminationRequest)
+                    .AsSplitQuery().SingleAsync(ct);
+                long[] recipients = [contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId];
+                foreach (var version in contract.ContractVersions.Where(v =>
+                    v.VersionStatus == "Pending" && v.ResponseDueAtUtc <= now
+                    && (v.VersionNo == contract.CurrentVersionNo && OfftakeContractRules.AwaitingResponse(contract.Status)
+                        || (contract.Status == "Active" && v.VersionNo > contract.CurrentVersionNo))))
+                {
+                    version.VersionStatus = "Expired";
+                    if (version.VersionNo == contract.CurrentVersionNo)
+                    {
+                        contract.Status = "Expired";
+                    }
+                    db.Notifications.AddRange(OfftakeContractNotices.Create(contract, recipients,
+                        "MSG-OC-09", $"expire:{id}:{version.VersionNo}", now, $"Phiên bản {version.VersionNo}."));
+                    RecordDeadline(db, contract, "ProposalExpired", version.VersionNo, now);
+                }
+                if (contract.Status == "AwaitingDeposit" && contract.DepositDueAtUtc <= now
+                    && OfftakeContractRules.DepositPaid(contract) < contract.DepositAmount)
+                {
+                    contract.Status = "Cancelled";
+                    contract.CancellationReason = "DepositOverdue";
+                    if (OfftakeTermination.IsOpen(contract.ContractTerminationRequest))
+                    {
+                        contract.ContractTerminationRequest!.RequestStatus = "Cancelled";
+                        contract.ContractTerminationRequest.ResolvedAt = now;
+                    }
+                    db.Notifications.AddRange(OfftakeContractNotices.Create(contract, recipients,
+                        "MSG-OC-10", $"deposit-overdue:{id}:{contract.CurrentVersionNo}", now));
+                    RecordDeadline(db, contract, "DepositOverdue", contract.CurrentVersionNo, now);
+                }
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            finally
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private static void RecordDeadline(AgriSustainContext db, B2bcontract contract, string action,
+        int version, DateTime now)
+    {
+        db.AuditLogs.Add(new AuditLog
+        {
+            EntityType = "FarmerOfftakeContract",
+            EntityId = contract.B2bcontractId,
+            Action = action,
+            NewValue = System.Text.Json.JsonSerializer.Serialize(new { Version = version, contract.Status }),
+            OccurredAt = now,
+        });
     }
 }

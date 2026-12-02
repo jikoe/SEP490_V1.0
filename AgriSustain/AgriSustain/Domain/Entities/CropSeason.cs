@@ -15,6 +15,12 @@ public partial class CropSeason
 
     public decimal CultivatedArea { get; set; }
 
+    public long? FarmOrchardId { get; set; }
+
+    public int? CycleYear { get; set; }
+
+    public FarmOrchard? FarmOrchard { get; set; }
+
     public DateOnly PlantingDate { get; set; }
 
     public DateOnly EstimatedHarvestDate { get; set; }

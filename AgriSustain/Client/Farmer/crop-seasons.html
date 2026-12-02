@@ -52,6 +52,8 @@
                 <option value="Planned">Kế hoạch</option>
                 <option value="Planting">Đang trồng</option>
                 <option value="Growing">Đang sinh trưởng</option>
+                <option value="Caring">Đang chăm sóc</option>
+                <option value="PostHarvestCare">Chăm sóc sau thu hoạch</option>
                 <option value="Harvesting">Đang thu hoạch</option>
                 <option value="Completed">Hoàn thành</option>
                 <option value="Cancelled">Đã hủy</option>
@@ -59,7 +61,12 @@
               </select>
             </div>
             <div class="field">
-              <label for="from">Từ ngày</label>
+              <label for="filterYear">Năm theo dõi</label>
+              <input id="filterYear" name="cycleYear" type="number" min="1" max="9999"
+                step="1" placeholder="Tất cả các năm" />
+            </div>
+            <div class="field">
+              <label for="from">Từ ngày bắt đầu</label>
               <input id="from" name="from" type="date" />
             </div>
             <div class="field">
@@ -106,6 +113,26 @@
               <h2>Kế hoạch sản xuất</h2>
               <div class="inside">
                 <div class="grid">
+                  <div class="field">
+                    <label for="kind">Loại mùa vụ *</label>
+                    <select id="kind" name="kind" required>
+                      <option value="seasonal">Cây theo vụ</option>
+                      <option value="perennial">Cây lâu năm</option>
+                    </select>
+                  </div>
+                  <div class="field" id="orchardField" hidden>
+                    <label for="orchard">Vườn *</label>
+                    <select id="orchard" name="orchard" required disabled></select>
+                  </div>
+                  <div class="field" id="newOrchardField" hidden>
+                    <label for="newOrchardName">Tên vườn mới *</label>
+                    <input id="newOrchardName" name="newOrchardName" maxlength="150" required disabled />
+                  </div>
+                  <div class="field" id="cycleYearField" hidden>
+                    <label for="cycleYear">Năm theo dõi *</label>
+                    <input id="cycleYear" name="cycleYear" type="number" min="1" max="9999"
+                      step="1" required disabled />
+                  </div>
                   <div class="field">
                     <label for="name">Tên mùa vụ *</label>
                     <input
@@ -189,7 +216,9 @@
                 <div class="actions">
                   <button class="btn" type="button" id="planting">Bắt đầu trồng</button>
                   <button class="btn" type="button" id="growing">Chuyển sang sinh trưởng</button>
+                  <button class="btn" type="button" id="careStart" hidden>Bắt đầu chăm sóc</button>
                   <button class="btn" type="button" id="harvesting">Bắt đầu thu hoạch</button>
+                  <button class="btn" type="button" id="postCare" hidden>Chăm sóc sau thu hoạch</button>
                   <button class="btn" type="button" data-go="close">Kết thúc / mất mùa</button>
                 </div>
                 <div id="seasonHistory" class="space"></div>
@@ -219,19 +248,11 @@
                     <input id="completion" name="completion" type="date" required />
                   </div>
                   <div class="field">
-                    <label for="actual">Tổng sản lượng thực tế *</label>
-                    <input
-                      id="actual"
-                      name="actual"
-                      type="number"
-                      required
-                      min="0.001"
-                      step="any"
-                      placeholder="Nhập tổng sản lượng thực tế"
-                    />
+                    <label for="actual">Sản lượng thực tế từ các lô</label>
+                    <input id="actual" name="actual" type="text" readonly />
                   </div>
                   <div class="field">
-                    <label for="batchTotal">Tổng lô thực tế đã ghi nhận</label>
+                    <label for="batchTotal">Số lô đã ghi nhận</label>
                     <input id="batchTotal" name="batchTotal" type="text" readonly />
                   </div>
                 </div>
@@ -266,15 +287,7 @@
                   </div>
                   <div class="field">
                     <label for="realized">Sản lượng thực tế đã thu hoạch</label>
-                    <input
-                      id="realized"
-                      name="realized"
-                      type="number"
-                      required
-                      min="0"
-                      step="any"
-                      placeholder="Nhập sản lượng đã thu hoạch, ví dụ: 0"
-                    />
+                    <input id="realized" name="realized" type="text" readonly />
                   </div>
                   <div class="field">
                     <label for="failureEvidence">Ảnh bằng chứng *</label>

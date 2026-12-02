@@ -17,7 +17,9 @@ public static class FarmState
         "Planned",
         "Planting",
         "Growing",
+        "Caring",
         "Harvesting",
+        "PostHarvestCare",
         "Completed",
         "Cancelled",
         "Crop Failure",
@@ -25,6 +27,7 @@ public static class FarmState
 
     public static readonly string[] Activities =
     [
+        "Chăm sóc",
         "Bón phân",
         "Phòng trừ sâu bệnh",
         "Gieo trồng",
@@ -38,6 +41,13 @@ public static class FarmState
 
     public static bool ActiveSeason(string state) =>
         Stage(state) is "Planting" or "Growing" or "Harvesting";
+
+    public static bool CanLog(CropSeason season) => season.CycleYear.HasValue
+        ? season.Status is "Caring" or "Harvesting" or "PostHarvestCare"
+        : ActiveSeason(season.Status);
+
+    public static bool InSeason(CropSeason season, DateOnly date) =>
+        date >= season.PlantingDate && (!season.CycleYear.HasValue || date.Year == season.CycleYear);
 
     public static DateOnly Today(TimeProvider clock) =>
         DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);

@@ -9,11 +9,19 @@ public sealed class FarmerHarvestBatchRules(TimeProvider clock)
     public void ValidateHarvest(CropSeason season, Product product, HarvestBatchRequest input)
     {
         Identity(season, product, input);
-        FarmState.Require(FarmState.ActiveSeason(season.Status), FarmManagementMessages.MSG131);
         FarmState.Require(
-            input.ActualHarvestDate.HasValue
-                && input.ActualHarvestDate >= season.PlantingDate
-                && input.ActualHarvestDate <= FarmState.Today(clock),
+            season.CycleYear.HasValue
+                ? season.Status == "Harvesting"
+                : FarmState.ActiveSeason(season.Status),
+            season.CycleYear.HasValue
+                ? FarmManagementMessages.HarvestStage
+                : FarmManagementMessages.MSG131,
+            "cropSeasonId"
+        );
+        FarmState.Require(
+            input.ActualHarvestDate is { } date
+                && FarmState.InSeason(season, date)
+                && date <= FarmState.Today(clock),
             FarmManagementMessages.DateRange,
             "actualHarvestDate"
         );
@@ -107,8 +115,8 @@ public sealed class FarmerHarvestBatchRules(TimeProvider clock)
 
     public bool IsEligible(HarvestBatch batch) =>
         batch.StockEnteredAt.HasValue
-        && batch.ActualHarvestDate.HasValue
-        && batch.ActualHarvestDate >= batch.CropSeason.PlantingDate
+        && batch.ActualHarvestDate is { } date
+        && FarmState.InSeason(batch.CropSeason, date)
         && batch.ActualHarvestDate <= FarmState.Today(clock)
         && batch.ExpirationDate > FarmState.Today(clock)
         && batch.Status is not ("Blocked" or "Recalled" or "Expired" or "Suspect" or "Planned")

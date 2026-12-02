@@ -18,6 +18,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     $(id).textContent = content ?? "";
   };
   const money = (value) => ui.money(value);
+  const vietnamDateTime = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short",
+  });
+  function deadlineText(value, deposit = false) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (deposit) return ui.m.depositDeadline(vietnamDateTime.format(date.getTime() - 1000));
+    const remaining = Math.max(0, Math.floor((date.getTime() - Date.now()) / 60000));
+    return ui.m.responseDeadline(vietnamDateTime.format(date)) + " " +
+      ui.m.responseRemaining(Math.floor(remaining / 1440), Math.floor(remaining / 60) % 24, remaining % 60);
+  }
+  function updateSeasonCapacity() {
+    const season = current?.seasons.find((item) => item.id === Number(value("#contractSeason")));
+    text("#seasonCapacity", season ? [
+      ui.m.capacityText(ui.number(season.availableYield), season.yieldUnit),
+      season.wholesaleMinimum > 0
+        ? ui.m.minimumText(ui.number(season.wholesaleMinimum), season.productUnit) : "",
+    ].filter(Boolean).join(" · ") : "");
+  }
   const milestoneUnit = (item, lines = current?.lines || []) =>
     lines.find((line) => line.id === item.contractLineId)?.unitSnapshot || "";
 
@@ -150,7 +169,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       ],
       ["Chất lượng", row.lines.map((line) => line.qualitySpecification || "—").join("\n")],
       ["Thanh toán", row.paymentTerms],
-      ["Tiền cọc yêu cầu", money(row.depositAmount)],
+      ["Tiền cọc", !row.versionHasFarmerDeposit && row.status === "PendingApproval"
+        ? ui.m.farmerDepositNotProposed : money(row.depositAmount)],
     ]);
     text(
       "#confirmationState",
@@ -158,17 +178,31 @@ document.addEventListener("DOMContentLoaded", async () => {
         .map((item) => `${ui.label(item.partyRole)}: ${statusLabel(item.confirmationStatus)}`)
         .join(" · ") || ui.m.noRecords,
     );
-    text("#depositState", `${money(row.depositPaid)} / ${money(row.depositAmount)}`);
+    text("#depositState", money(row.depositPaid) + " / " + money(row.depositAmount));
+    const responseDue = row.pendingAmendment?.responseDueAtUtc ??
+      (["PendingApproval", "Proposed", "Pending", "PendingConfirmation", "Negotiating",
+        "UnderNegotiation", "Expired"].includes(row.status) ? row.responseDueAtUtc : null);
+    text("#responseDeadline", deadlineText(responseDue));
+    text("#depositDeadline", deadlineText(row.depositDueAtUtc, true));
+    text("#proposalOutcome", row.cancellationReason === "DepositOverdue" ? ui.m.depositOverdue
+      : row.status === "Expired" ? ui.m.proposalExpired : "");
+    $("#farmerDeposit").value = "";
+    $("#farmerDeposit").max = Math.floor(row.maxDeposit || 0);
+    $("#amendmentDeposit").max = Math.floor(row.maxDeposit || 0);
+    $("#amendmentDeposit").value = "";
+    $("#terminationRefund").max = Math.floor(row.refundableDeposit || 0);
     ui.options(
       "#contractSeason",
       row.seasons.filter((season) =>
         row.lines.every((line) => line.productId === season.productId),
       ),
       (season) =>
-        `${season.seasonName} · ${ui.number(season.estimatedYield)} ${season.yieldUnit || ""} · ${ui.date(season.estimatedHarvestDate)}`,
+        `${ui.m.linkedSeason(season.seasonName, season.orchardName, season.cycleYear)}
+          · ${ui.number(season.availableYield)} ${season.yieldUnit || ""} · ${ui.date(season.estimatedHarvestDate)}`,
       "Chọn mùa vụ",
     );
     if (row.lines.length) $("#contractSeason").value = row.lines[0].cropSeasonId || "";
+    updateSeasonCapacity();
     ui.options(
       "#shipmentMilestone",
       row.milestones.filter((item) => item.dispatchableQuantity > 0),
@@ -214,9 +248,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     const termination = row.termination;
     text(
       "#terminationResult",
-      termination
-        ? `${statusLabel(termination.requestStatus)} · ${termination.reason}`
-        : ui.m.noTermination,
+      termination ? [
+        ui.m.terminationKinds[termination.requestKind],
+        statusLabel(termination.requestStatus),
+        termination.reason,
+        termination.settlementProposal,
+        termination.settlementAmount > 0 ? money(termination.settlementAmount) : "",
+        termination.decisionReason,
+        row.terminationFinancePending ? ui.m.terminationPendingFinance : "",
+      ].filter(Boolean).join(" · ") : ui.m.noTermination,
     );
     text("#contractCompletionStatus", statusLabel(row.status));
     text("#completionState", row.completionMessage);
@@ -369,7 +409,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         "Pending",
         "PendingConfirmation",
         "Negotiating",
-        "AwaitingDeposit",
+        "UnderNegotiation",
       ].includes(current.status);
     $("#confirmContract").disabled =
       busy ||
@@ -378,21 +418,34 @@ document.addEventListener("DOMContentLoaded", async () => {
       current.signatures.some(
         (item) => item.partyRole === "Farmer" && item.confirmationStatus === "Confirmed",
       );
-    $("#rejectContract").disabled = busy || !proposal || current.status === "AwaitingDeposit";
+    const open = proposal && (!current.responseDueAtUtc || Date.parse(current.responseDueAtUtc) > Date.now());
+    $("#confirmContract").disabled ||= !open;
+    $("#farmerDepositField").hidden = !open || current.canConfirmTerms === false
+      || current.signatures.some((item) => item.partyRole === "Farmer" && item.confirmationStatus === "Confirmed");
+    $("#farmerDeposit").disabled = $("#farmerDepositField").hidden || busy;
+    $("#contractSeason").disabled = !open || current.canConfirmTerms === false;
+    $("#rejectContract").disabled = busy || !open;
     $("#amendContract").disabled =
       busy ||
       !current ||
-      ["AwaitingDeposit", "Completed", "Terminated", "Rejected"].includes(current.status);
+      (!open && current.status !== "Active") || Boolean(current.pendingAmendment); 
+    const canAmendDeposit = !$("#amendContract").disabled && current?.lines.length
+      && current.lines.every((line) => line.cropSeasonId > 0);
+    $("#amendmentDepositField").hidden = !canAmendDeposit;
+    $("#amendmentDeposit").disabled = !canAmendDeposit;
     $("#dispatchButton").disabled =
       busy ||
       current?.status !== "Active" ||
       !current.milestones.some((item) => item.dispatchableQuantity > 0);
     $("#delayButton").disabled = busy || current?.status !== "Active";
-    $("#terminationButton").disabled =
-      busy ||
-      !current ||
-      !!current.termination ||
-      ["Completed", "Terminated", "Rejected"].includes(current.status);
+    const termination = current?.termination;
+    const canTerminate = ["Active", "AwaitingDeposit"].includes(current?.status);
+    $("#terminationButton").disabled = busy || !canTerminate ||
+      ["Pending", "PendingReview"].includes(termination?.requestStatus);
+    $("#terminationDecision").hidden = !canTerminate || !termination?.waitingForFarmer;
+    $("#acceptTermination").disabled = busy;
+    $("#rejectTermination").disabled = busy;
+    updateTerminationFields();
     const ticket = current?.disputes.find((item) => item.id === Number(value("#disputeTicket")));
     const closed = !ticket || ["Resolved", "Closed", "Rejected"].includes(ticket.ticketStatus);
     $("#submitDiscrepancy").disabled = busy || closed;
@@ -412,7 +465,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       ui.notice("");
       return;
     }
-    if (!(await ui.confirm(action === "dispatch" ? ui.m.dispatchConfirm : ui.m.confirm))) return;
+    const confirmation = action === "dispatch" ? ui.m.dispatchConfirm
+      : action === "confirm" ? ui.m.depositConfirm : ui.m.confirm;
+    if (!(await ui.confirm(confirmation))) return;
     busy = true;
     syncButtons();
     try {
@@ -467,11 +522,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         termination: {
           reason: "#terminationReason",
           settlementproposal: "#terminationPlan",
+          refundamount: "#terminationRefund",
           evidence: "#terminationEvidence",
         },
-        confirm: { cropseasonid: "#contractSeason" },
+        confirm: { cropseasonid: "#contractSeason", depositamount: "#farmerDeposit" },
+        "termination/decision": { reason: "#terminationDecisionReason" },
         reject: { reason: "#contractFeedback" },
-        amend: { reason: "#contractFeedback", proposedchanges: "#amendmentChanges" },
+        amend: { reason: "#contractFeedback", proposedchanges: "#amendmentChanges", depositamount: "#amendmentDeposit" },
       };
       if (!ui.fields.applyServerErrors(error, fields[action] || {})) ui.notice(error.message, true);
     } finally {
@@ -540,15 +597,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       load();
     }
   };
+  $("#contractSeason").onchange = updateSeasonCapacity;
   $("#confirmContract").onclick = () => {
-    if (!value("#contractSeason")) {
+    const deposit = value("#farmerDeposit");
+    if (ui.fields.show([
+      [$("#contractSeason"), value("#contractSeason") ? "" : ui.m.seasonRequired],
+      [$("#farmerDeposit"), !deposit ? ui.m.depositRequired
+        : !Number.isSafeInteger(Number(deposit)) || Number(deposit) < 0
+          || Number(deposit) > current.maxDeposit ? ui.m.depositInvalid(money(current.maxDeposit)) : ""],
+    ])) {
       ui.notice("");
-      ui.fields.show([[$("#contractSeason"), "Vui lòng chọn mùa vụ liên kết."]]);
       return;
     }
     command("confirm", {
       versionNo: current.currentVersionNo,
-      cropSeasonId: Number(value("#contractSeason")) || null,
+      cropSeasonId: Number(value("#contractSeason")),
+      depositAmount: Number(deposit),
     });
   };
   $("#rejectContract").onclick = () => {
@@ -560,12 +624,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     command("reject", { reason: value("#contractFeedback") });
   };
   $("#amendContract").onclick = () => {
+    const deposit = $("#amendmentDeposit").disabled ? "" : value("#amendmentDeposit");
+    if (deposit && (!Number.isSafeInteger(Number(deposit)) || Number(deposit) < 0
+        || Number(deposit) > current.maxDeposit)) {
+      ui.fields.show([[$("#amendmentDeposit"), ui.m.depositInvalid(money(current.maxDeposit))]]);
+      return;
+    }
     if (
       ui.fields.show([
         [$("#contractFeedback"), value("#contractFeedback").length < 20 ? ui.m.reason : ""],
         [
           $("#amendmentChanges"),
-          !value("#amendmentChanges") ? "Vui lòng nhập nội dung đề nghị thay đổi." : "",
+          !value("#amendmentChanges") ? ui.m.amendmentRequired : "",
         ],
       ])
     ) {
@@ -575,11 +645,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     command("amend", {
       reason: value("#contractFeedback"),
       proposedChanges: value("#amendmentChanges"),
+      depositAmount: deposit ? Number(deposit) : null,
     });
   };
   $("#clearTerms").onclick = () => {
     ui.fields.clear($("#contractFeedback"));
     ui.fields.clear($("#amendmentChanges"));
+    ui.fields.clear($("#amendmentDeposit"));
+    $("#amendmentDeposit").value = "";
     $("#contractFeedback").value = "";
     $("#amendmentChanges").value = "";
   };
@@ -588,8 +661,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#delayMilestone").onchange = delayUnit;
   function contractFieldMessage(control) {
     const label = (control.labels?.[0]?.textContent || "").replace(/\s*\*\s*$/, "").trim();
-    if (control.validity.badInput) return "Vui lòng nhập giá trị hợp lệ.";
-    if (control.required && !control.value.trim()) return `Vui lòng điền trường “${label}”.`;
+    if (control.validity.badInput) return ui.m.validInput;
+    if (control.required && !control.value.trim()) return ui.m.requiredField(label);
     if (
       control.type === "file" &&
       (control.files.length > 5 ||
@@ -601,10 +674,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       return ui.m.fileInvalid;
     if (control.id === "shipmentQuantity" && control.validity.rangeOverflow)
       return ui.m.contractQuantityLimit(ui.number(Number(control.max)));
-    if (control.validity.rangeOverflow) return `Giá trị tối đa là ${control.max}.`;
-    if (control.validity.rangeUnderflow) return `Giá trị tối thiểu là ${control.min}.`;
+    if (control.validity.rangeOverflow) return ui.m.maxField(control.max);
+    if (control.validity.rangeUnderflow) return ui.m.minField(control.min);
     if (control.validity.stepMismatch)
-      return "Số lượng không đúng đơn vị hoặc độ chính xác cho phép.";
+      return ui.m.quantityPrecision;
     if (
       control.id === "delayDate" &&
       control.value <
@@ -612,7 +685,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           timeZone: "Asia/Ho_Chi_Minh",
         })
     )
-      return "Ngày đề xuất phải từ hôm nay trở đi.";
+      return ui.m.futureDeliveryDate;
     if (control.id === "delayQuantity") {
       const milestone = current?.milestones.find(
         (item) => item.id === Number(value("#delayMilestone")),
@@ -621,9 +694,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         milestone &&
         Number(control.value) > milestone.deliveryQuantity - milestone.deliveredQuantity
       )
-        return "Số lượng không được vượt phần cam kết còn lại.";
+        return ui.m.delayLimit;
     }
-    if (!control.validity.valid) return "Vui lòng nhập giá trị hợp lệ.";
+    if (!control.validity.valid) return ui.m.validInput;
     return "";
   }
   ["dispatchForm", "delayForm", "discrepancyForm", "terminationForm"].forEach((id) => {
@@ -681,18 +754,46 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
   $("#escalateDiscrepancy").onclick = () =>
     command("review", { ticketId: Number(value("#disputeTicket")) });
+  function updateTerminationFields() {
+    const violation = value("#terminationKind") === "Violation";
+    const plan = $("#terminationPlan");
+    const evidence = $("#terminationEvidence");
+    plan.required = !violation;
+    plan.disabled = violation;
+    plan.closest(".field").hidden = violation;
+    evidence.required = violation;
+    evidence.disabled = !violation;
+    evidence.closest(".field").hidden = !violation;
+    $("#terminationRefundField").hidden = violation;
+    $("#terminationRefund").disabled = violation;
+  }
+  $("#terminationKind").onchange = updateTerminationFields;
   $("#terminationForm").onsubmit = (event) => {
     event.preventDefault();
-    command(
-      "termination",
-      {
-        reason: value("#terminationReason"),
-        settlementProposal: value("#terminationPlan"),
-        files: "#terminationEvidence",
-      },
-      event.currentTarget,
-    );
+    const requestKind = value("#terminationKind");
+    const violation = requestKind === "Violation";
+    command("termination", {
+      requestKind,
+      reason: value("#terminationReason"),
+      settlementProposal: violation ? null : value("#terminationPlan"),
+      refundAmount: violation ? null : Number(value("#terminationRefund")),
+      ...(violation ? { files: "#terminationEvidence" } : {}),
+    }, event.currentTarget);
   };
+  function decideTermination(accept) {
+    const reason = value("#terminationDecisionReason");
+    if (!accept && !reason) {
+      ui.fields.show([[$("#terminationDecisionReason"), ui.m.terminationDecisionReason]]);
+      return;
+    }
+    command("termination/decision", {
+      terminationRequestId: current.termination.id,
+      accept,
+      reason,
+    });
+  }
+  $("#acceptTermination").onclick = () => decideTermination(true);
+  $("#rejectTermination").onclick = () => decideTermination(false);
   $("#receivedEvidence").onclick = async (event) => {
     const button = event.target.closest("[data-proof]");
     if (!button) return;

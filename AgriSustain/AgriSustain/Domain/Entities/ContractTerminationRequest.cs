@@ -21,6 +21,12 @@ public partial class ContractTerminationRequest
 
     public decimal? SettlementAmount { get; set; }
 
+    public string? RequestKind { get; set; }
+
+    public string? SettlementProposal { get; set; }
+
+    public string? DecisionReason { get; set; }
+
     public DateTime? ResolvedAt { get; set; }
 
     public virtual B2bcontract B2bcontract { get; set; } = null!;

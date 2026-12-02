@@ -85,6 +85,7 @@ public abstract class FarmerManagementRepository(AgriSustainContext database, Ti
     protected IQueryable<CropSeason> Seasons(long actor) =>
         Db
             .CropSeasons.Where(x => x.FarmerProfile.UserId == actor)
+            .Include(x => x.FarmOrchard)
             .Include(x => x.Product)
             .Include(x => x.FarmerProfile)
             .Include(x => x.CultivationLogs)
@@ -121,7 +122,17 @@ public abstract class FarmerManagementRepository(AgriSustainContext database, Ti
                 x.PlantingDate,
                 x.YieldUnit,
                 x.CultivatedArea
-            ))
+            )
+            {
+                OrchardName = x.FarmOrchard == null ? null : x.FarmOrchard.Name,
+                CycleYear = x.CycleYear,
+            })
+            .ToListAsync(ct);
+        long? farmId = farm?.FarmerProfileId;
+        var orchards = await Db.Set<FarmOrchard>().AsNoTracking()
+            .Where(x => x.FarmerProfileId == farmId)
+            .OrderBy(x => x.Name)
+            .Select(x => new FarmOrchardOption(x.FarmOrchardId, x.ProductId, x.Name))
             .ToListAsync(ct);
         return new FarmOptions(
             farm?.FarmName ?? "",
@@ -129,7 +140,10 @@ public abstract class FarmerManagementRepository(AgriSustainContext database, Ti
             products,
             seasons.Select(x => x with { Status = FarmState.Stage(x.Status) }).ToList(),
             FarmState.Activities
-        );
+        )
+        {
+            Orchards = orchards,
+        };
     }
 
     public async Task<IReadOnlyList<FarmCommitment>> CommitmentsAsync(
@@ -279,6 +293,7 @@ public abstract class FarmerManagementRepository(AgriSustainContext database, Ti
                 x.SeasonName.Contains(s)
                 || x.Product.ProductName.Contains(s)
                 || x.CropVariety.Contains(s)
+                || (x.FarmOrchard != null && x.FarmOrchard.Name.Contains(s))
             );
         }
 
@@ -289,6 +304,10 @@ public abstract class FarmerManagementRepository(AgriSustainContext database, Ti
                     : q.Where(x => x.Status == f.Status);
         if (f.ProductId.HasValue)
             q = q.Where(x => x.ProductId == f.ProductId);
+        if (f.CycleYear.HasValue)
+        {
+            q = q.Where(x => (x.CycleYear ?? x.PlantingDate.Year) == f.CycleYear);
+        }
         if (f.From.HasValue)
             q = q.Where(x => x.PlantingDate >= f.From);
         if (f.To.HasValue)
@@ -329,6 +348,27 @@ public sealed class FarmerCropSeasonRepository(AgriSustainContext db, TimeProvid
                 && x.SeasonName.ToLower() == name.ToLower(),
             ct
         );
+
+    public Task<FarmOrchard?> FindOrchardAsync(long farmId, long orchardId, CancellationToken ct) =>
+        Db.Set<FarmOrchard>().SingleOrDefaultAsync(
+            x => x.FarmerProfileId == farmId && x.FarmOrchardId == orchardId, ct);
+
+    public Task<bool> OrchardNameExistsAsync(long farmId, string name, CancellationToken ct) =>
+        Db.Set<FarmOrchard>().AnyAsync(
+            x => x.FarmerProfileId == farmId && x.Name.ToLower() == name.ToLower(), ct);
+
+    public Task<bool> CycleExistsAsync(long orchardId, int year, long? except, CancellationToken ct) =>
+        Db.CropSeasons.AnyAsync(x => x.FarmOrchardId == orchardId && x.CycleYear == year
+            && x.CropSeasonId != except, ct);
+
+    public async Task<IReadOnlyList<CropSeason>> OrchardCyclesAsync(
+        long farmId, long orchardId, CancellationToken ct) =>
+        await Db.CropSeasons.AsNoTracking()
+            .Where(x => x.FarmerProfileId == farmId && x.FarmOrchardId == orchardId)
+            .Include(x => x.Product)
+            .Include(x => x.HarvestBatches.Where(b => b.StockEnteredAt.HasValue))
+            .OrderByDescending(x => x.CycleYear)
+            .ToListAsync(ct);
 
     public void Add(CropSeason season) => Db.CropSeasons.Add(season);
 

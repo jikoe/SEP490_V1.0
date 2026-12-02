@@ -36,6 +36,14 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
     public async Task<IActionResult> Cancel(long id, CancellationToken ct) =>
         ToActionResult(await service.CancelAsync(id, ct));
 
+    [HttpPost("contracts/{id:long}/versions/{versionNo:int}/farmer-deposit/confirm")]
+    public async Task<IActionResult> ConfirmFarmerDeposit(long id, int versionNo, CancellationToken ct) =>
+        ToActionResult(await service.ConfirmFarmerDepositAsync(id, versionNo, ct));
+
+    [HttpPost("contracts/{id:long}/termination")]
+    public async Task<IActionResult> RequestTermination(long id, TerminateContractRequest request,
+        CancellationToken ct) => ToActionResult(await service.RequestTerminationAsync(id, request, ct));
+
     [HttpPost("contracts/{id:long}/deposit")]
     public async Task<IActionResult> Deposit(long id, [FromServices] IPaymentQrProvider qrProvider,
         CancellationToken ct) => ToActionResult(await service.RequestDepositAsync(id, qrProvider, ct));

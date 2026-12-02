@@ -31,10 +31,15 @@ public sealed class FarmerCropSeasonService(
                     FarmManagementMessages.MSG120,
                     "status"
                 );
+                FarmState.Require(
+                    q.CycleYear is null or (>= 1 and <= 9999),
+                    FarmManagementMessages.MSG120,
+                    "cycleYear"
+                );
                 var rows = await repo.SearchOwnedAsync(actor, q, ct);
                 var items = new List<SeasonResponse>();
                 foreach (var s in rows.Items)
-                    items.Add(await Map(s, ct));
+                    items.Add(await Map(s, ct, includeOrchardHistory: false));
                 return new PageResult<SeasonResponse>(items, rows.Total, q.Page, q.PageSize);
             },
             ct
@@ -71,6 +76,7 @@ public sealed class FarmerCropSeasonService(
                     Match(input.Version, before.Version);
                 var product = Owned(await repo.ProductAsync(actor, input.ProductId, ct));
                 rules.ValidatePlan(s, input, product);
+                var orchard = await ResolveOrchard(farm, product, input, id, ct);
                 FarmState.Require(
                     !await repo.NameExistsAsync(
                         farm.FarmerProfileId,
@@ -96,6 +102,9 @@ public sealed class FarmerCropSeasonService(
                     FarmerProfile = farm,
                     SeasonName = input.SeasonName.Trim(),
                     CropVariety = input.CropVariety.Trim(),
+                    FarmOrchard = orchard,
+                    FarmOrchardId = input.FarmOrchardId,
+                    CycleYear = input.CycleYear,
                     CultivatedArea = input.CultivatedArea,
                     PlantingDate = input.PlantingDate,
                     EstimatedHarvestDate = input.EstimatedHarvestDate,
@@ -175,15 +184,18 @@ public sealed class FarmerCropSeasonService(
                 var s = Owned(await repo.LoadOwnedContextAsync(actor, id, ct));
                 var before = await Map(s, ct);
                 Match(input.Version, before.Version);
-                rules.ReconcileHarvest(s, input, false);
+                var actualYield = rules.ReconcileHarvest(s, input, false);
                 rules.ProtectCommitments(
                     before.Commitments,
-                    input.ActualYield,
+                    actualYield,
                     s.YieldUnit,
                     input.CompletionDate!.Value
                 );
-                s.Complete(input.CompletionDate.Value, input.ActualYield);
-                repo.Audit(actor, "CropSeason", id, "Complete", input, before, input);
+                s.Complete(input.CompletionDate.Value, actualYield);
+                repo.Audit(
+                    actor, "CropSeason", id, "Complete", input, before,
+                    new { s.ActualYield, input.CompletionDate }
+                );
                 await repo.SaveSeasonAsync(Unit, ct);
                 return (await Map(s, ct)) with { Message = FarmManagementMessages.MSG91 };
             },
@@ -218,8 +230,8 @@ public sealed class FarmerCropSeasonService(
                     true,
                     FarmManagementMessages.MSG120
                 );
-                rules.ReconcileHarvest(s, input, true);
-                s.CancelOrFail(input.Outcome, input.ActualYield);
+                var actualYield = rules.ReconcileHarvest(s, input, true);
+                s.CancelOrFail(input.Outcome, actualYield);
                 // Stop accepting new purchases from this cancelled production plan, retain paid obligations.
                 foreach (
                     var campaign in s.PreOrderCampaigns.Where(x =>
@@ -234,7 +246,7 @@ public sealed class FarmerCropSeasonService(
                     "CancelOrFail",
                     input,
                     before,
-                    input,
+                    new { input, s.ActualYield },
                     input.Reason.Trim()
                 );
                 await repo.SaveSeasonAsync(Unit, ct);
@@ -243,10 +255,75 @@ public sealed class FarmerCropSeasonService(
             ct
         );
 
-    private async Task<SeasonResponse> Map(CropSeason s, CancellationToken ct)
+    private async Task<FarmOrchard?> ResolveOrchard(
+        FarmerProfile farm,
+        Product product,
+        SeasonPlanRequest input,
+        long? seasonId,
+        CancellationToken ct)
+    {
+        var newOrchard = !string.IsNullOrWhiteSpace(input.NewOrchardName);
+        FarmState.Require(
+            input.CycleYear.HasValue
+                ? input.FarmOrchardId.HasValue != newOrchard
+                : !input.FarmOrchardId.HasValue && !newOrchard,
+            FarmManagementMessages.OrchardSelection,
+            "farmOrchardId"
+        );
+        if (input.CycleYear is not { } year)
+        {
+            return null;
+        }
+        if (input.FarmOrchardId is { } orchardId)
+        {
+            var orchard = Owned(await repo.FindOrchardAsync(farm.FarmerProfileId, orchardId, ct));
+            FarmState.Require(
+                orchard.ProductId == product.ProductId,
+                FarmManagementMessages.OrchardProduct,
+                "productId"
+            );
+            FarmState.Require(
+                !await repo.CycleExistsAsync(orchardId, year, seasonId, ct),
+                FarmManagementMessages.DuplicateCycle,
+                "cycleYear"
+            );
+            return orchard;
+        }
+
+        var name = input.NewOrchardName!.Trim();
+        FarmState.Text(name, 150, "newOrchardName");
+        FarmState.Require(
+            !await repo.OrchardNameExistsAsync(farm.FarmerProfileId, name, ct),
+            FarmManagementMessages.DuplicateOrchard,
+            "newOrchardName"
+        );
+        return new FarmOrchard
+        {
+            FarmerProfileId = farm.FarmerProfileId,
+            ProductId = product.ProductId,
+            Name = name,
+        };
+    }
+
+    private async Task<SeasonResponse> Map(
+        CropSeason s, CancellationToken ct, bool includeOrchardHistory = true)
     {
         var history = await repo.HistoryAsync("CropSeason", s.CropSeasonId, ct);
         var commitments = await repo.CommitmentsAsync(s.CropSeasonId, null, ct);
+        var recordedYield = rules.RecordedYield(s);
+        IReadOnlyList<OrchardCycleSummary> orchardHistory = [];
+        if (includeOrchardHistory && s.FarmOrchardId is { } orchardId)
+        {
+            var cycles = await repo.OrchardCyclesAsync(s.FarmerProfileId, orchardId, ct);
+            orchardHistory = cycles.Select(cycle => new OrchardCycleSummary(
+                cycle.CropSeasonId,
+                cycle.CycleYear!.Value,
+                FarmState.Stage(cycle.Status),
+                cycle.EstimatedYield,
+                rules.RecordedYield(cycle),
+                cycle.YieldUnit
+            )).ToList();
+        }
         var version = FarmState.Stamp(
             new
             {
@@ -254,6 +331,8 @@ public sealed class FarmerCropSeasonService(
                 s.SeasonName,
                 s.ProductId,
                 s.CropVariety,
+                s.FarmOrchardId,
+                s.CycleYear,
                 s.CultivatedArea,
                 s.PlantingDate,
                 s.EstimatedHarvestDate,
@@ -262,7 +341,7 @@ public sealed class FarmerCropSeasonService(
                 s.ActualYield,
                 s.ActualHarvestDate,
                 s.Status,
-                Harvest = rules.RecordedYield(s),
+                Harvest = recordedYield,
                 Last = history.FirstOrDefault()?.AuditLogId,
             }
         );
@@ -280,13 +359,17 @@ public sealed class FarmerCropSeasonService(
             s.ActualYield,
             s.YieldUnit,
             FarmState.Stage(s.Status),
-            rules.RecordedYield(s),
+            recordedYield,
             s.CultivationLogs.Count,
             commitments,
             FarmState.History(history),
             version
         )
         {
+            FarmOrchardId = s.FarmOrchardId,
+            OrchardName = s.FarmOrchard?.Name,
+            CycleYear = s.CycleYear,
+            OrchardHistory = orchardHistory,
             Activities = s
                 .CultivationLogs.OrderByDescending(x => x.ActionDate)
                 .ThenByDescending(x => x.CultivationLogId)
@@ -300,7 +383,7 @@ public sealed class FarmerCropSeasonService(
                 ))
                 .ToList(),
             HarvestBatches = s
-                .HarvestBatches.Where(x => x.StockEnteredAt.HasValue)
+                .HarvestBatches.Where(x => x.StockEnteredAt.HasValue && x.ActualHarvestDate.HasValue)
                 .Select(x => new SeasonHarvest(
                     x.HarvestBatchId,
                     x.BatchCode,

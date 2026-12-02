@@ -10,9 +10,9 @@ public static class FarmerBusinessMessages
             "Các bên đã xác nhận cùng phiên bản điều khoản. Việc thực hiện vẫn phụ thuộc điều kiện tiền cọc đã thỏa thuận.",
         ["MSG105"] = "Đã gửi phản hồi từ chối đề xuất đến doanh nghiệp mua hàng.",
         ["MSG106"] =
-            "Hợp đồng có đề nghị chấm dứt đang chờ xem xét và quyết toán; chưa chấm dứt ngay.",
+            "Hợp đồng có cập nhật về đề nghị chấm dứt. Mở hồ sơ để xem bước xử lý tiếp theo.",
         ["MSG107"] =
-            "Đã gửi đề nghị chấm dứt đến đối tác và người có thẩm quyền. Hợp đồng chỉ chấm dứt sau phê duyệt và quyết toán.",
+            "Đã lưu đề nghị hoặc phản hồi chấm dứt hợp đồng.",
         ["MSG109"] =
             "Lý do từ chối hoặc đề nghị sửa đổi phải có từ 20–500 ký tự sau khi bỏ khoảng trắng đầu và cuối.",
         ["MSG110"] = "Không có dữ liệu doanh thu phù hợp với tiêu chí đã chọn.",
@@ -44,7 +44,7 @@ public static class FarmerBusinessMessages
         ["MSG158"] = "Đã chuyển đề nghị xem xét tranh chấp đến người có thẩm quyền.",
         ["MSG159"] =
             "Hợp đồng đã hoàn thành. Bên mua đã kiểm nhận đủ hàng và hệ thống đã xác minh thanh toán đầy đủ.",
-        ["MSG160"] = "Đề nghị chấm dứt đã được phê duyệt và hoàn tất quyết toán.",
+        ["MSG160"] = "Hợp đồng đã chấm dứt. Xem tình trạng quyết toán trong chi tiết hợp đồng.",
         ["MSG161"] = "Đề nghị chấm dứt đã bị từ chối; điều khoản hiện tại được giữ nguyên.",
         ["MSG162"] =
             "Khoản tiền hoặc nghĩa vụ tài chính đang chờ xử lý, chưa phải chuyển khoản hoàn tất.",
@@ -57,6 +57,14 @@ public static class FarmerBusinessMessages
         ["MSG-OC-05"] = "Hợp đồng còn khoản hoàn tiền đang xử lý.",
         ["MSG-OC-06"] = "Hợp đồng có đề nghị chấm dứt đang chờ xem xét.",
         ["MSG-OC-07"] = "Hệ thống chưa ghi nhận hợp đồng hoàn thành.",
+        ["MSG-OC-08"] = "Đã gửi mức cọc đề xuất để doanh nghiệp xác nhận.",
+        ["MSG-OC-09"] = "Phiên bản đề xuất đã hết hạn phản hồi.",
+        ["MSG-OC-10"] = "Hợp đồng đã bị hủy vì tiền cọc chưa được xác minh đủ trước hạn.",
+        ["MSG-OC-11"] = "Số lượng phải đạt mức bán sỉ tối thiểu và không vượt năng lực còn có thể cam kết.",
+        ["MSG-OC-12"] = "Tiền cọc phải là số nguyên từ 0 đồng đến giá trị hàng hóa của đề xuất.",
+        ["MSG-OC-13"] = "Kiểm tra hiệu lực tối đa 12 tháng, mốc thu hoạch cộng 60 ngày và lịch giao.",
+        ["MSG-OC-14"] = "Hợp đồng đã chấm dứt và có khoản cần xử lý. Mở hồ sơ quyết toán để xem chi tiết.",
+        ["OfftakeProposalClosed"] = "Đã đóng đề xuất bị từ chối.",
         ["MSG-BIZ-01"] =
             "Thao tác đã được lưu. Một kênh thông báo chưa gửi được và sẽ được thử lại.",
     };
