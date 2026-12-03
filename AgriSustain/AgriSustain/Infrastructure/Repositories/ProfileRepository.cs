@@ -84,6 +84,12 @@ public sealed class ProfileRepository(AgriSustainContext db) : IProfileRepositor
     public async Task<bool> PhoneUsedByAnotherUserAsync(string phone, long userId, CancellationToken cancellationToken) =>
         await db.Users.AnyAsync(u => u.PhoneNumber == phone && u.UserId != userId, cancellationToken);
 
+    public async Task<bool> BusinessLicenseUsedByAnotherFarmerAsync(string businessLicenseNumber, long userId, CancellationToken cancellationToken) =>
+        await db.FarmerProfiles.AnyAsync(f =>
+            f.UserId != userId
+            && f.BusinessLicenseNumber != null
+            && f.BusinessLicenseNumber == businessLicenseNumber, cancellationToken);
+
     public async Task<UserProfileResponse?> UpdateConsumerProfileAsync(
         long userId, UpdateConsumerProfileRequest request, CancellationToken cancellationToken)
     {

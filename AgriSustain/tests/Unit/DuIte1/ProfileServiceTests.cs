@@ -346,6 +346,32 @@ public sealed class ProfileServiceTests
         Assert.Equal(401, anonymous.StatusCode);
     }
 
+    [Fact(DisplayName = "UTC-AUTH03-B21 Farmer cannot edit profile while KYC is PendingApproval")]
+    public async Task UTC_B21_FarmerPendingKycLocked()
+    {
+        _uow.ProfileRepo.Profiles[Farmer] = Profile(Farmer, "Farmer", Farm(VerificationStatuses.PendingApproval));
+
+        var result = await Service(Farmer).UpdateFarmerProfileAsync(FarmerRequest(), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("KYC_PENDING_LOCKED", result.Error!.Code);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Null(_uow.ProfileRepo.LastFarmerUpdate);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH03-B22 Duplicate BusinessLicenseNumber on another Farmer returns Conflict")]
+    public async Task UTC_B22_DuplicateBusinessLicense_Conflict()
+    {
+        _uow.ProfileRepo.BusinessLicenses.Add(("BL-999", 999));
+
+        var result = await Service(Farmer).UpdateFarmerProfileAsync(FarmerRequest(license: "BL-999"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("BUSINESS_LICENSE_EXISTS", result.Error!.Code);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Null(_uow.ProfileRepo.LastFarmerUpdate);
+    }
+
     // ---------- SubmitFarmerKycAsync ----------
 
     [Fact(DisplayName = "UTC020 Complete NotSubmitted profile moves to PendingApproval")]

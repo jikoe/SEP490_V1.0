@@ -24,10 +24,25 @@ public interface IKycVerificationRepository
         long certificateId,
         CancellationToken cancellationToken);
 
+    Task<bool> IsBusinessLicenseDuplicateAsync(
+        string businessLicenseNumber,
+        long excludeUserId,
+        CancellationToken cancellationToken) => Task.FromResult(false);
+
     void AddAudit(AuditLog audit);
 
     void AddNotification(Notification notification);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
+
+    async Task<bool> TrySaveKycReviewAsync(
+        long userId,
+        string role,
+        string expectedVerificationStatus,
+        CancellationToken cancellationToken)
+    {
+        await SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }
 

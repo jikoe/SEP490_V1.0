@@ -168,9 +168,31 @@ public sealed class ProfileService(
                 return Result<UserProfileResponse>.FailureResult(roleError);
             }
 
+            var currentProfile = await uow.Profiles.GetProfileAsync(userId, cancellationToken);
+            if (currentProfile?.FarmerProfile is { } existingFarm
+                && VerificationStatuses.IsPending(existingFarm.VerificationStatus))
+            {
+                return Result<UserProfileResponse>.FailureResult(new Error(
+                    "KYC_PENDING_LOCKED",
+                    "Hồ sơ nông trại đang chờ thẩm định KYC, không thể chỉnh sửa cho đến khi có kết quả.",
+                    "Conflict"));
+            }
+
             if (await uow.Profiles.PhoneUsedByAnotherUserAsync(request.PhoneNumber.Trim(), userId, cancellationToken))
             {
                 return Result<UserProfileResponse>.FailureResult(s_phoneTaken);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.BusinessLicenseNumber)
+                && await uow.Profiles.BusinessLicenseUsedByAnotherFarmerAsync(
+                    request.BusinessLicenseNumber.Trim(), userId, cancellationToken))
+            {
+                const string duplicateLicense = "Số ĐKKD / Mã số HTX này đã được tài khoản nông trại khác đăng ký.";
+                return Result<UserProfileResponse>.FailureResult(new Error(
+                    "BUSINESS_LICENSE_EXISTS",
+                    duplicateLicense,
+                    "Conflict",
+                    new Dictionary<string, string[]> { ["businessLicenseNumber"] = [duplicateLicense] }));
             }
 
             var updated = await uow.Profiles.UpdateFarmerProfileAsync(userId, request, cancellationToken);

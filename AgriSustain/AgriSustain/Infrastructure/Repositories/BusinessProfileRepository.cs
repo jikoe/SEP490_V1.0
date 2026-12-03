@@ -45,6 +45,7 @@ public sealed class BusinessProfileRepository(AgriSustainContext db) : IBusiness
         profile.BusinessAddress = request.BusinessAddress;
         if (documentUrl is not null) profile.DocumentUrl = documentUrl;
         profile.VerificationStatus = VerificationStatuses.PendingApproval;
+        profile.ApprovedAt = null;
         profile.RejectReason = null;
         await db.SaveChangesAsync(cancellationToken);
 

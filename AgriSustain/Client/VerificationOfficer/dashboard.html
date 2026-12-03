@@ -36,7 +36,7 @@
               <div class="metric-info">
                 <p class="metric-label">Hồ sơ KYC chờ duyệt</p>
                 <h3 class="metric-value" id="metric-pending">0 hồ sơ</h3>
-                <p class="metric-sub">Nông hộ / HTX &amp; Doanh nghiệp B2B</p>
+                <p class="metric-sub" id="metric-pending-sub">Nông hộ / HTX &amp; Doanh nghiệp B2B</p>
               </div>
             </div>
             <div class="metric-card">
@@ -260,6 +260,7 @@
                       <th>Ngày hết hạn</th>
                       <th>Trạng thái</th>
                       <th>Tệp đính kèm / Hình ảnh</th>
+                      <th>Thao tác xét duyệt</th>
                     </tr>
                   </thead>
                   <tbody id="detail-docs-tbody"></tbody>
@@ -279,11 +280,14 @@
                 <button type="button" id="btn-approve-kyc" class="primary" onclick="openDecisionModal('approve')">
                   ✓ Phê duyệt KYC
                 </button>
-                <button type="button" onclick="openDecisionModal('request-info')">
+                <button type="button" id="btn-request-info-kyc" onclick="openDecisionModal('request-info')">
                   ✎ Yêu cầu bổ sung thông tin
                 </button>
-                <button type="button" class="danger" onclick="openDecisionModal('reject')">
+                <button type="button" id="btn-reject-kyc" class="danger" onclick="openDecisionModal('reject')">
                   ✕ Từ chối KYC
+                </button>
+                <button type="button" id="btn-revoke-kyc" class="danger" style="display: none;" onclick="openDecisionModal('revoke')">
+                  ✕ Thu hồi xác minh KYC
                 </button>
               </div>
             </div>
@@ -312,9 +316,11 @@
                 <label for="filter-status">Trạng thái xác minh</label>
                 <select id="filter-status" onchange="handleFilterChange()">
                   <option value="">Tất cả trạng thái</option>
-                  <option value="Pending">Chờ xác minh</option>
+                  <option value="Pending">Chờ xác minh KYC</option>
+                  <option value="PendingCertificates">Có chứng chỉ chờ duyệt</option>
                   <option value="Approved">Đã xác minh</option>
                   <option value="Rejected">Từ chối</option>
+                  <option value="Revoked">Đã thu hồi KYC</option>
                   <option value="AdditionalInfoRequired">Cần bổ sung thông tin</option>
                 </select>
               </div>
@@ -411,10 +417,45 @@
     </form>
   </dialog>
 
+  <!-- Modal Xác nhận Quyết định Chứng chỉ riêng lẻ -->
+  <dialog id="modal-cert-decision">
+    <div class="modal-heading">
+      <h2 id="modal-cert-title">Xét duyệt chứng nhận</h2>
+      <button type="button" onclick="closeCertDecisionModal()">&times;</button>
+    </div>
+    <form id="form-cert-decision" onsubmit="submitCertDecision(event)">
+      <p class="muted" id="modal-cert-action-desc" style="font-size: 14px; line-height: 1.5; margin: 0 0 12px;"></p>
+      
+      <div class="panel padded" style="margin: 12px 0; background: #fbfdfc; border: 1px solid #e8f0ec; font-size: 13.5px; line-height: 1.6;">
+        <div><strong>Chứng nhận:</strong> <span id="modal-cert-name">—</span></div>
+      </div>
+
+      <div class="field" style="margin-bottom: 16px;">
+        <label for="cert-decision-reason" style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">
+          Lý do / Ghi chú <span style="color: #dc2626;">*</span>
+        </label>
+        <textarea
+          id="cert-decision-reason"
+          rows="3"
+          maxlength="500"
+          style="width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #c9d6ce; border-radius: 8px; font-size: 14px; resize: vertical;"
+          placeholder="Nhập lý do..."
+        ></textarea>
+        <div id="modal-cert-reason-error" class="notice error" style="display: none; margin-top: 8px; font-size: 12px; padding: 6px 10px;"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" onclick="closeCertDecisionModal()">Hủy bỏ</button>
+        <button type="submit" id="btn-modal-cert-submit" class="danger">Xác nhận</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="../js/config.js"></script>
   <script src="../js/utils.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
+  <script src="../js/dossier.js"></script>
   <script src="../js/components.js"></script>
 
   <script>
@@ -439,8 +480,10 @@
       Approved: { label: 'Đã xác minh', cls: 'badge Active' },
       Verified: { label: 'Đã xác minh', cls: 'badge Active' },
       Pending: { label: 'Chờ xác minh', cls: 'badge Pending' },
+      PendingReview: { label: 'Chờ xác minh', cls: 'badge Pending' },
       PendingApproval: { label: 'Chờ xác minh', cls: 'badge Pending' },
       Rejected: { label: 'Từ chối', cls: 'badge Suspended' },
+      Revoked: { label: 'Đã thu hồi', cls: 'badge Suspended' },
       AdditionalInfoRequired: { label: 'Cần bổ sung TT', cls: 'badge Pending' },
       NotSubmitted: { label: 'Chưa nộp hồ sơ', cls: 'badge neutral' }
     };
@@ -472,6 +515,15 @@
         reasonLabel: 'Nội dung / tài liệu cần bổ sung *',
         placeholder: 'Nhập hướng dẫn chi tiết các thông tin hoặc tài liệu người dùng cần nộp bổ sung...',
         description: 'Hồ sơ KYC sẽ chuyển sang trạng thái Cần bổ sung thông tin và thông báo cho người dùng cập nhật hồ sơ.'
+      },
+      revoke: {
+        title: 'Thu hồi xác minh KYC',
+        submitLabel: 'Xác nhận thu hồi KYC',
+        btnClass: 'danger',
+        requireReason: true,
+        reasonLabel: 'Lý do thu hồi xác minh KYC *',
+        placeholder: 'Nhập rõ lý do thu hồi (ví dụ: giấy phép kinh doanh hết hạn, phát hiện thông tin pháp lý không chính xác)...',
+        description: 'Trạng thái KYC sẽ chuyển thành Đã thu hồi. Người dùng cần cập nhật lại hồ sơ pháp lý và nộp thẩm định lại để tiếp tục sử dụng các tính năng yêu cầu xác minh.'
       }
     };
 
@@ -691,12 +743,13 @@
     });
 
     async function loadMetrics() {
-      let pending = 0, additional = 0, approved = 0, rejected = 0, total = 0;
+      let pending = 0, pendingCerts = 0, additional = 0, approved = 0, rejected = 0, total = 0;
       try {
-        const res = await API.get('/kyc-applications?page=1&pageSize=1000', { suppressErrorToast: true });
+        const res = await API.get('/kyc-applications?page=1&pageSize=100', { suppressErrorToast: true });
         if (res) {
           const items = res.items || (Array.isArray(res) ? res : []);
           pending = items.filter(i => i.verificationStatus === 'Pending' || i.verificationStatus === 'PendingApproval').length;
+          pendingCerts = items.filter(i => Number(i.pendingCertificateCount || 0) > 0).length;
           additional = items.filter(i => i.verificationStatus === 'AdditionalInfoRequired').length;
           approved = items.filter(i => i.verificationStatus === 'Approved').length;
           rejected = items.filter(i => i.verificationStatus === 'Rejected').length;
@@ -705,11 +758,17 @@
       } catch (err) {
         console.warn('Không thể tải số liệu thống kê từ API:', err);
       }
-      renderMetrics({ pending, additional, approved, rejected, total });
+      renderMetrics({ pending, pendingCerts, additional, approved, rejected, total });
     }
 
     function renderMetrics(m) {
       document.getElementById('metric-pending').textContent = `${m.pending} hồ sơ`;
+      const pendingSub = document.getElementById('metric-pending-sub');
+      if (pendingSub) {
+        pendingSub.textContent = m.pendingCerts > 0
+          ? `+ ${m.pendingCerts} hồ sơ có chứng chỉ chờ duyệt`
+          : 'Nông hộ / HTX & Doanh nghiệp B2B';
+      }
       document.getElementById('metric-additional').textContent = `${m.additional} hồ sơ`;
       document.getElementById('metric-approved').textContent = `${m.approved} hồ sơ`;
       document.getElementById('metric-rejected').textContent = `${m.rejected} hồ sơ`;
@@ -789,7 +848,12 @@
               <strong>${Utils.escapeHtml(item.identificationNumber || '—')}</strong>
               ${item.address ? `<div class="sub" style="max-width: 220px;">${Utils.escapeHtml(item.address)}</div>` : ''}
             </td>
-            <td><span class="pill">${item.documentCount || (item.documents?.length) || 1} tài liệu</span></td>
+            <td>
+              <span class="pill">${item.documentCount || (item.documents?.length) || 1} tài liệu</span>
+              ${Number(item.pendingCertificateCount || 0) > 0
+                ? `<div style="margin-top:4px;"><span class="badge Pending" style="font-size:11px;">🏅 ${item.pendingCertificateCount} CC chờ duyệt</span></div>`
+                : ''}
+            </td>
             <td>${Utils.formatDateTime(item.submittedAt)}</td>
             <td><span class="${b.cls}">${b.label}</span></td>
             <td>
@@ -862,10 +926,10 @@
     }
 
     /* Detail View Logic */
-    async function openApplicationDetail(userId) {
+    async function openApplicationDetail(userId, preserveNotice = false) {
       document.getElementById('kyc-list-view').style.display = 'none';
       document.getElementById('kyc-detail-view').style.display = 'block';
-      hideNotice();
+      if (!preserveNotice) hideNotice();
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
       // Load detail
@@ -951,17 +1015,31 @@
       const decisionPanel = document.getElementById('kyc-decision-panel');
       if (decisionPanel) {
         const isPending = d.verificationStatus === 'Pending' || d.verificationStatus === 'PendingApproval' || d.verificationStatus === 'PendingReview' || d.verificationStatus === 'PendingVerification';
-        decisionPanel.style.display = isPending ? 'flex' : 'none';
+        const isApproved = d.verificationStatus === 'Approved' || d.verificationStatus === 'Verified';
+        decisionPanel.style.display = (isPending || isApproved) ? 'flex' : 'none';
+        const btnApprove = document.getElementById('btn-approve-kyc');
+        const btnReqInfo = document.getElementById('btn-request-info-kyc');
+        const btnReject = document.getElementById('btn-reject-kyc');
+        const btnRevoke = document.getElementById('btn-revoke-kyc');
+        if (btnApprove) btnApprove.style.display = isPending ? '' : 'none';
+        if (btnReqInfo) btnReqInfo.style.display = isPending ? '' : 'none';
+        if (btnReject) btnReject.style.display = isPending ? '' : 'none';
+        if (btnRevoke) btnRevoke.style.display = isApproved ? '' : 'none';
       }
 
       const reasonBox = document.getElementById('detail-reason-box');
       if (d.rejectReason) {
         const isAddInfo = d.verificationStatus === 'AdditionalInfoRequired';
+        const isRevoked = d.verificationStatus === 'Revoked';
         reasonBox.style.display = 'block';
         reasonBox.style.background = isAddInfo ? '#fffbeb' : '#fef2f2';
         reasonBox.style.border = isAddInfo ? '1px solid #fde68a' : '1px solid #fecaca';
         const titleEl = document.getElementById('detail-reason-title');
-        titleEl.textContent = isAddInfo ? 'Nội dung yêu cầu bổ sung thông tin' : 'Lý do từ chối hồ sơ';
+        titleEl.textContent = isAddInfo
+          ? 'Nội dung yêu cầu bổ sung thông tin'
+          : isRevoked
+            ? 'Lý do thu hồi xác minh KYC'
+            : 'Lý do từ chối hồ sơ';
         titleEl.style.color = isAddInfo ? '#b45309' : '#b91c1c';
         const textEl = document.getElementById('detail-reason-text');
         textEl.textContent = d.rejectReason;
@@ -976,13 +1054,36 @@
       const docsTbody = document.getElementById('detail-docs-tbody');
 
       if (!docs.length) {
-        docsTbody.innerHTML = '<tr><td colspan="7" class="empty" style="text-align:center; padding:20px; color:#62796c;">Chưa có tệp tài liệu đính kèm riêng biệt cho hồ sơ này.</td></tr>';
+        docsTbody.innerHTML = '<tr><td colspan="8" class="empty" style="text-align:center; padding:20px; color:#62796c;">Chưa có tệp tài liệu đính kèm riêng biệt cho hồ sơ này.</td></tr>';
       } else {
         docsTbody.innerHTML = docs.map((doc, idx) => {
           const docBadge = VERIF_BADGES[doc.status || doc.verificationStatus || d.verificationStatus] || { label: 'Chờ xử lý', cls: 'badge neutral' };
           const linkHtml = doc.documentUrl
-            ? `<a href="${Utils.escapeHtml(doc.documentUrl)}" target="_blank" rel="noreferrer" style="color:#166534; font-weight:600; text-decoration:underline;">Xem tài liệu / Ảnh KYC ↗</a>`
+            ? `<button type="button" onclick="openKycDocument(${idx})" style="padding:4px 10px; font-size:12px; height:auto; min-width:auto; color:#166534; background:#f0fdf4; border:1px solid #bbf7d0; font-weight:600; cursor:pointer;">Xem tài liệu / Ảnh KYC ↗</button>`
             : '<span class="muted">Đã đối chiếu dữ liệu hồ sơ</span>';
+
+          const isRealCert = Boolean(doc.isCertificate && Number(doc.certificateId) > 0);
+          const certId = isRealCert ? Number(doc.certificateId) : null;
+          const status = doc.status || doc.verificationStatus || d.verificationStatus;
+          let actionBtns = '';
+          if (certId) {
+            if (status === 'Pending' || status === 'PendingReview' || status === 'PendingApproval') {
+              actionBtns = `
+                <div style="display:inline-flex; gap:6px;">
+                  <button type="button" class="primary" style="padding:4px 10px; font-size:12px; height:auto; min-width:auto;" onclick="reviewIndividualCertificate(${certId}, 'approve')">✓ Duyệt CC</button>
+                  <button type="button" class="danger" style="padding:4px 10px; font-size:12px; height:auto; min-width:auto;" onclick="openCertDecisionModal(${certId}, '${Utils.escapeHtml(doc.certificateType || doc.certificateNumber || 'Chứng chỉ')}', 'reject')">✕ Từ chối</button>
+                </div>
+              `;
+            } else if (status === 'Verified' || status === 'Approved') {
+              actionBtns = `
+                <button type="button" style="padding:4px 10px; font-size:12px; height:auto; min-width:auto; color:#b91c1c; border:1px solid #fca5a5; background:#fff;" onclick="openCertDecisionModal(${certId}, '${Utils.escapeHtml(doc.certificateType || doc.certificateNumber || 'Chứng chỉ')}', 'revoke')">Thu hồi CC</button>
+              `;
+            } else {
+              actionBtns = `<span class="muted" style="font-size:12px;">Đã kết luận</span>`;
+            }
+          } else {
+            actionBtns = `<span class="muted" style="font-size:12px;">Theo hồ sơ KYC</span>`;
+          }
 
           return `
             <tr>
@@ -993,9 +1094,37 @@
               <td>${Utils.formatDateTime(doc.expiryDate)}</td>
               <td><span class="${docBadge.cls}">${docBadge.label}</span></td>
               <td>${linkHtml}</td>
+              <td>${actionBtns}</td>
             </tr>
           `;
         }).join('');
+      }
+    }
+
+    function openKycDocument(index) {
+      if (!selectedDetail || !Array.isArray(selectedDetail.documents)) return;
+      const doc = selectedDetail.documents[index];
+      if (!doc || !doc.documentUrl) {
+        Utils.showToast('Không có tệp tài liệu đính kèm.', 'warning');
+        return;
+      }
+
+      const certMeta = doc.isCertificate
+        ? {
+            certificateType: doc.certificateType || doc.documentType,
+            certificateNumber: doc.certificateNumber || doc.documentNumber,
+            issuedBy: doc.issuedBy,
+            issueDate: doc.issueDate,
+            expiryDate: doc.expiryDate,
+            verificationStatus: doc.status || doc.verificationStatus,
+            farmName: selectedDetail.entityName || selectedDetail.organizationName || selectedDetail.fullName
+          }
+        : null;
+
+      if (typeof Dossier !== 'undefined' && typeof Dossier.open === 'function') {
+        Dossier.open(doc.documentUrl, certMeta);
+      } else {
+        window.open(doc.documentUrl, '_blank', 'noopener');
       }
     }
 
@@ -1003,7 +1132,12 @@
     function openDecisionModal(action) {
       if (!selectedDetail) return;
       const isPending = selectedDetail.verificationStatus === 'Pending' || selectedDetail.verificationStatus === 'PendingApproval' || selectedDetail.verificationStatus === 'PendingReview' || selectedDetail.verificationStatus === 'PendingVerification';
-      if (!isPending) {
+      const isApproved = selectedDetail.verificationStatus === 'Approved' || selectedDetail.verificationStatus === 'Verified';
+      if (action === 'revoke' && !isApproved) {
+        showNotice('error', 'Chỉ có thể thu hồi KYC đối với hồ sơ đang ở trạng thái Đã xác minh.');
+        return;
+      }
+      if (action !== 'revoke' && !isPending) {
         showNotice('error', 'Chỉ có thể đưa ra quyết định thẩm định khi hồ sơ đang ở trạng thái Chờ thẩm định.');
         return;
       }
@@ -1047,7 +1181,9 @@
       if (cfg.requireReason && !reason) {
         errBox.textContent = decisionModal === 'reject'
           ? 'Vui lòng nhập lý do từ chối hồ sơ KYC.'
-          : 'Vui lòng nhập nội dung thông tin/tài liệu yêu cầu bổ sung.';
+          : decisionModal === 'revoke'
+            ? 'Vui lòng nhập lý do thu hồi xác minh KYC.'
+            : 'Vui lòng nhập nội dung thông tin/tài liệu yêu cầu bổ sung.';
         errBox.style.display = 'block';
         return;
       }
@@ -1063,7 +1199,13 @@
       btnSubmit.disabled = true;
       btnSubmit.textContent = 'Đang xử lý...';
 
-      const nextStatus = decisionModal === 'approve' ? 'Approved' : decisionModal === 'reject' ? 'Rejected' : 'AdditionalInfoRequired';
+      const nextStatus = decisionModal === 'approve'
+        ? 'Approved'
+        : decisionModal === 'reject'
+          ? 'Rejected'
+          : decisionModal === 'revoke'
+            ? 'Revoked'
+            : 'AdditionalInfoRequired';
       const nowIso = new Date().toISOString();
       const reviewerName = (Auth.getUser && Auth.getUser()?.fullName) || 'Chuyên viên Thẩm định KYC';
 
@@ -1071,7 +1213,9 @@
         ? 'Phê duyệt hồ sơ KYC thành công. Trạng thái xác minh đã được cập nhật.'
         : decisionModal === 'reject'
           ? 'Đã từ chối hồ sơ KYC và gửi thông báo cho người nộp.'
-          : 'Đã gửi yêu cầu bổ sung thông tin KYC cho người dùng.';
+          : decisionModal === 'revoke'
+            ? 'Đã thu hồi trạng thái xác minh KYC và gửi thông báo cho người dùng.'
+            : 'Đã gửi yêu cầu bổ sung thông tin KYC cho người dùng.';
 
       try {
         btnSubmit.disabled = true;
@@ -1079,7 +1223,8 @@
 
         const res = await API.post(`/kyc-applications/${selectedDetail.userId}/review`, {
           action: decisionModal,
-          reason: reason || null
+          reason: reason || null,
+          expectedVersion: selectedDetail.concurrencyVersion || null
         });
 
         if (res && res.success !== false) {
@@ -1095,6 +1240,7 @@
 
         selectedDetail.verificationStatus = nextStatus;
         if (res.accountStatus) selectedDetail.accountStatus = res.accountStatus;
+        if (res.concurrencyVersion) selectedDetail.concurrencyVersion = res.concurrencyVersion;
         selectedDetail.rejectReason = decisionModal === 'approve' ? null : reason;
         selectedDetail.reviewedAt = nowIso;
         selectedDetail.reviewedBy = reviewerName;
@@ -1111,6 +1257,102 @@
       } finally {
         btnSubmit.disabled = false;
         btnSubmit.textContent = cfg.submitLabel;
+      }
+    }
+
+    /* ==========================================================================
+       Individual Certificate Review Logic
+       ========================================================================== */
+    let pendingCertDecision = null;
+
+    function openCertDecisionModal(certId, certName, action) {
+      pendingCertDecision = { certId, certName, action };
+      const isRevoke = action === 'revoke';
+      document.getElementById('modal-cert-title').textContent = isRevoke ? 'Thu hồi chứng nhận' : 'Từ chối chứng nhận';
+      document.getElementById('modal-cert-name').textContent = certName;
+      document.getElementById('modal-cert-action-desc').textContent = isRevoke
+        ? 'Thu hồi chứng nhận này. Sau khi thu hồi, chứng nhận sẽ không còn hiển thị huy hiệu "Đã xác minh" trên gian hàng và trang truy xuất nguồn gốc (TRC-01).'
+        : 'Từ chối duyệt chứng nhận này. Nông dân sẽ nhận được thông báo kèm lý do từ chối để cập nhật lại.';
+      document.getElementById('cert-decision-reason').value = '';
+      document.getElementById('modal-cert-reason-error').style.display = 'none';
+      const btn = document.getElementById('btn-modal-cert-submit');
+      btn.textContent = isRevoke ? 'Xác nhận thu hồi' : 'Xác nhận từ chối';
+      btn.className = 'danger';
+      document.getElementById('modal-cert-decision').showModal();
+    }
+
+    function closeCertDecisionModal() {
+      const modal = document.getElementById('modal-cert-decision');
+      if (modal && modal.open) modal.close();
+      pendingCertDecision = null;
+    }
+
+    async function submitCertDecision(e) {
+      if (e) e.preventDefault();
+      if (!pendingCertDecision) return;
+      const { certId, action } = pendingCertDecision;
+      const reason = document.getElementById('cert-decision-reason').value.trim();
+      const errBox = document.getElementById('modal-cert-reason-error');
+
+      if (!reason) {
+        errBox.textContent = action === 'revoke' ? 'Vui lòng nhập lý do thu hồi chứng nhận.' : 'Vui lòng nhập lý do từ chối chứng nhận.';
+        errBox.style.display = 'block';
+        return;
+      }
+
+      errBox.style.display = 'none';
+      closeCertDecisionModal();
+      await executeCertReview(certId, action, reason);
+    }
+
+    async function reviewIndividualCertificate(certId, action, reason = null) {
+      if (action === 'approve') {
+        if (!confirm('Bạn có chắc chắn muốn phê duyệt chứng chỉ này thành "Đã xác minh" (Verified)?')) {
+          return;
+        }
+      }
+      await executeCertReview(certId, action, reason);
+    }
+
+    async function executeCertReview(certId, action, reason) {
+      try {
+        let message = 'Cập nhật trạng thái chứng chỉ thành công.';
+        const token = Auth.getAccessToken();
+        if (token) {
+          const res = await API.post(`/kyc-applications/certificates/${certId}/review`, {
+            action,
+            reason
+          });
+          if (res && res.message) message = res.message;
+        }
+
+        // Cập nhật trạng thái trong chi tiết hiện tại
+        if (selectedDetail && selectedDetail.documents) {
+          const targetStatus = action === 'approve' ? 'Verified' : (action === 'revoke' ? 'Revoked' : 'Rejected');
+          selectedDetail.documents = selectedDetail.documents.map(doc => {
+            if (doc.isCertificate && Number(doc.certificateId) === certId) {
+              return { ...doc, status: targetStatus, verificationStatus: targetStatus };
+            }
+            return doc;
+          });
+          renderDetail();
+        }
+
+        showNotice('success', message);
+
+        // Nạp lại chi tiết và danh sách từ server để đồng bộ số lượng chứng chỉ chờ duyệt
+        if (selectedDetail?.userId) {
+          try {
+            await Promise.all([
+              openApplicationDetail(selectedDetail.userId, true),
+              loadMetrics(),
+              loadList()
+            ]);
+          } catch {}
+        }
+      } catch (err) {
+        console.error('Certificate review error:', err);
+        showNotice('error', err.message || 'Không thể cập nhật chứng chỉ.');
       }
     }
 

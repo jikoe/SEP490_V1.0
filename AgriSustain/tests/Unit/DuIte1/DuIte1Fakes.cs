@@ -81,6 +81,7 @@ internal sealed class FakeProfileRepository : IProfileRepository
     public Dictionary<long, ProfileAccount> Accounts { get; } = [];
     public Dictionary<long, UserProfileResponse> Profiles { get; } = [];
     public HashSet<(string Phone, long OwnerId)> Phones { get; } = [];
+    public HashSet<(string License, long OwnerId)> BusinessLicenses { get; } = [];
     public KycSubmissionResult KycResult { get; set; } =
         new(KycSubmissionOutcome.Submitted, [], VerificationStatuses.PendingApproval, null);
     public UpdateConsumerProfileRequest? LastConsumerUpdate { get; private set; }
@@ -92,6 +93,9 @@ internal sealed class FakeProfileRepository : IProfileRepository
         Task.FromResult(Accounts.TryGetValue(userId, out var a) ? a : null);
     public Task<bool> PhoneUsedByAnotherUserAsync(string phone, long userId, CancellationToken ct) =>
         Task.FromResult(Phones.Any(x => x.Phone == phone && x.OwnerId != userId));
+    public Task<bool> BusinessLicenseUsedByAnotherFarmerAsync(string businessLicenseNumber, long userId, CancellationToken ct) =>
+        Task.FromResult(BusinessLicenses.Any(x =>
+            string.Equals(x.License, businessLicenseNumber, StringComparison.OrdinalIgnoreCase) && x.OwnerId != userId));
 
     public Task<UserProfileResponse?> UpdateConsumerProfileAsync(long userId, UpdateConsumerProfileRequest request, CancellationToken ct)
     {

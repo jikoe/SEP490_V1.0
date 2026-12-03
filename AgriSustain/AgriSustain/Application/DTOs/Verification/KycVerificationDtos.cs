@@ -26,7 +26,8 @@ public sealed record KycApplicationSummaryDto(
     int DocumentCount,
     DateTime SubmittedAt,
     DateTime? ReviewedAt,
-    string? ReviewedBy);
+    string? ReviewedBy,
+    int PendingCertificateCount = 0);
 
 public sealed record KycDocumentDto(
     long Id,
@@ -40,7 +41,8 @@ public sealed record KycDocumentDto(
     DateOnly? ExpiryDate,
     string? DocumentUrl,
     string VerificationStatus,
-    string Status);
+    string Status,
+    bool IsCertificate = false);
 
 public sealed record KycApplicationDetailDto(
     long UserId,
@@ -69,11 +71,13 @@ public sealed record KycApplicationDetailDto(
     DateTime? ReviewedAt,
     string? ReviewedBy,
     string? RejectReason,
-    IReadOnlyList<KycDocumentDto> Documents);
+    IReadOnlyList<KycDocumentDto> Documents,
+    string? ConcurrencyVersion = null);
 
 public sealed record KycReviewDecisionRequest(
     string? Action = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? ExpectedVersion = null);
 
 public sealed record KycReviewResultDto(
     long UserId,
@@ -82,7 +86,8 @@ public sealed record KycReviewResultDto(
     string Message,
     DateTime ReviewedAt,
     string? ReviewedBy,
-    string? Reason);
+    string? Reason,
+    string? ConcurrencyVersion = null);
 
 public sealed record CertificateReviewDecisionRequest(
     string? Action = null,
