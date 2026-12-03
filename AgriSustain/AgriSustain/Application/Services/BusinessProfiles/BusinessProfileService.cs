@@ -137,13 +137,12 @@ public sealed class BusinessProfileService(
         if (RoleError() is { } roleError) return Result<BusinessProfileDto>.FailureResult(roleError);
 
         var current = await repository.GetAsync(currentActor.UserId, cancellationToken) ?? Empty;
-        // Only a dossier that was never submitted or was rejected can be (re)submitted.
-        if (!VerificationStatuses.CanSubmit(current.VerificationStatus))
+        bool isApprovedUpdate = current.VerificationStatus == VerificationStatuses.Approved;
+        // A dossier that is NotSubmitted, Rejected, AdditionalInfoRequired, Revoked, or Approved (legal update requiring re-verification) can be submitted.
+        if (!VerificationStatuses.CanSubmit(current.VerificationStatus) && !isApprovedUpdate)
         {
             return Result<BusinessProfileDto>.FailureResult(new Error("INVALID_STATE",
-                current.VerificationStatus == VerificationStatuses.Approved
-                    ? "Hồ sơ doanh nghiệp đã được duyệt."
-                    : "Hồ sơ doanh nghiệp đang chờ thẩm định, không thể gửi lại.", "Conflict"));
+                "Hồ sơ doanh nghiệp đang chờ thẩm định, không thể gửi lại.", "Conflict"));
         }
 
         if (await RequestValidation.CheckAsync(validator, request, cancellationToken) is { } invalid)
@@ -152,6 +151,23 @@ public sealed class BusinessProfileService(
         }
 
         string taxCode = BusinessProfileRules.NormalizeTaxCode(request.TaxCode)!;
+        var normalized = new SubmitBusinessProfileRequest(
+            request.CompanyName.Trim(), taxCode, request.RepresentativeName.Trim(),
+            string.IsNullOrWhiteSpace(request.BusinessType) ? null : request.BusinessType.Trim(),
+            request.BusinessAddress.Trim());
+
+        if (isApprovedUpdate
+            && saveDocument is null
+            && string.Equals(current.CompanyName, normalized.CompanyName, StringComparison.Ordinal)
+            && string.Equals(current.TaxCode, normalized.TaxCode, StringComparison.Ordinal)
+            && string.Equals(current.RepresentativeName, normalized.RepresentativeName, StringComparison.Ordinal)
+            && string.Equals(current.BusinessType, normalized.BusinessType, StringComparison.Ordinal)
+            && string.Equals(current.BusinessAddress, normalized.BusinessAddress, StringComparison.Ordinal))
+        {
+            return Result<BusinessProfileDto>.FailureResult(new Error("NO_CHANGES",
+                "Bạn chưa thay đổi thông tin pháp lý hoặc tải lên giấy phép kinh doanh mới.", "Validation"));
+        }
+
         if (await repository.TaxCodeTakenAsync(taxCode, currentActor.UserId, cancellationToken))
         {
             const string message = "Mã số thuế này đã được đăng ký trên hệ thống.";
@@ -160,10 +176,6 @@ public sealed class BusinessProfileService(
         }
 
         string? documentUrl = saveDocument is null ? null : await saveDocument(currentActor.UserId);
-        var normalized = new SubmitBusinessProfileRequest(
-            request.CompanyName.Trim(), taxCode, request.RepresentativeName.Trim(),
-            string.IsNullOrWhiteSpace(request.BusinessType) ? null : request.BusinessType.Trim(),
-            request.BusinessAddress.Trim());
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var officers = await repository.GetVerificationOfficerIdsAsync(cancellationToken);
         var notifications = BusinessProfileNotifications.ForOfficers(officers, currentActor.UserId, normalized, now);

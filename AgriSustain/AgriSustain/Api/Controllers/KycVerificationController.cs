@@ -34,14 +34,14 @@ public sealed class KycVerificationController(IKycVerificationService service) :
         return Respond(await service.ReviewAsync(userId, request, cancellationToken));
     }
 
-    [HttpPost("{userId:long}/{actionName:regex(^(approve|reject|request-info)$)}")]
+    [HttpPost("{userId:long}/{actionName:regex(^(approve|reject|request-info|revoke)$)}")]
     public async Task<IActionResult> ReviewByActionRoute(
         long userId,
         string actionName,
         [FromBody] KycReviewDecisionRequest? request,
         CancellationToken cancellationToken)
     {
-        var merged = new KycReviewDecisionRequest(actionName, request?.Reason);
+        var merged = new KycReviewDecisionRequest(actionName, request?.Reason, request?.ExpectedVersion);
         return Respond(await service.ReviewAsync(userId, merged, cancellationToken));
     }
 

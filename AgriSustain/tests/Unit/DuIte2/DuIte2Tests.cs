@@ -84,6 +84,21 @@ public sealed class BusinessProfileServiceTests
         Assert.Equal("/api/dossiers/b2b-documents/77/a.pdf", again.Value.DocumentUrl);
     }
 
+    [Fact(DisplayName = "UTC-B2B07b Approved buyer updating legal info moves back to PendingApproval; unchanged request is rejected")]
+    public async Task Submit_ApprovedLegalUpdate_Reverifies()
+    {
+        await Service().SubmitAsync(Valid(), Save, default);
+        _repo.Profile = _repo.Profile! with { VerificationStatus = "Approved" };
+
+        var noChange = await Service().SubmitAsync(Valid(), null, default);
+        Assert.False(noChange.IsSuccess);
+        Assert.Equal("NO_CHANGES", noChange.Error!.Code);
+
+        var changed = await Service().SubmitAsync(Valid() with { RepresentativeName = "Nguyễn Văn Mới" }, null, default);
+        Assert.True(changed.IsSuccess);
+        Assert.Equal("PendingApproval", changed.Value!.VerificationStatus);
+    }
+
     [Fact(DisplayName = "UTC-B2B08 Other roles cannot use the business dossier")]
     public async Task Submit_WrongRole() =>
         Assert.Equal("FORBIDDEN", (await Service("RetailCustomer").SubmitAsync(Valid(), Save, default)).Error!.Code);
