@@ -254,7 +254,7 @@
     function renderFacts() {
       const r = refund;
       const complaint = r.sourceType === 'Complaint';
-      const source = complaint ? `${ticketCode(r.ticketId, r.decidedAt)} · ${typeLabels[r.refundType]}` : 'Nông dân từ chối đơn';
+      const source = complaint ? `${ticketCode(r.ticketId, r.decidedAt)} · ${typeLabels[r.refundType]}` : r.sourceType === 'ContractTermination' ? 'Quyết toán chấm dứt hợp đồng' : 'Nông dân từ chối đơn';
       // After success the seller order has nothing left for this refund.
       const remaining = r.sellerOrderRefundableAmount == null ? null
         : r.refundStatus === 'Completed' ? Math.max(0, r.sellerOrderRefundableAmount - r.amount) : r.sellerOrderRefundableAmount;
@@ -324,7 +324,7 @@
           const complaint = r.sourceType === 'Complaint';
           const text = complaint
             ? `Đã chuyển ${money(r.amount)} tới ${esc(r.receiverBankName || '')} ${esc(r.receiverAccountMasked || '')}. Khiếu nại ${ticketCode(r.ticketId, r.decidedAt)} đã đóng, đơn ${esc(r.sellerOrderCode)} chuyển ${esc(sellerOrderLabels[r.sellerOrderStatus] || r.sellerOrderStatus)}. Đã thông báo và gửi email cho người mua, thông báo cho Nông dân.`
-            : `Đã hoàn ${money(r.amount)} qua cổng thanh toán cho đơn bị Nông dân từ chối; đơn giữ trạng thái Đã huỷ.`;
+            : r.sourceType === 'ContractTermination' ? `Đã hoàn ${money(r.amount)} theo quyết toán chấm dứt hợp đồng.` : `Đã hoàn ${money(r.amount)} qua cổng thanh toán cho đơn bị Nông dân từ chối; đơn giữ trạng thái Đã huỷ.`;
           html = notice('ok', 'Hoàn tiền thành công', text)
             + `<div class="rf-facts" style="margin-bottom:16px">
                  <div><span>Mã giao dịch ngân hàng</span><strong>${esc(r.transferReference || '—')}</strong></div>
@@ -354,7 +354,7 @@
           : h.action === 'AccountProvided' ? 'Người mua' : (h.performedByName || 'Hệ thống');
         const bits = [esc(historyLabels[h.action] || h.action)];
         if (h.action === 'RequestCreated') {
-          bits[0] = r.sourceType === 'Complaint' ? `Tạo yêu cầu từ quyết định ${ticketCode(r.ticketId, r.decidedAt)}` : 'Tạo yêu cầu từ đơn bị từ chối';
+          bits[0] = r.sourceType === 'Complaint' ? `Tạo yêu cầu từ quyết định ${ticketCode(r.ticketId, r.decidedAt)}` : r.sourceType === 'ContractTermination' ? 'Tạo yêu cầu từ quyết toán hợp đồng' : 'Tạo yêu cầu từ đơn bị từ chối';
         }
         if (h.action === 'AccountProvided') bits[0] = `Tài khoản ${esc(r.receiverBankName || '')} ${esc(data.Account || '')} · ${esc(r.receiverAccountHolder || '')}`;
         if (data.Amount != null && h.action !== 'AccountProvided') bits.push(money(data.Amount));

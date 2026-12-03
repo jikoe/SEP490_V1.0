@@ -59,6 +59,7 @@
                   <option value="Active">Đang thực hiện</option>
                   <option value="Completed">Hoàn thành</option>
                   <option value="Rejected">Đã từ chối</option>
+                  <option value="Expired">Đã hết hạn</option>
                   <option value="Cancelled">Đã hủy</option>
                   <option value="Terminated">Đã chấm dứt</option>
                 </select>
@@ -135,14 +136,25 @@
               <div class="wide summary">
                 <strong> Xác nhận điều khoản </strong>
                 <p id="confirmationState"></p>
+                <p id="responseDeadline" role="status"></p>
                 <span id="depositState"> </span>
+                <p id="depositDeadline"></p>
+                <p id="proposalOutcome" role="status"></p>
               </div>
               <div class="field">
                 <label for="contractSeason"> Mùa vụ liên kết * </label>
                 <select id="contractSeason"></select>
               </div>
+              <div class="field" id="farmerDepositField" hidden>
+                <label for="farmerDeposit">Tiền cọc đề xuất (VND) *</label>
+                <input id="farmerDeposit" type="number" min="0" step="1" inputmode="numeric" />
+                <small>Nhập 0 nếu bạn không yêu cầu đặt cọc.</small>
+              </div>
+              <p id="seasonCapacity"></p>
               <div class="actions wide local-style-0">
-                <button class="btn primary" id="confirmContract">Xác nhận điều khoản</button>
+                <button class="btn primary" type="button" id="confirmContract">
+                  Gửi mức cọc và xác nhận
+                </button>
               </div>
             </div>
           </section>
@@ -167,6 +179,10 @@
                     placeholder="Ví dụ: chuyển ngày giao đợt 3 sang 25/11/2026"
                   ></textarea>
                 </div>
+              </div>
+              <div id="amendmentDepositField" class="field" hidden>
+                <label for="amendmentDeposit">Mức cọc đề xuất mới (VND)</label>
+                <input id="amendmentDeposit" type="number" min="0" step="1" inputmode="numeric" />
               </div>
               <div class="actions end">
                 <button class="btn" id="clearTerms">Xóa nội dung</button>
@@ -393,6 +409,13 @@
               <form id="terminationForm">
                 <div class="grid two">
                   <div class="field">
+                    <label for="terminationKind">Hình thức xử lý *</label>
+                    <select id="terminationKind" required>
+                      <option value="Agreement">Chấm dứt theo thỏa thuận</option>
+                      <option value="Violation">Yêu cầu xem xét vi phạm</option>
+                    </select>
+                  </div>
+                  <div class="field">
                     <label for="terminationReason"> Lý do * </label>
                     <textarea
                       id="terminationReason"
@@ -412,11 +435,13 @@
                     <input
                       accept=".pdf,.jpg,.jpeg,.png"
                       id="terminationEvidence"
-                      multiple=""
-                      required=""
                       type="file"
                     />
                     <small aria-live="polite" class="files"> </small>
+                  </div>
+                  <div class="field" id="terminationRefundField">
+                    <label for="terminationRefund">Tiền cọc đề xuất hoàn (VND)</label>
+                    <input id="terminationRefund" type="number" step="1" min="0" inputmode="numeric" />
                   </div>
                   <div class="summary">
                     <strong> Kết quả xem xét </strong>
@@ -430,6 +455,16 @@
                   </button>
                 </div>
               </form>
+              <div id="terminationDecision" hidden>
+                <div class="field">
+                  <label for="terminationDecisionReason">Lý do phản hồi</label>
+                  <textarea id="terminationDecisionReason" maxlength="500"></textarea>
+                </div>
+                <div class="actions end">
+                  <button class="btn" type="button" id="rejectTermination">Từ chối đề nghị</button>
+                  <button class="btn primary" type="button" id="acceptTermination">Đồng ý chấm dứt</button>
+                </div>
+              </div>
             </div>
           </section>
         </section>

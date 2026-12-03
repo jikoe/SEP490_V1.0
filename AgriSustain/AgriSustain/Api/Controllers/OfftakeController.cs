@@ -32,9 +32,21 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         [FromQuery] bool submit = false) =>
         ToActionResult(await service.UpdateDraftAsync(id, version, request, submit, ct));
 
+    [HttpPost("contracts/{id:long}/versions/{version:int}/close")]
+    public async Task<IActionResult> Close(long id, int version, CancellationToken ct) =>
+        ToActionResult(await service.CloseRejectedAsync(id, version, ct));
+
     [HttpPost("contracts/{id:long}/cancellation")]
     public async Task<IActionResult> Cancel(long id, CancellationToken ct) =>
         ToActionResult(await service.CancelAsync(id, ct));
+
+    [HttpPost("contracts/{id:long}/versions/{versionNo:int}/farmer-deposit/confirm")]
+    public async Task<IActionResult> ConfirmFarmerDeposit(long id, int versionNo, CancellationToken ct) =>
+        ToActionResult(await service.ConfirmFarmerDepositAsync(id, versionNo, ct));
+
+    [HttpPost("contracts/{id:long}/termination")]
+    public async Task<IActionResult> RequestTermination(long id, TerminateContractRequest request,
+        CancellationToken ct) => ToActionResult(await service.RequestTerminationAsync(id, request, ct));
 
     [HttpPost("contracts/{id:long}/deposit")]
     public async Task<IActionResult> Deposit(long id, [FromServices] IPaymentQrProvider qrProvider,
@@ -65,6 +77,26 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
     public async Task<IActionResult> DecideDiscrepancy(long id, long shipmentId, long ticketId,
         OfftakeDiscrepancyDecision request, CancellationToken ct) =>
         ToActionResult(await service.DecideDiscrepancyAsync(id, shipmentId, ticketId, request, ct));
+
+    [HttpPost("contracts/{id:long}/termination/decision")]
+    public async Task<IActionResult> DecideTermination(long id, [FromBody] OfftakeTerminationDecision request,
+        CancellationToken ct) =>
+        ToActionResult(await service.DecideTerminationAsync(id, request, ct));
+
+    [HttpGet("contracts/{id:long}/termination/evidence")]
+    public async Task<IActionResult> TerminationEvidence(long id, [FromServices] IOfftakeRepository repository,
+        [FromServices] IFarmerComplaintFiles files, CancellationToken ct)
+    {
+        var termination = await repository.FindTerminationRequestAsync(actor.UserId, id, ct);
+        var path = termination is null || string.IsNullOrWhiteSpace(termination.EvidenceUrl)
+            ? null : files.Resolve(termination.RequestedByUserId, termination.EvidenceUrl);
+        if (path is null) return NotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        return PhysicalFile(path, Path.GetExtension(path) switch
+        {
+            ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", _ => "application/pdf"
+        });
+    }
 
     [HttpPost("contracts/{id:long}/evidence")]
     [RequestSizeLimit(6 * 1024 * 1024)]

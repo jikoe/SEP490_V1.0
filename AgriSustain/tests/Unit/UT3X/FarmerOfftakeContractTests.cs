@@ -117,6 +117,10 @@ public sealed class FarmerOfftakeContractTests
     [InlineData("excess-commitment", "MSG120")]
     [InlineData("early", null)]
     [InlineData("not-effective", "MSG120")]
+    [InlineData("resolved-shortage", null)]
+    [InlineData("unresolved-shortage", "MSG120")]
+    [InlineData("replacement-in-transit", "MSG120")]
+    [InlineData("no-shortage", "MSG120")]
     public void UT_FAR_08_005_DispatchEligibility(string condition, string? expected)
     {
         var f = new Fixture();
@@ -161,9 +165,29 @@ public sealed class FarmerOfftakeContractTests
             case "excess-commitment": request.BatchQuantities = [new(3, 11)]; break;
             case "early": f.Milestone.DueDate = today.AddDays(1); break;
             case "not-effective": f.Context.Contract.ValidFrom = today.AddDays(1); break;
+            case "resolved-shortage":
+            case "unresolved-shortage":
+            case "replacement-in-transit":
+            case "no-shortage":
+                f.Milestone.DeliveredQuantity = condition == "replacement-in-transit" ? 12 : 10;
+                f.Milestone.AcceptedQuantity = condition == "no-shortage" ? 10 : 8;
+                var shipment = new Shipment();
+                shipment.ShipmentItems.Add(new()
+                {
+                    ShippedQuantity = 10,
+                    ReceivedQuantity = 10,
+                    AcceptedQuantity = f.Milestone.AcceptedQuantity,
+                    ReconciliationStatus = "Resolved"
+                });
+                f.Milestone.Shipments.Add(shipment);
+                if (condition == "unresolved-shortage")
+                    f.Context.Disputes.Add(new() { TicketStatus = "UnderReview" });
+                request.BatchQuantities = [new(3, 2)];
+                break;
         }
+        decimal dispatched = f.Milestone.DeliveredQuantity;
         Assert.Equal(expected, rules.ValidateDispatch(f.Context, request));
-        Assert.Equal(0, f.Milestone.DeliveredQuantity);
+        Assert.Equal(dispatched, f.Milestone.DeliveredQuantity);
         Assert.Empty(f.Context.Contract.SellerOrders);
     }
 

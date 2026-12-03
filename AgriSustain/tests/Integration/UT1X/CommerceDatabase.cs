@@ -198,7 +198,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
             {
                 FarmerProfileId = farm.FarmerProfileId,
                 ProductId = ProductId,
-                SeasonName = "Test season",
+                SeasonName = "Test season", EstimatedYield = 100,
                 CropVariety = "Test variety",
                 Status = "Harvesting",
                 YieldUnit = "kg",
@@ -345,6 +345,8 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<ICurrentActor, CurrentActor>();
         builder.Services.AddScoped<IActorContext, CurrentActor>();
         builder.Services.AddScoped<IOfftakeRepository, OfftakeRepository>();
+        builder.Services.AddScoped<IOfftakeTerminationRepository, OfftakeRepository>();
+        builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeTerminationService>();
         builder.Services.AddScoped<IOfftakeService, OfftakeService>();
         builder.Services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContractRepository>();
         builder.Services.AddSingleton<OfftakeContractRules>();

@@ -475,6 +475,9 @@ public partial class AgriSustainContext : DbContext
 
             entity.ToTable("ContractTerminationRequest", tb => tb.HasTrigger("TR_ContractTerminationRequest_Validate"));
 
+            entity.Property(e => e.RequestKind).HasMaxLength(20);
+            entity.Property(e => e.SettlementTerms).HasMaxLength(2000);
+
             entity.HasIndex(e => e.B2bcontractId, "UX_Termination_Pending")
                 .IsUnique()
                 .HasFilter("([RequestStatus]='Pending')");
@@ -489,8 +492,8 @@ public partial class AgriSustainContext : DbContext
             entity.Property(e => e.RequestedAt).HasDefaultValueSql("(sysutcdatetime())");
             entity.Property(e => e.SettlementAmount).HasColumnType("decimal(18, 2)");
 
-            entity.HasOne(d => d.B2bcontract).WithOne(p => p.ContractTerminationRequest)
-                .HasForeignKey<ContractTerminationRequest>(d => d.B2bcontractId)
+            entity.HasOne(d => d.B2bcontract).WithMany(p => p.TerminationRequests)
+                .HasForeignKey(d => d.B2bcontractId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_TerminationRequest_B2BContract");
 

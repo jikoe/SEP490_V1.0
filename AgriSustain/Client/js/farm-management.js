@@ -151,6 +151,9 @@ window.FarmUI = class FarmUI {
     const map = {
       seasonName: ["name"],
       productId: ["product"],
+      farmOrchardId: ["orchard"],
+      newOrchardName: ["newOrchardName"],
+      cycleYear: ["cycleYear"],
       cropVariety: ["variety"],
       cultivatedArea: ["area"],
       plantingDate: ["plant"],
@@ -225,6 +228,15 @@ window.FarmUI = class FarmUI {
     }
     return valid;
   }
+  seasonName(season) {
+    if (!season?.orchardName || !season.cycleYear) return season?.seasonName || "";
+    const cycle = season.orchardName + " · " + season.cycleYear;
+    return season.seasonName === cycle ? cycle : season.seasonName + " · " + cycle;
+  }
+  linkedSeasonName(record) {
+    const season = this.optionsData.seasons.find((x) => x.cropSeasonId === record.cropSeasonId);
+    return this.seasonName(season) || record.seasonName;
+  }
   filter() {
     const f = this.$("#filters");
     return {
@@ -232,6 +244,7 @@ window.FarmUI = class FarmUI {
       status: this.value(f, "filterStatus"),
       seasonId: this.value(f, "filterSeason"),
       productId: this.value(f, "filterProduct"),
+      cycleYear: this.value(f, "cycleYear"),
       from: this.value(f, "from"),
       to: this.value(f, "to"),
       page: this.page,

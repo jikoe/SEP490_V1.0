@@ -47,6 +47,15 @@ public interface IFarmerCropSeasonRepository : IFarmerManagementRepository
 
     Task<bool> NameExistsAsync(long farm, string name, long? except, CancellationToken ct);
 
+    Task<FarmOrchard?> FindOrchardAsync(long farmId, long orchardId, CancellationToken ct);
+
+    Task<bool> OrchardNameExistsAsync(long farmId, string name, CancellationToken ct);
+
+    Task<bool> CycleExistsAsync(long orchardId, int year, long? except, CancellationToken ct);
+
+    Task<IReadOnlyList<CropSeason>> OrchardCyclesAsync(
+        long farmId, long orchardId, CancellationToken ct);
+
     void Add(CropSeason season);
 
     Task SaveSeasonAsync(IUnitOfWork unit, CancellationToken ct);

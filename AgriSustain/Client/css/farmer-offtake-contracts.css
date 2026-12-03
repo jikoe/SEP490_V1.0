@@ -154,6 +154,7 @@ small {
 .wide {
   grid-column: 1 / -1;
 }
+.field[hidden], #terminationDecision[hidden] { display: none; }
 .field {
   min-width: 0;
 }

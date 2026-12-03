@@ -50,6 +50,20 @@ public sealed class WholesaleOrderServiceTests
         Assert.Equal("PendingPayment", result.Data!.PaymentStatus);
     }
 
+    [Fact]
+    public async Task ConfirmSePayWholesaleOrderAsync_UnverifiedSePay_CannotMarkOrderPaid()
+    {
+        var repo = new FakeWholesaleOrderRepository();
+        var order = new Order { OrderId = 1, OrderType = "Wholesale", OrderCode = "WS-TEST", OrderStatus = "Pending" };
+        repo.Orders.Add(order);
+
+        var result = await new WholesaleOrderService(repo).ConfirmSePayWholesaleOrderAsync(order.OrderCode, default);
+
+        Assert.Equal(409, result.StatusCode);
+        Assert.Empty(order.PaymentTransactions);
+        Assert.Empty(repo.Notifications);
+    }
+
     private sealed class FakeWholesaleOrderRepository : IWholesaleOrderRepository
     {
         public readonly Dictionary<long, Product> Products = new();
@@ -117,13 +131,6 @@ public sealed class WholesaleOrderServiceTests
         {
             var order = Orders.FirstOrDefault(o => o.OrderCode == orderCode);
             return Task.FromResult(order);
-        }
-
-        public Task AddPaymentTransactionAsync(PaymentTransaction transaction, CancellationToken cancellationToken)
-        {
-            var order = Orders.FirstOrDefault(o => o.OrderId == transaction.OrderId);
-            order?.PaymentTransactions.Add(transaction);
-            return Task.CompletedTask;
         }
 
         public Task SaveChangesAsync(CancellationToken cancellationToken)

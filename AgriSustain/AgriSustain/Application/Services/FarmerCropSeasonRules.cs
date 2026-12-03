@@ -24,6 +24,20 @@ public sealed class FarmerCropSeasonRules(TimeProvider clock)
             FarmManagementMessages.MSG92,
             "estimatedHarvestDate"
         );
+        if (input.CycleYear is { } year)
+        {
+            FarmState.Require(
+                year is >= 1 and <= 9999 && input.PlantingDate != default
+                    && input.PlantingDate.Year == year,
+                FarmManagementMessages.CycleStart,
+                "plantingDate"
+            );
+            FarmState.Require(
+                input.EstimatedHarvestDate.Year == year,
+                FarmManagementMessages.MSG92,
+                "estimatedHarvestDate"
+            );
+        }
         _ = FarmState.ConvertUnit(input.EstimatedYield, input.YieldUnit, product.Unit);
         if (current is null)
             return;
@@ -38,7 +52,10 @@ public sealed class FarmerCropSeasonRules(TimeProvider clock)
             || current.ContractLines.Count > 0
         )
             FarmState.Require(
-                current.ProductId == input.ProductId,
+                current.ProductId == input.ProductId
+                    && current.FarmOrchardId == input.FarmOrchardId
+                    && current.CycleYear == input.CycleYear
+                    && string.IsNullOrWhiteSpace(input.NewOrchardName),
                 FarmManagementMessages.MSG130,
                 "productId"
             );
@@ -55,16 +72,21 @@ public sealed class FarmerCropSeasonRules(TimeProvider clock)
 
     public void ValidateStageChange(CropSeason season, string nextStage)
     {
-        string expected = FarmState.Stage(season.Status) switch
+        var perennial = season.CycleYear.HasValue;
+        var expected = (FarmState.Stage(season.Status), perennial) switch
         {
-            "Planned" => "Planting",
-            "Planting" => "Growing",
-            "Growing" => "Harvesting",
+            ("Planned", false) => "Planting",
+            ("Planting", false) => "Growing",
+            ("Growing", false) => "Harvesting",
+            ("Planned", true) => "Caring",
+            ("Caring", true) => "Harvesting",
+            ("Harvesting", true) => "PostHarvestCare",
             _ => "",
         };
         FarmState.Require(expected != "" && expected == nextStage, FarmManagementMessages.MSG131);
         FarmState.Require(
-            nextStage != "Planting" || season.PlantingDate <= FarmState.Today(clock),
+            nextStage is not ("Planting" or "Caring")
+                || season.PlantingDate <= FarmState.Today(clock),
             FarmManagementMessages.StageDate,
             "nextStage"
         );
@@ -75,26 +97,47 @@ public sealed class FarmerCropSeasonRules(TimeProvider clock)
             .HarvestBatches.Where(x => x.StockEnteredAt.HasValue && x.ActualHarvestDate.HasValue)
             .Sum(x => FarmState.ConvertUnit(x.HarvestYield, season.Product.Unit, season.YieldUnit));
 
-    public void ReconcileHarvest(CropSeason season, SeasonActionRequest request, bool cancellation)
+    public decimal ReconcileHarvest(CropSeason season, SeasonActionRequest request, bool cancellation)
     {
         FarmState.Require(
-            !FarmState.Closed(season.Status) && (cancellation || season.Status == "Harvesting"),
+            !FarmState.Closed(season.Status)
+                && (cancellation || season.Status == "Harvesting"
+                    || (season.CycleYear.HasValue && season.Status == "PostHarvestCare")),
             FarmManagementMessages.MSG131
         );
-        FarmState.Amount(request.ActualYield, "actualYield", !cancellation);
+        var actual = RecordedYield(season);
+        if (request.ActualYield is { } submitted)
+        {
+            FarmState.Require(
+                cancellation ? submitted >= 0 : submitted > 0,
+                FarmManagementMessages.Quantity,
+                "actualYield"
+            );
+            FarmState.Require(
+                submitted == actual,
+                FarmManagementMessages.Completion,
+                "actualYield"
+            );
+        }
         FarmState.Require(
-            request.ActualYield == RecordedYield(season),
-            FarmManagementMessages.Completion,
+            (cancellation ? actual >= 0 : actual > 0) && actual < 1000000000000000m,
+            FarmManagementMessages.ActualHarvest,
             "actualYield"
         );
         if (!cancellation)
+        {
+            var latest = season.HarvestBatches.Where(x => x.StockEnteredAt.HasValue)
+                .Max(x => x.ActualHarvestDate);
             FarmState.Require(
-                request.CompletionDate.HasValue
-                    && request.CompletionDate >= season.PlantingDate
-                    && request.CompletionDate <= FarmState.Today(clock),
+                request.CompletionDate is { } date
+                    && FarmState.InSeason(season, date)
+                    && date <= FarmState.Today(clock)
+                    && (!latest.HasValue || date >= latest.Value),
                 FarmManagementMessages.Completion,
                 "completionDate"
             );
+        }
+        return actual;
     }
 
     public void ProtectCommitments(

@@ -63,7 +63,9 @@
           <div class="offtake-heading offtake-detail-toolbar">
             <h2 id="tracking-detail-title">Chi tiết theo dõi</h2>
             <div class="offtake-actions">
+              <button id="close-rejected-proposal" class="offtake-button" type="button" hidden>Đóng đề xuất bị từ chối</button>
               <a id="edit-offtake-revision" class="offtake-button" hidden>Chỉnh sửa và gửi lại</a>
+              <a id="open-offtake-termination" class="offtake-button" hidden>Chấm dứt hợp đồng</a>
               <button type="button" id="pay-offtake-deposit" class="primary" hidden>Đặt cọc</button>
               <button type="button" id="download-offtake" hidden>Tải xuống PDF</button>
               <form method="dialog"><button type="submit" aria-label="Đóng chi tiết">Đóng</button></form>
@@ -82,13 +84,13 @@
         </dialog>
         <dialog class="offtake-detail offtake-cancel-dialog" id="contract-cancel"
           aria-labelledby="contract-cancel-title" aria-describedby="contract-cancel-description">
-          <h2 id="contract-cancel-title">Hủy hợp đồng</h2>
+          <h2 id="contract-cancel-title">Rút đề xuất</h2>
           <p id="contract-cancel-description"></p>
           <p id="contract-cancel-notice" class="offtake-notice" role="status" hidden></p>
           <form method="dialog" class="offtake-actions">
             <button type="submit" id="contract-cancel-back" autofocus>Quay lại</button>
             <button type="button" id="contract-cancel-confirm" class="offtake-danger">
-              Xác nhận hủy
+              Xác nhận rút đề xuất
             </button>
           </form>
         </dialog>

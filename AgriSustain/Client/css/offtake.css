@@ -17,6 +17,15 @@
 }
 .offtake .offtake-button:hover { background: #055335; }
 .offtake-card { padding: 17px; margin-bottom: 14px; min-width: 0; }
+.offtake .offtake-termination-page { max-width: 900px; }
+.offtake-termination-page h1 { margin-bottom: 16px; }
+.offtake-termination-page .offtake-heading { flex-wrap: wrap; }
+.offtake-termination-page #termination-request form { margin-top: 14px; }
+.offtake-termination-page #termination-request fieldset {
+  min-width: 0; margin: 0 0 14px; padding: 10px 12px; border: 1px solid #d2e1e4; border-radius: 7px;
+}
+.offtake-termination-page #termination-request textarea { min-height: 84px; }
+.offtake-termination-page #termination-request [role="status"]:empty { margin: 0; }
 .offtake-card section[data-step] > h2 { padding-bottom: 12px; border-bottom: 1px solid #e4eeea; }
 .offtake-wizard {
   display: grid; grid-template-columns: minmax(155px, .66fr) minmax(0, 2.25fr) minmax(220px, 1.05fr);

@@ -131,6 +131,10 @@ a {
 .field {
   min-width: 0;
 }
+.field[hidden],
+.btn[hidden] {
+  display: none;
+}
 .field label,
 .block-label {
   font-weight: 650;

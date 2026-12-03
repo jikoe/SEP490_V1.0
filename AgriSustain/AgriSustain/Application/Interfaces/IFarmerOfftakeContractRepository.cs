@@ -8,6 +8,7 @@ public sealed class OfftakeContext
 {
     public int CompletedContractCount { get; init; }
     public bool NotificationFailed { get; init; }
+    public ContractTerminationReview? SupportReview { get; init; }
     public required B2bcontract Contract { get; init; }
     public required List<CropSeason> Seasons { get; init; }
     public required List<HarvestBatch> Batches { get; init; }
@@ -18,6 +19,7 @@ public sealed class OfftakeContext
     public required List<DisputeTicket> Disputes { get; init; }
     public required List<RefundTransaction> Refunds { get; init; }
     public required List<User> Reviewers { get; init; }
+    public List<long> FinanceUsers { get; init; } = [];
 }
 
 public interface IFarmerOfftakeContractRepository

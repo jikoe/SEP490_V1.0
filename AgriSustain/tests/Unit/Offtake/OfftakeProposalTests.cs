@@ -20,7 +20,7 @@ public sealed class OfftakeProposalTests
     }
 
     [Fact]
-    public async Task CalculatesDepositFromContractTotalOnCreateAndUpdate()
+    public async Task BuyerProposalCannotSetOrReplaceTheStoredDeposit()
     {
         var store = new OfftakeTestStore();
         var service = store.Service();
@@ -28,13 +28,17 @@ public sealed class OfftakeProposalTests
 
         var created = await service.ProposeAsync(proposal, default, draft: true);
         Assert.True(created.Success, created.Message);
-        Assert.Equal(10m, store.Contract!.DepositAmount);
+        Assert.Equal(0m, store.Contract!.DepositAmount);
+        Assert.Equal(0m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
+
+        store.Contract.DepositAmount = 15;
+        Assert.Equal(15m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
 
         var updated = await service.UpdateDraftAsync(created.Data!.Id, 1,
-            proposal with { UnitPrice = 105m, DepositAmount = 0 }, true, default);
+            proposal with { UnitPrice = 105m, DepositAmount = 27 }, true, default);
         Assert.True(updated.Success, updated.Message);
-        Assert.Equal(11m, store.Contract.DepositAmount);
-        Assert.Equal(11m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
+        Assert.Equal(15m, store.Contract.DepositAmount);
+        Assert.Equal(15m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
             store.Contract.ContractVersions.Single().LineSnapshotJson!)!.DepositAmount);
     }
 
@@ -164,13 +168,15 @@ public sealed class OfftakeProposalTests
         var proposal = Proposal();
 
         var created = await service.ProposeAsync(proposal, default);
-        var repeated = await service.ProposeAsync(proposal with { DepositAmount = 0 }, default);
+        var repeated = await service.ProposeAsync(proposal, default);
         var changed = await service.ProposeAsync(proposal with { Quantity = 12 }, default);
+        var changedDeposit = await service.ProposeAsync(proposal with { DepositAmount = 0 }, default);
 
         Assert.Equal(201, created.StatusCode);
         Assert.StartsWith("MSG34", created.Message);
         Assert.Equal(created.Data, repeated.Data);
         Assert.Equal(409, changed.StatusCode);
+        Assert.Equal(created.Data, changedDeposit.Data);
         var contract = Assert.IsType<B2bcontract>(store.Contract);
         Assert.Equal("PendingApproval", contract.Status);
         var version = Assert.Single(contract.ContractVersions);
@@ -226,6 +232,29 @@ public sealed class OfftakeProposalTests
         Assert.Equal(0, store.Commits);
     }
 
+    [Theory]
+    [InlineData(0, 3, 10)]
+    [InlineData(15, 3, 10)]
+    [InlineData(7, 8, 10)]
+    [InlineData(7, 3, 1501)]
+    public async Task SubmissionRejectsInvalidDeadlinesOrCapacity(int replyDays, int depositDays, int quantity)
+    {
+        var store = new OfftakeTestStore();
+        var result = await store.Service().ProposeAsync(Proposal() with {
+            ReplyDays = replyDays, DepositDays = depositDays, Quantity = quantity
+        }, default);
+        Assert.False(result.Success);
+        Assert.Null(store.Contract);
+    }
+
+    [Fact]
+    public void DepositDeadlineSkipsWeekendAndEndsBeforeDelivery()
+    {
+        var friday = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(new DateOnly(2026, 12, 9), OfftakeContractRules.DepositDueDate(friday, 3, new(2026, 12, 20)));
+        Assert.Equal(new DateOnly(2026, 12, 6), OfftakeContractRules.DepositDueDate(friday, 3, new(2026, 12, 7)));
+    }
+
     private static OfftakeProposalRequest Proposal() => new(
         Guid.NewGuid(), 1, 2, 10, 10000, new DateOnly(2026, 11, 9),
         new DateOnly(2026, 12, 30), new DateOnly(2026, 12, 25),
@@ -257,7 +286,7 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
 
     public Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId,
         CancellationToken ct) => Task.FromResult<OfftakeProduct?>(
-            ProductAvailable ? new(productId, farmerId, "Nhà cung cấp", "Gạo", "Ngũ cốc", "kg", null) : null);
+            ProductAvailable ? new(productId, farmerId, "Nhà cung cấp", "Gạo", "Ngũ cốc", "kg", null) { AvailableQuantity = 1500, MinimumQuantity = 1 } : null);
 
     public Task<B2bcontract?> FindSubmissionAsync(long buyerId, string code,
         CancellationToken ct) => Task.FromResult(Contract?.ContractNumber == code ? Contract : null);

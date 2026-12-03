@@ -23,6 +23,12 @@ public partial class ContractVersion
 
     public DateTime CreatedAt { get; set; }
 
+    public DateTime? ResponseDueAtUtc { get; set; }
+
+    public decimal? FarmerProposedDeposit { get; set; }
+
+    public DateTime? ReplyByUtc { get; set; }
+
     public string? FeedbackReason { get; set; }
 
     public virtual B2bcontract B2bcontract { get; set; } = null!;

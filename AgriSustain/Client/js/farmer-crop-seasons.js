@@ -34,15 +34,54 @@ document.addEventListener("DOMContentLoaded", () => {
     list.forEach((x) => s.add(new Option(x, x)));
     s.value = value || p?.unit || "";
   }
+  const yieldFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 9 });
+  const yieldText = (value, unit) => yieldFormat.format(value) + " " + unit;
+
+  function orchardOptions(selected) {
+    ui.options(
+      named(f, "orchard"),
+      ui.optionsData.orchards || [],
+      "farmOrchardId",
+      (orchard) => orchard.name,
+      "Chọn vườn",
+    );
+    named(f, "orchard").add(new Option("Thêm vườn mới", "new"));
+    named(f, "orchard").value = selected ?? "";
+  }
+
   function sync() {
     const planned = !current || current.status === "Planned";
     for (const e of f.elements)
       if (["INPUT", "SELECT"].includes(e.tagName) && e.name !== "status") e.disabled = !planned;
     f.querySelector("[type=submit]").disabled = !planned;
-    $("#planting").disabled = !current || current.status !== "Planned";
-    $("#growing").disabled = !current || current.status !== "Planting";
-    $("#harvesting").disabled = !current || current.status !== "Growing";
-    complete.querySelector("[type=submit]").disabled = !current || current.status !== "Harvesting";
+    const perennial = ui.value(f, "kind") === "perennial";
+    const newOrchard = perennial && ui.value(f, "orchard") === "new";
+    for (const [id, visible] of [
+      ["orchard", perennial],
+      ["cycleYear", perennial],
+      ["newOrchardName", newOrchard],
+    ]) {
+      const input = named(f, id);
+      input.closest(".field").hidden = !visible;
+      input.disabled = !visible || !planned;
+    }
+    f.querySelector('label[for="plant"]').textContent = perennial
+      ? "Ngày bắt đầu chăm sóc *"
+      : "Ngày trồng *";
+    const status = current?.status;
+    for (const [id, visible, allowedFrom] of [
+      ["planting", !perennial, "Planned"],
+      ["growing", !perennial, "Planting"],
+      ["careStart", perennial, "Planned"],
+      ["harvesting", true, perennial ? "Caring" : "Growing"],
+      ["postCare", perennial, "Harvesting"],
+    ]) {
+      const button = $("#" + id);
+      button.hidden = !current || !visible;
+      button.disabled = !status || status !== allowedFrom || saving || ui.busy;
+    }
+    complete.querySelector("[type=submit]").disabled =
+      !["Harvesting", "PostHarvestCare"].includes(status) || saving || ui.busy;
     cancel.querySelector("[type=submit]").disabled =
       !current || ["Completed", "Cancelled", "Crop Failure"].includes(current.status);
   }
@@ -65,23 +104,31 @@ document.addEventListener("DOMContentLoaded", () => {
           `<p><a href="harvest-batches.html?id=${x.harvestBatchId}">${ui.escape(x.batchCode)}</a> · ${ui.date(x.actualHarvestDate)} · ${ui.number(x.quantity)} ${ui.escape(x.unit)}</p>`,
       )
       .join("");
+    const history = (current?.orchardHistory || []).map((cycle) => `
+      <tr><td>${cycle.cycleYear}</td><td>${ui.escape(ui.m.stage[cycle.status] || cycle.status)}</td>
+        <td>${ui.escape(yieldText(cycle.estimatedYield, cycle.unit))}</td>
+        <td>${ui.escape(yieldText(cycle.actualYield, cycle.unit))}</td></tr>`).join("");
+    const yearTable = history ? `<h3>Lịch sử sản lượng theo năm</h3>
+      <div class="table-wrap"><table><thead><tr>
+      <th>Năm</th><th>Giai đoạn</th><th>Dự kiến</th><th>Thực tế</th>
+      </tr></thead><tbody>${history}</tbody></table></div>` : "";
     $("#seasonHistory").innerHTML = /* HTML */ `<p>
         Nhật ký: ${current?.logCount || 0} hoạt động · Tổng lô đã thu hoạch:
-        ${ui.number(current?.recordedHarvestYield)} ${ui.escape(current?.yieldUnit || "")}
+        ${current ? ui.escape(yieldText(current.recordedHarvestYield, current.yieldUnit)) : "—"}
       </p>
-      ${activities}${batches}${ui.history(current?.history || [])}`;
+      ${yearTable}${activities}${batches}${ui.history(current?.history || [])}`;
     $("#closeSeasonTitle").textContent = current
       ? `${current.seasonName} · ${ui.m.stage[current.status]}`
       : ui.m.selectRecord;
     $("#harvestSummary").textContent = current
-      ? `Tổng các lô thực tế: ${ui.number(current.recordedHarvestYield)} ${current.yieldUnit}. Hoàn thành mùa vụ không làm tăng tồn kho.`
+      ? "Sản lượng được tính từ số lượng ban đầu của các lô đã ghi nhận."
       : ui.m.selectRecord;
     ui.fill(complete, {
-      completion: "",
-      actual: "",
-      batchTotal: current ? `${ui.number(current.recordedHarvestYield)} ${current.yieldUnit}` : "—",
+      completion: current?.actualHarvestDate || "",
+      actual: current ? yieldText(current.recordedHarvestYield, current.yieldUnit) : "—",
+      batchTotal: current ? current.harvestBatches.length : "—",
     });
-    ui.fill(cancel, { realized: "", outcome: "", reason: "" });
+    ui.fill(cancel, { realized: named(complete, "actual").value, outcome: "", reason: "" });
     cancel.querySelector("input[type=file]").value = "";
     sync();
   }
@@ -92,11 +139,14 @@ document.addEventListener("DOMContentLoaded", () => {
     ui.clearErrors(complete);
     ui.clearErrors(cancel);
     products();
+    orchardOptions(record?.farmOrchardId);
     ui.fill(
       f,
       record
         ? {
             name: record.seasonName,
+            kind: record.cycleYear ? "perennial" : "seasonal",
+            cycleYear: record.cycleYear,
             product: record.productId,
             variety: record.cropVariety,
             area: record.cultivatedArea,
@@ -107,6 +157,8 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         : {
             name: "",
+            kind: "seasonal",
+            cycleYear: ui.optionsData.today?.slice(0, 4),
             product: "",
             variety: "",
             area: "",
@@ -141,18 +193,16 @@ document.addEventListener("DOMContentLoaded", () => {
             (s) =>
               /* HTML */ `<tr>
                 <td>
-                  <strong>${ui.escape(s.seasonName)}</strong><br />${ui.escape(s.productName)} ·
+                  <strong>${ui.escape(ui.seasonName(s))}</strong><br />${ui.escape(s.productName)} ·
                   ${ui.escape(s.cropVariety)}
                 </td>
                 <td>${ui.number(s.cultivatedArea)} ha</td>
                 <td>
-                  Trồng: ${ui.date(s.plantingDate)}<br />Dự kiến: ${ui.date(s.estimatedHarvestDate)}
+                  ${s.cycleYear ? "Chăm sóc" : "Trồng"}: ${ui.date(s.plantingDate)}<br />Dự kiến: ${ui.date(s.estimatedHarvestDate)}
                 </td>
                 <td>
                   Ước tính ${ui.number(s.estimatedYield)} ${ui.escape(s.yieldUnit)}<br />Thực tế:
-                  ${s.actualYield === null
-                    ? "chưa chốt"
-                    : ui.number(s.actualYield) + " " + ui.escape(s.yieldUnit)}
+                  ${ui.escape(yieldText(s.recordedHarvestYield, s.yieldUnit))}
                 </td>
                 <td><span class="pill">${ui.escape(ui.m.stage[s.status] || s.status)}</span></td>
                 <td>
@@ -189,6 +239,17 @@ document.addEventListener("DOMContentLoaded", () => {
     },
   };
   $("#newSeason").onclick = () => open(null);
+  named(f, "kind").onchange = sync;
+  named(f, "orchard").onchange = () => {
+    const orchard = (ui.optionsData.orchards || []).find(
+      (item) => String(item.farmOrchardId) === ui.value(f, "orchard"),
+    );
+    if (orchard) {
+      named(f, "product").value = orchard.productId;
+      units();
+    }
+    sync();
+  };
   named(f, "product").onchange = () => units();
   $("#rows").onclick = (e) => {
     const b = e.target.closest("[data-open],[data-close]");
@@ -198,7 +259,12 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     if (saving || !ui.validate(f)) return;
     if (current && current.status !== "Planned") return ui.notice(ui.m.MSG131, true);
+    const perennial = ui.value(f, "kind") === "perennial";
+    const orchard = perennial ? ui.value(f, "orchard") : "";
     const body = {
+      farmOrchardId: orchard && orchard !== "new" ? Number(orchard) : null,
+      newOrchardName: orchard === "new" ? ui.value(f, "newOrchardName") : null,
+      cycleYear: perennial ? Number(ui.value(f, "cycleYear")) : null,
       seasonName: ui.value(f, "name"),
       productId: Number(ui.value(f, "product")),
       cropVariety: ui.value(f, "variety"),
@@ -215,6 +281,15 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const saved = await ui.command(current ? "/" + current.cropSeasonId : "", body, f, "plan");
       if (saved) {
+        if (saved.farmOrchardId
+          && !(ui.optionsData.orchards || []).some((x) => x.farmOrchardId === saved.farmOrchardId)) {
+          ui.optionsData.orchards ||= [];
+          ui.optionsData.orchards.push({
+            farmOrchardId: saved.farmOrchardId,
+            name: saved.orchardName,
+            productId: saved.productId,
+          });
+        }
         open(saved);
         await load(true);
         if (isNew) ui.go("list");
@@ -228,6 +303,8 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const [id, next] of [
     ["planting", "Planting"],
     ["growing", "Growing"],
+    ["careStart", "Caring"],
+    ["postCare", "PostHarvestCare"],
     ["harvesting", "Harvesting"],
   ])
     $("#" + id).onclick = async () => {
@@ -252,7 +329,6 @@ document.addEventListener("DOMContentLoaded", () => {
       "/" + current.cropSeasonId + "/complete",
       {
         completionDate: ui.value(complete, "completion"),
-        actualYield: Number(ui.value(complete, "actual")),
         version: current.version,
       },
       complete,
@@ -276,7 +352,6 @@ document.addEventListener("DOMContentLoaded", () => {
         {
           outcome: ui.value(cancel, "outcome"),
           reason: ui.value(cancel, "reason"),
-          actualYield: Number(ui.value(cancel, "realized")),
           evidenceUrls: proof,
           version: current.version,
         },

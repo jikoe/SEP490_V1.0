@@ -146,6 +146,10 @@ public sealed class ContractPaymentRepository(
             return false;
 
         var isDeposit = ContractPaymentRules.IsDeposit(line.MilestoneType);
+        if (isDeposit && contract.DepositDueAtUtc <= write.Now)
+        {
+            return false;
+        }
         string oldStatus = line.PaymentStatus;
         line.PaidAmount = write.NewPaidAmount;
         line.PaymentStatus = write.NewLineStatus;
@@ -183,7 +187,9 @@ public sealed class ContractPaymentRepository(
         }
 
         // DBR-48: the invoice of the line follows its payment status.
-        var invoices = await db.Invoices.Where(i => i.ContractMilestoneId == write.LineId)
+        var invoices = await db.Invoices.Where(i => i.ContractMilestoneId == write.LineId
+                && (!i.InvoiceNumber.StartsWith("OFT-INV-")
+                    || i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid"))
             .ToListAsync(cancellationToken);
         foreach (var invoice in invoices)
         {
@@ -199,6 +205,12 @@ public sealed class ContractPaymentRepository(
         if (write.ActivateContract && contract.Status == "AwaitingDeposit")
         {
             contract.Status = "Active";
+            var recipients = await db.B2bcontracts.Where(c => c.B2bcontractId == write.ContractId)
+                .Select(c => new { Farmer = c.FarmerProfile.UserId, Buyer = c.WholesaleBuyerProfile.UserId })
+                .SingleAsync(cancellationToken);
+            db.Notifications.AddRange(OfftakeContractNotices.Create(contract,
+                [recipients.Farmer, recipients.Buyer], "MSG153",
+                $"deposit-paid:{write.ContractId}:{contract.CurrentVersionNo}", write.Now));
         }
 
         db.AuditLogs.Add(new AuditLog
@@ -332,7 +344,7 @@ public sealed class ContractPaymentRepository(
             .Select(c => new ContractRecord(c.B2bcontractId, c.ContractNumber, c.Status,
                 c.WholesaleBuyerProfile.UserId, c.WholesaleBuyerProfile.CompanyName,
                 c.WholesaleBuyerProfile.User.Email, c.FarmerProfile.UserId, c.FarmerProfile.FarmName,
-                c.FarmerProfile.User.Email))
+                c.FarmerProfile.User.Email) { DepositDueAtUtc = c.DepositDueAtUtc })
             .ToListAsync(cancellationToken);
         if (heads.Count == 0) return [];
 

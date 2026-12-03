@@ -20,11 +20,13 @@ public sealed class ContractTermsResponseRequest : ContractActionRequest
 {
     public int VersionNo { get; set; }
     public long? CropSeasonId { get; set; }
+    public decimal? DepositAmount { get; set; }
 }
 
 public sealed class AmendContractRequest : ContractActionRequest
 {
     public string ProposedChanges { get; set; } = "";
+    public decimal? DepositAmount { get; set; }
 }
 
 public sealed class DispatchContractDeliveryRequest : ContractActionRequest
@@ -53,8 +55,16 @@ public sealed class ContractDiscrepancyResponseRequest : ContractActionRequest
 
 public sealed class TerminateContractRequest : ContractActionRequest
 {
+    public string? RequestKind { get; set; }
     public string? SettlementProposal { get; set; }
+    public decimal? RefundAmount { get; set; }
     public List<string> Evidence { get; set; } = [];
+}
+
+public sealed class RespondToTerminationRequest : ContractActionRequest
+{
+    public long TerminationRequestId { get; set; }
+    public bool Accept { get; set; }
 }
 
 public sealed record ContractActionResult(

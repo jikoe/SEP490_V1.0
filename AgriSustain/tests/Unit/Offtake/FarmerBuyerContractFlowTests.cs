@@ -106,6 +106,7 @@ public sealed class FarmerBuyerContractFlowTests
         }, default);
         Assert.True(amendment.IsSuccess, amendment.Error?.Message);
         var farmerVersion = store.Current;
+        store.Contract.DepositAmount = 25000;
         if (legacyFarmerConfirmation)
             farmerVersion.ContractSignatures.Add(new ContractSignature
             {
@@ -121,7 +122,9 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal(reason, draft.RevisionReason);
         Assert.Equal(requestedChanges, draft.RevisionChanges);
         Assert.DoesNotContain(requestedChanges, draft.Proposal.DeliveryTerms!);
-        var revised = draft.Proposal with { Quantity = 12, UnitPrice = 11000, PaymentTerms = "Thanh toán trong 7 ngày." };
+        Assert.Equal(25000, draft.Proposal.DepositAmount);
+        var revised = draft.Proposal with { Quantity = 12, UnitPrice = 11000, DepositAmount = 0,
+            PaymentTerms = "Thanh toán trong 7 ngày." };
         Assert.Equal(409, (await store.Buyer.UpdateDraftAsync(10, draft.Version, revised, false, default)).StatusCode);
         Assert.Equal(409, (await store.Buyer.UpdateDraftAsync(10, draft.Version,
             revised with { ProductId = 3 }, true, default)).StatusCode);
@@ -138,7 +141,7 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Equal(10, Assert.Single(farmerVersion.ContractLines).CommittedQuantity);
         Assert.Equal(12, Assert.Single(store.Current.ContractLines).CommittedQuantity);
         Assert.Equal(132000, store.Milestone.Amount);
-        Assert.Equal(13200, store.Contract.DepositAmount);
+        Assert.Equal(25000, store.Contract.DepositAmount);
         Assert.Equal(revised.PaymentTerms, store.Contract.PaymentTerms);
         Assert.True((await store.Buyer.UpdateDraftAsync(10, draft.Version, revised, true, default)).Success);
         Assert.Equal(3, store.Contract.ContractVersions.Count);
@@ -200,17 +203,30 @@ public sealed class FarmerBuyerContractFlowTests
     public async Task RequiredDeposit_BlocksDispatchUntilVerified()
     {
         var store = new FlowStore();
-        await store.Submit();
+        await store.Submit(deposit: 35000);
         var confirmed = await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default);
         Assert.True(confirmed.IsSuccess, confirmed.Error?.Message);
         Assert.Equal("AwaitingDeposit", store.Contract.Status);
         var deposit = Assert.Single(store.Current.ContractMilestones, m => m.MilestoneType == "Deposit");
-        Assert.Equal(10000, deposit.Amount);
-        Assert.Equal(90000, store.Milestone.Amount);
+        Assert.Equal(35000, deposit.Amount);
+        Assert.Equal(65000, store.Milestone.Amount);
         var result = await store.Farmer.DispatchDeliveryAsync(7, 10, store.Dispatch(), default);
         Assert.False(result.IsSuccess);
         Assert.Empty(store.Contract.SellerOrders);
         Assert.Equal(100, store.Batch.AvailableQuantity);
+    }
+
+    [Fact]
+    public async Task ZeroDeposit_ActivatesOnConfirmationWithoutADepositMilestone()
+    {
+        var store = new FlowStore();
+        await store.Submit(deposit: 0);
+
+        var confirmed = await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default);
+
+        Assert.True(confirmed.IsSuccess, confirmed.Error?.Message);
+        Assert.Equal("Active", store.Contract.Status);
+        Assert.Equal(100000, Assert.Single(store.Current.ContractMilestones).Amount);
     }
 
     [Fact]
@@ -228,6 +244,54 @@ public sealed class FarmerBuyerContractFlowTests
         Assert.Single(store.Current.ContractSignatures);
     }
 
+    [Fact]
+    public async Task RejectionPreservesHistoryAndAllowsThreeResubmissionsThenClose()
+    {
+        var store = new FlowStore();
+        await store.Submit();
+        for (int attempt = 0; attempt <= 3; attempt++)
+        {
+            store.Contract.RejectProposal("Không đủ sản lượng theo lịch đã chọn.");
+            var draft = await store.Buyer.DraftAsync(10, default);
+            if (attempt == 3) { Assert.False(draft.Success); break; }
+            Assert.True(draft.Success, draft.Message);
+            var proposal = draft.Data!.Proposal with { Quantity = 11 + attempt, ReplyDays = 14 };
+            var resend = await store.Buyer.UpdateDraftAsync(10, draft.Data.Version, proposal, true, default);
+            Assert.True(resend.Success, resend.Message);
+            Assert.Equal("PendingApproval", store.Contract.Status);
+            Assert.Equal(14, (store.Current.ReplyByUtc!.Value - store.Current.CreatedAt).Days);
+        }
+        Assert.Equal(4, store.Contract.ContractVersions.Count);
+        Assert.False((await store.Buyer.CloseRejectedAsync(10, 1, default)).Success);
+        Assert.True((await store.Buyer.CloseRejectedAsync(10, 4, default)).Success);
+        Assert.Equal("Closed", store.Contract.Status);
+    }
+
+    [Fact]
+    public async Task ExpiredProposalCannotBeConfirmedBeforeExpiryWorkerRuns()
+    {
+        var store = new FlowStore();
+        await store.Submit();
+        store.Current.ReplyByUtc = DateTime.UtcNow.AddSeconds(-1);
+        Assert.False((await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task WithdrawnProposalCannotBeReopenedByFarmer()
+    {
+        var store = new FlowStore();
+        await store.Submit();
+        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
+        Assert.Single(store.Notices, n => n.NotificationType == "OfftakeWithdrawal");
+        var amend = await store.Farmer.RequestAmendmentAsync(7, 10, new AmendContractRequest {
+            ExpectedVersion = store.Version, RequestKey = Guid.NewGuid().ToString(),
+            Reason = "Thay đổi thời gian giao hàng.", ProposedChanges = "Giao vào cuối tuần tới."
+        }, default);
+        Assert.False(amend.IsSuccess);
+        Assert.Equal("Cancelled", store.Contract.Status);
+    }
+
     private sealed class FlowStore : IOfftakeRepository, IFarmerOfftakeContractRepository,
         IUseCaseUnitOfWork, ITransaction, IActorContext, IPersistenceErrorClassifier, IFarmerComplaintFiles
     {
@@ -242,7 +306,7 @@ public sealed class FarmerBuyerContractFlowTests
         public FarmerOfftakeContractService Farmer => new(this, new OfftakeContractRules(), this);
         public OfftakeService Buyer => new(this, this, this, this, TimeProvider.System, new AccountNotificationSettings(null));
 
-        public async Task Submit()
+        public async Task Submit(decimal deposit = 10000)
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
             var request = new OfftakeProposalRequest(Guid.NewGuid(), 1, 2, 10, 10000,
@@ -252,6 +316,7 @@ public sealed class FarmerBuyerContractFlowTests
                 "Thanh toán sau kiểm nhận.");
             var result = await Buyer.ProposeAsync(request, default);
             Assert.True(result.Success, result.Message);
+            Contract.DepositAmount = deposit;
         }
 
         public ContractTermsResponseRequest Confirmation() => new()
@@ -380,7 +445,7 @@ public sealed class FarmerBuyerContractFlowTests
 
         public Task<long?> ApprovedBuyerAsync(long userId, CancellationToken ct) => Task.FromResult<long?>(5);
         public Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId, CancellationToken ct) =>
-            Task.FromResult<OfftakeProduct?>(new(productId, farmerId, "Nông trại", "Gạo", "Ngũ cốc", "kg", null));
+            Task.FromResult<OfftakeProduct?>(new(productId, farmerId, "Nông trại", "Gạo", "Ngũ cốc", "kg", null) { AvailableQuantity = 1000, MinimumQuantity = 1 });
         public Task<B2bcontract?> FindSubmissionAsync(long buyerId, string code, CancellationToken ct) =>
             Task.FromResult<B2bcontract?>(Contract?.ContractNumber == code ? Contract : null);
         public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId, CancellationToken ct) => Task.FromResult<B2bcontract?>(Contract);

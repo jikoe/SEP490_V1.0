@@ -16,6 +16,9 @@ public partial class CropSeason
         ProductId = input.ProductId;
         CropVariety = input.CropVariety;
         CultivatedArea = input.CultivatedArea;
+        FarmOrchard = input.FarmOrchard;
+        FarmOrchardId = input.FarmOrchardId;
+        CycleYear = input.CycleYear;
         PlantingDate = input.PlantingDate;
         EstimatedHarvestDate = input.EstimatedHarvestDate;
         EstimatedYield = input.EstimatedYield;

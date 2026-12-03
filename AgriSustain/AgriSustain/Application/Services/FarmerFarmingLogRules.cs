@@ -15,8 +15,9 @@ public sealed class FarmerFarmingLogRules(TimeProvider clock, IFarmerEvidenceSto
     )
     {
         FarmState.Require(
-            correcting || FarmState.ActiveSeason(season.Status),
-            FarmManagementMessages.MSG133
+            correcting || FarmState.CanLog(season),
+            FarmManagementMessages.MSG133,
+            "cropSeasonId"
         );
         FarmState.Require(
             !string.IsNullOrWhiteSpace(input.ActionType)
@@ -27,7 +28,8 @@ public sealed class FarmerFarmingLogRules(TimeProvider clock, IFarmerEvidenceSto
         FarmState.Text(input.ActionType, 100, "actionType");
         FarmState.Text(input.DetailDescription, 1000, "detailDescription");
         FarmState.Require(
-            FarmState.Activities.Contains(input.ActionType),
+            FarmState.Activities.Contains(input.ActionType)
+                && (!season.CycleYear.HasValue || input.ActionType != "Gieo trồng"),
             FarmManagementMessages.MSG97,
             "actionType"
         );
@@ -40,7 +42,7 @@ public sealed class FarmerFarmingLogRules(TimeProvider clock, IFarmerEvidenceSto
             "actionDate"
         );
         FarmState.Require(
-            input.ActionDate != default && input.ActionDate >= season.PlantingDate,
+            input.ActionDate != default && FarmState.InSeason(season, input.ActionDate),
             FarmManagementMessages.DateRange,
             "actionDate"
         );

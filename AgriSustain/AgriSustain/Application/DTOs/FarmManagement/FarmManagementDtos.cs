@@ -16,6 +16,8 @@ public sealed record FarmQuery
 
     public DateOnly? To { get; init; }
 
+    public int? CycleYear { get; init; }
+
     public int Page { get; init; } = 1;
 
     public int PageSize { get; init; } = 10;
@@ -33,6 +35,12 @@ public sealed record SeasonPlanRequest : FarmCommand
     public string SeasonName { get; init; } = "";
 
     public long ProductId { get; init; }
+
+    public long? FarmOrchardId { get; init; }
+
+    public string? NewOrchardName { get; init; }
+
+    public int? CycleYear { get; init; }
 
     public string CropVariety { get; init; } = "";
 
@@ -53,7 +61,7 @@ public sealed record SeasonActionRequest : FarmCommand
 
     public DateOnly? CompletionDate { get; init; }
 
-    public decimal ActualYield { get; init; }
+    public decimal? ActualYield { get; init; }
 
     public string Outcome { get; init; } = "";
 
@@ -117,6 +125,8 @@ public sealed record BatchIssueRequest : FarmCommand
 
 public sealed record FarmProductOption(long ProductId, string ProductName, string Unit);
 
+public sealed record FarmOrchardOption(long FarmOrchardId, long ProductId, string Name);
+
 public sealed record FarmSeasonOption(
     long CropSeasonId,
     long ProductId,
@@ -125,7 +135,12 @@ public sealed record FarmSeasonOption(
     DateOnly PlantingDate,
     string YieldUnit,
     decimal CultivatedArea
-);
+)
+{
+    public string? OrchardName { get; init; }
+
+    public int? CycleYear { get; init; }
+}
 
 public sealed record FarmOptions(
     string FarmName,
@@ -133,7 +148,10 @@ public sealed record FarmOptions(
     IReadOnlyList<FarmProductOption> Products,
     IReadOnlyList<FarmSeasonOption> Seasons,
     IReadOnlyList<string> Activities
-);
+)
+{
+    public IReadOnlyList<FarmOrchardOption> Orchards { get; init; } = [];
+}
 
 public sealed record FarmHistory(
     long AuditLogId,
@@ -174,10 +192,27 @@ public sealed record SeasonResponse(
     string? Message = null
 )
 {
+    public long? FarmOrchardId { get; init; }
+
+    public string? OrchardName { get; init; }
+
+    public int? CycleYear { get; init; }
+
+    public IReadOnlyList<OrchardCycleSummary> OrchardHistory { get; init; } = [];
+
     public IReadOnlyList<SeasonActivity> Activities { get; init; } = [];
 
     public IReadOnlyList<SeasonHarvest> HarvestBatches { get; init; } = [];
 }
+
+public sealed record OrchardCycleSummary(
+    long CropSeasonId,
+    int CycleYear,
+    string Status,
+    decimal EstimatedYield,
+    decimal ActualYield,
+    string Unit
+);
 
 public sealed record SeasonActivity(
     long CultivationLogId,

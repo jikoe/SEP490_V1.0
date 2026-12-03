@@ -7,9 +7,9 @@ public static class FarmManagementMessages
 
     public const string MSG90 = "Đã cập nhật mùa vụ thành công.";
 
-    public const string MSG91 = "Đã hoàn thành mùa vụ và ghi nhận sản lượng thực tế.";
+    public const string MSG91 = "Đã hoàn thành và chốt sản lượng thực tế từ các lô thu hoạch.";
 
-    public const string MSG92 = "Ngày thu hoạch dự kiến phải sau ngày trồng; với kế hoạch mới, ngày này phải ở tương lai.";
+    public const string MSG92 = "Ngày thu hoạch dự kiến phải sau ngày bắt đầu, ở tương lai nếu lập mới và thuộc năm theo dõi đối với cây lâu năm.";
 
     public const string MSG93 = "Sản lượng dự kiến phải lớn hơn 0 và dùng đơn vị nhất quán.";
 
@@ -53,11 +53,11 @@ public static class FarmManagementMessages
 
     public const string MSG132 = "Đã thêm bản đính chính. Bản gốc, lý do và liên kết đính chính được giữ nguyên.";
 
-    public const string MSG133 = "Chỉ có thể ghi hoạt động mới cho mùa vụ đang trồng, sinh trưởng hoặc thu hoạch. Mùa vụ đã kết thúc chỉ cho phép đính chính bản gốc hiện có.";
+    public const string MSG133 = "Giai đoạn này chưa cho phép ghi nhật ký mới. Có thể đính chính hoạt động đã lưu.";
 
-    public const string MSG135 = "Đã ghi nhận thu hoạch và nhập kho một lần; tồn khả dụng đã được tính lại.";
+    public const string MSG135 = "Đã ghi nhận lô thu hoạch, cập nhật sản lượng thực tế và tính lại tồn khả dụng.";
 
-    public const string MSG136 = "Chưa thể cấp QR: cần ngày thu hoạch thực tế hợp lệ và ít nhất một nhật ký của mùa vụ.";
+    public const string MSG136 = "Chưa thể cấp QR: cần ngày thu hoạch hợp lệ và ít nhất một nhật ký của mùa vụ hoặc kỳ theo dõi năm.";
 
     public const string MSG137 = "Đã cấp QR cho lô thu hoạch; mã truy xuất được liên kết cố định với lô này.";
 
@@ -100,9 +100,23 @@ public static class FarmManagementMessages
 
     public const string ProofRequired = "Vui lòng cung cấp ảnh bằng chứng hợp lệ cho thao tác này.";
 
-    public const string StageDate = "Chưa đến ngày trồng đã lập trong kế hoạch.";
+    public const string StageDate = "Chưa đến ngày bắt đầu trồng hoặc chăm sóc đã lập.";
 
-    public const string Completion = "Ngày hoàn thành phải từ ngày trồng đến hôm nay; sản lượng phải khớp tổng các lô đã thu hoạch. Hoàn thành thông thường yêu cầu sản lượng lớn hơn 0.";
+    public const string Completion = "Ngày hoàn tất phải từ lần thu hoạch gần nhất đến hôm nay, thuộc kỳ theo dõi và sản lượng phải khớp các lô đã ghi nhận.";
+
+    public const string ActualHarvest = "Kiểm tra tổng sản lượng từ các lô đã ghi nhận. Sản lượng phải lớn hơn 0 để hoàn thành.";
+
+    public const string CycleStart = "Ngày bắt đầu chăm sóc phải thuộc năm theo dõi.";
+
+    public const string OrchardSelection = "Hãy chọn một vườn có sẵn hoặc nhập tên vườn mới.";
+
+    public const string OrchardProduct = "Sản phẩm phải khớp với vườn đã chọn.";
+
+    public const string DuplicateCycle = "Vườn đã có kỳ theo dõi trong năm này.";
+
+    public const string DuplicateOrchard = "Tên vườn đã tồn tại trong nông trại.";
+
+    public const string HarvestStage = "Mùa vụ hoặc kỳ theo dõi chưa cho phép ghi nhận lô thu hoạch.";
 
     public const string StockInReason = "Ghi nhận thu hoạch thực tế";
 

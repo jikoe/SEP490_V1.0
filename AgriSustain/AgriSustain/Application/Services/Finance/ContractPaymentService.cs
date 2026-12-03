@@ -131,7 +131,10 @@ public sealed record ContractRecord(
     string BuyerEmail,
     long FarmerUserId,
     string FarmName,
-    string FarmerEmail);
+    string FarmerEmail)
+{
+    public DateTime? DepositDueAtUtc { get; init; }
+}
 
 public sealed record ContractLineRecord(
     long LineId,
@@ -496,7 +499,8 @@ public sealed class ContractPaymentService(
             return true;
 
         DateTime now = Now;
-        if (!ContractPaymentRules.IsTracked(record.Contract.Status) || line.AwaitingInspection)
+        if (!ContractPaymentRules.IsTracked(record.Contract.Status) || line.AwaitingInspection
+            || (ContractPaymentRules.IsDeposit(line.Type) && record.Contract.DepositDueAtUtc <= now))
         {
             // AF5: the schedule of a terminated or suspended contract is read-only.
             await repository.RecordUnappliedAsync(transfer, record.Contract.ContractId, lineId, "Unmatched", now,
@@ -545,6 +549,11 @@ public sealed class ContractPaymentService(
         if (!ContractPaymentRules.IsTracked(record.Contract.Status))
         {
             return (null, null, new Error("CONTRACT_READ_ONLY", ContractPaymentRules.ReadOnly, "Conflict"));
+        }
+        if (ContractPaymentRules.IsDeposit(line.Type) && record.Contract.DepositDueAtUtc <= Now)
+        {
+            return (null, null, new Error("CONTRACT_READ_ONLY",
+                FarmerBusinessMessages.Text("MSG-OC-10"), "Conflict"));
         }
         if (line.AwaitingInspection)
             return (null, null, new Error("AWAITING_INSPECTION", "Chưa có hóa đơn sau kiểm nhận.", "Conflict"));

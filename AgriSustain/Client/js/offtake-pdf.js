@@ -1,7 +1,7 @@
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import fonts from 'pdfmake/build/vfs_fonts.js';
 import { localTime } from './page-ui.js';
-import { date, dateRange, statusName } from './offtake-ui.js';
+import { buyerDepositText, date, dateRange, statusName } from './offtake-ui.js';
 import { readContractTerms } from './offtake-terms.js';
 
 pdfMake.addVirtualFileSystem(fonts);
@@ -107,7 +107,7 @@ export function buildOfftakePdf(detail) {
       ...(schedule.length ? schedule.map(item => field(date(item.dueDate),
         quantity(item.quantity, scheduleUnit))) : [missing]),
       field('Hiệu lực', dateRange(detail.validFrom, detail.validUntil)),
-      field('Tiền cọc', money(detail.deposit)),
+      field('Tiền cọc', buyerDepositText(detail, money)),
       ...articles.flatMap(({ title, body }, index) => [heading(`Điều ${index + 1}: ${title}`), textOrMissing(body)]),
       ...(detail.proposedChanges ? [field('Đề nghị sửa đổi của nông dân', detail.proposedChanges)] : []),
       heading('Xác nhận của hai bên trên AgriSustain'),

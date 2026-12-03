@@ -16,9 +16,16 @@ public sealed record OfftakeProposalRequest(
     decimal DepositAmount = 0
 )
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ReplyDays { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DepositDays { get; init; }
+
     // Quantity and UnitPrice use the product unit. Older snapshots may retain a display unit.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? QuantityUnit { get; init; }
+
+    public int? ResponseDays { get; init; }
 }
 
 public sealed record OfftakeProposalReceipt(long Id, string Code);
@@ -31,6 +38,7 @@ public sealed record OfftakeDraft(
     OfftakeProduct? Product
 )
 {
+    public bool IsRejected { get; init; }
     public string? RevisionReason { get; init; }
     public string? RevisionChanges { get; init; }
 }
@@ -45,6 +53,9 @@ public sealed record OfftakeProduct(
     string? ImageUrl
 )
 {
+    public decimal MinimumQuantity { get; init; }
+    public decimal AvailableQuantity { get; init; }
+    public DateOnly? LatestHarvest { get; init; }
     public IReadOnlyList<OfftakeQuantityUnit> QuantityUnits => [new(Unit, 1)];
 }
 
@@ -138,15 +149,27 @@ public sealed record OfftakeTrackingDetail(
     IReadOnlyList<OfftakeConfirmation> Confirmations
 )
 {
+    public DateTime? ReplyByUtc { get; init; }
+    public DateOnly? DepositDue { get; init; }
+    public DateTime? RejectedAt { get; init; }
+    public bool DepositOverdue { get; init; }
+    public IReadOnlyList<OfftakeVersionSummary> Versions { get; init; } = [];
+    public TerminationView? Termination { get; init; }
     public OfftakeDocumentDetails? Document { get; init; }
     public bool CanEditRevision { get; init; }
     public bool DepositConfirmed { get; init; }
+    public bool CanConfirmFarmerDeposit { get; init; }
+    public int? ConfirmationVersion { get; init; }
+    public decimal? ConfirmationDeposit { get; init; }
+    public DateTime? ResponseDueAtUtc { get; init; }
     public string? FeedbackReason { get; init; }
     public string? ProposedChanges { get; init; }
     public IReadOnlyList<OfftakeSeasonProgress> Production { get; init; } = [];
     public IReadOnlyList<OfftakeContractEvent> DeliveryEvents { get; init; } = [];
     public IReadOnlyList<OfftakeDiscrepancy> Discrepancies { get; init; } = [];
 }
+
+public sealed record OfftakeVersionSummary(int Version, DateTime CreatedAt, string Status, string? Feedback);
 
 public sealed record OfftakeSeasonProgress(
     string Product,
@@ -200,12 +223,30 @@ public sealed record OfftakeInspectionLine(
 public sealed record OfftakeInspectionRequest(
     IReadOnlyList<OfftakeInspectionLine> Items,
     string? Reason,
-    IReadOnlyList<string>? Evidence
+    IReadOnlyList<string>? Evidence,
+    bool SettleWithinTolerance = false
 );
 
 public sealed record OfftakeInspectionResult(long? TicketId);
 
 public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, DateTime? ReplyAt);
+
+public sealed record OfftakeTerminationRequest(
+    long Id,
+    string Status,
+    string Reason,
+    bool HasEvidence,
+    DateTime RequestedAt,
+    DateTime? ResolvedAt,
+    decimal? SettlementAmount,
+    bool CanDecide
+)
+{
+    public string? Kind { get; init; }
+    public string? SettlementProposal { get; init; }
+}
+
+public sealed record OfftakeTerminationDecision(bool Approve, string? Reason = null);
 
 public sealed record OfftakeDocumentDetails(
     OfftakeParty Supplier,

@@ -106,56 +106,133 @@ public sealed class OfftakeContractRules
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
 
+    public static bool AwaitingResponse(string status) =>
+        status is "PendingApproval" or "Proposed" or "Pending" or "PendingConfirmation"
+            or "Negotiating" or "UnderNegotiation";
+
+    public static bool Expired(ContractVersion version, DateTime now) =>
+        version.VersionStatus == "Expired"
+        || (version.VersionStatus == "Pending" && version.ResponseDueAtUtc <= now);
+
+    public static decimal GoodsValue(ContractVersion version) =>
+        version.ContractMilestones.Where(x => x.DeliveryQuantity > 0).Sum(x => x.Amount);
+
+    public static bool ValidDeposit(ContractVersion version, decimal? amount) =>
+        amount.HasValue && amount >= 0 && amount <= GoodsValue(version)
+        && amount < 10000000000000000m && decimal.Truncate(amount.Value) == amount;
+
+    public static DateTime? DepositDeadline(ContractVersion version, DateTime signedAt, int days = 3)
+    {
+        var delivery = version.ContractMilestones.Where(x => x.DeliveryQuantity > 0)
+            .Select(x => (DateOnly?)x.DueDate).Min();
+        if (!delivery.HasValue)
+        {
+            return null;
+        }
+        var today = DateOnly.FromDateTime(signedAt.AddHours(7));
+        if (delivery <= today)
+        {
+            return null;
+        }
+        var due = today;
+        for (var counted = 0; counted < days;)
+        {
+            due = due.AddDays(1);
+            if (due.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                counted++;
+            }
+        }
+        due = due < delivery.Value ? due : delivery.Value.AddDays(-1);
+        return due.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+    }
+
+    public static decimal RemainingSeasonCapacity(OfftakeContext context, CropSeason season)
+    {
+        decimal committed = 0;
+        foreach (var line in context.OtherCommitments.Where(x => x.CropSeasonId == season.CropSeasonId))
+        {
+            var quantity = line.B2bcontract.Status == "Terminated"
+                ? line.ContractMilestones.Sum(m => m.DeliveredQuantity)
+                : line.CommittedQuantity;
+            if (!TryConvertQuantity(quantity, line.UnitSnapshot, season.YieldUnit, out var converted))
+            {
+                return 0;
+            }
+            committed += converted;
+        }
+        foreach (var campaign in context.PreOrderCommitments.Where(
+                     x => x.CropSeasonId == season.CropSeasonId))
+        {
+            var held = campaign.PreOrderReservations.Where(x =>
+                x.ReservationStatus is "Reserved" or "Pending" && x.ExpiresAt > DateTime.UtcNow)
+                .Sum(x => x.Quantity);
+            var unit = campaign.Product?.Unit ?? season.Product?.Unit ?? season.YieldUnit;
+            if (!TryConvertQuantity(campaign.CommittedYield + held, unit, season.YieldUnit,
+                    out var converted))
+            {
+                return 0;
+            }
+            committed += converted;
+        }
+        return Math.Max(0, season.EstimatedYield - committed);
+    }
+
+    public static bool WithinTolerance(decimal accepted, decimal commitment) =>
+        commitment > 0 && accepted >= commitment * .95m && accepted <= commitment * 1.05m;
+
     public string? ValidateConfirmation(OfftakeContext context, long? seasonId, int version)
     {
         if (!seasonId.HasValue || version <= 0)
             return "MSG02";
         if (version != context.Contract.CurrentVersionNo)
             return "MSG163";
-        if (
-            context.Contract.Status
-            is not (
-                "PendingApproval"
-                or "Proposed"
-                or "Pending"
-                or "PendingConfirmation"
-                or "Negotiating"
-                or "AwaitingDeposit"
-            )
-        )
+        if (Expired(Current(context), DateTime.UtcNow))
+        {
+            return "MSG-OC-09";
+        }
+        if (!AwaitingResponse(context.Contract.Status)
+            || !CanConfirmProposal(Current(context), context.Contract.FarmerProfile.UserId))
+        {
             return "MSG131";
-        if (!CanConfirmProposal(Current(context), context.Contract.FarmerProfile.UserId))
-            return "MSG131";
+        }
         var season = context.Seasons.SingleOrDefault(x => x.CropSeasonId == seasonId);
         var lines = Lines(context).ToList();
-        if (
-            season is null
-            || lines.Count == 0
-            || lines.Any(x => x.ProductId != season.ProductId || x.UnitSnapshot != season.YieldUnit)
-            || season.Status is "Cancelled" or "Crop Failure" or "Completed"
-        )
+        if (season is null || lines.Count == 0 || lines.Any(x => x.ProductId != season.ProductId)
+            || FarmState.Closed(season.Status) || season.Status == "PostHarvestCare")
+        {
             return "MSG120";
-        decimal committed = context
-            .OtherCommitments.Where(x => x.CropSeasonId == seasonId)
-            .Sum(x =>
-                x.B2bcontract.Status == "Terminated"
-                    ? x.ContractMilestones.Sum(m => m.DeliveredQuantity)
-                    : x.CommittedQuantity
-            );
-        if (
-            lines.Sum(x => x.CommittedQuantity)
-                + committed
-                + context
-                    .PreOrderCommitments.Where(x => x.CropSeasonId == seasonId)
-                    .Sum(x => x.CommittedYield)
-            > season.EstimatedYield
-        )
-            return "MSG120";
-        if (
-            Milestones(context)
-                .Any(x => x.DeliveryQuantity > 0 && x.DueDate < season.EstimatedHarvestDate)
-        )
-            return "MSG120";
+        }
+        var requested = 0m;
+        foreach (var line in lines)
+        {
+            if (line.CommittedQuantity <= 0
+                || !TryConvertQuantity(line.CommittedQuantity, line.UnitSnapshot, season.YieldUnit,
+                    out var converted))
+            {
+                return "MSG-OC-11";
+            }
+            if (line.Product is { WholesaleMinQuantity: > 0 } product
+                && (!TryConvertQuantity(line.CommittedQuantity, line.UnitSnapshot, product.Unit,
+                        out var productQuantity) || productQuantity < product.WholesaleMinQuantity))
+            {
+                return "MSG-OC-11";
+            }
+            requested += converted;
+        }
+        if (requested > RemainingSeasonCapacity(context, season))
+        {
+            return "MSG-OC-11";
+        }
+        var contract = context.Contract;
+        if (contract.ValidFrom is { } start && contract.ValidUntil is { } end
+            && (end < start || (start.Year < 9999 && end > start.AddMonths(12))
+                || end.DayNumber - season.EstimatedHarvestDate.DayNumber > 60)
+            || Milestones(context).Any(x => x.DeliveryQuantity > 0
+                && x.DueDate < season.EstimatedHarvestDate))
+        {
+            return "MSG-OC-13";
+        }
         return null;
     }
 
@@ -177,6 +254,18 @@ public sealed class OfftakeContractRules
                 && x.PaidAt.HasValue
             )
             .Sum(x => x.Amount);
+
+    public static DateOnly DepositDueDate(DateTime signedAt, int workingDays, DateOnly delivery)
+    {
+        var day = DateOnly.FromDateTime(signedAt.AddHours(7));
+        var last = delivery.AddDays(-1);
+        while (workingDays > 0 && day < last)
+        {
+            day = day.AddDays(1);
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) workingDays--;
+        }
+        return day < last ? day : last;
+    }
 
     public static ContractMilestone? PrepareDeposit(
         B2bcontract contract,
@@ -215,7 +304,9 @@ public sealed class OfftakeContractRules
             MilestoneTitle = DepositTitle,
             MilestoneType = ContractPaymentRules.DepositType,
             Amount = contract.DepositAmount,
-            DueDate = DateOnly.FromDateTime(signedAt.AddHours(7)),
+            DueDate = contract.DepositDueAtUtc is { } deadline
+                ? DateOnly.FromDateTime(deadline.AddHours(7).AddTicks(-1))
+                : DepositDueDate(signedAt, OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3, delivery.DueDate),
             FulfillmentStatus = "Pending",
             PaymentStatus = "Unpaid",
         };
@@ -271,15 +362,7 @@ public sealed class OfftakeContractRules
         decimal quantity = input.BatchQuantities.Sum(x => x.Quantity);
         if (line.AgreedPrice.HasValue && quantity * line.AgreedPrice.Value > 9999999999999999.99m)
             return "MSG120";
-        if (
-            quantity > milestone.DeliveryQuantity - milestone.DeliveredQuantity
-            || quantity
-                > line.CommittedQuantity
-                    - OfftakeContractRules
-                        .Milestones(context)
-                        .Where(x => x.ContractLineId == line.ContractLineId)
-                        .Sum(x => x.DeliveredQuantity)
-        )
+        if (quantity > RemainingToDispatch(context, milestone))
             return "MSG120";
         foreach (var selected in input.BatchQuantities)
         {
@@ -313,6 +396,37 @@ public sealed class OfftakeContractRules
                 return "MSG139";
         }
         return null;
+    }
+
+    public static decimal RemainingToDispatch(OfftakeContext context, ContractMilestone milestone)
+    {
+        if (milestone.DeliveryQuantity is not > 0 || milestone.FulfillmentStatus == "Delivered")
+            return 0;
+        var line = Lines(context).SingleOrDefault(x => x.ContractLineId == milestone.ContractLineId);
+        if (line is null)
+            return 0;
+
+        bool allowReplacement = !context.Disputes.Any(OpenDispute);
+        decimal accounted = AccountedDispatch(milestone, allowReplacement);
+        decimal lineAccounted = Milestones(context)
+            .Where(x => x.ContractLineId == line.ContractLineId)
+            .Sum(x => AccountedDispatch(x, allowReplacement));
+        return Math.Max(0, Math.Min(
+            milestone.DeliveryQuantity.Value - accounted,
+            line.CommittedQuantity - lineAccounted));
+    }
+
+    // Only the final, unaccepted part of a reconciled shipment can be replaced.
+    // New shipments awaiting inspection still consume the remaining commitment.
+    private static decimal AccountedDispatch(ContractMilestone milestone, bool allowReplacement)
+    {
+        if (!allowReplacement)
+            return milestone.DeliveredQuantity;
+        decimal rejected = milestone.Shipments
+            .SelectMany(x => x.ShipmentItems)
+            .Where(x => x.ReconciliationStatus == "Resolved" && x.AcceptedQuantity.HasValue)
+            .Sum(x => Math.Max(0, x.ShippedQuantity - x.AcceptedQuantity!.Value));
+        return Math.Max(0, milestone.DeliveredQuantity - rejected);
     }
 
     public static bool TryConvertQuantity(
@@ -362,7 +476,9 @@ public sealed class OfftakeContractRules
         var milestones = Milestones(context).ToList();
         if (milestones.Count == 0 || milestones.Any(x =>
             x.DeliveryQuantity > 0
-            && (x.AcceptedQuantity < x.DeliveryQuantity || x.DeliveredQuantity < x.AcceptedQuantity)))
+            && (x.FulfillmentStatus != "Delivered" || x.DeliveredQuantity < x.AcceptedQuantity
+                || (x.AcceptedQuantity < x.DeliveryQuantity
+                    && !WithinTolerance(x.AcceptedQuantity, x.DeliveryQuantity.Value)))))
             return "MSG-OC-02";
 
         var items = milestones

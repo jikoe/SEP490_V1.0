@@ -1,7 +1,7 @@
 const FarmMessages = Object.freeze({
   MSG89: "Đã tạo kế hoạch mùa vụ thành công.",
   MSG90: "Đã cập nhật mùa vụ thành công.",
-  MSG91: "Đã hoàn thành mùa vụ và ghi nhận sản lượng thực tế.",
+  MSG91: "Đã hoàn thành và chốt sản lượng thực tế từ các lô thu hoạch.",
   MSG92: "Ngày thu hoạch dự kiến phải sau ngày trồng; với kế hoạch mới, ngày này phải ở tương lai.",
   MSG93: "Sản lượng dự kiến phải lớn hơn 0 và dùng đơn vị nhất quán.",
   MSG94: "Đã ghi nhận nhật ký canh tác thành công.",
@@ -31,10 +31,9 @@ const FarmMessages = Object.freeze({
     "Thay đổi này ảnh hưởng sản lượng hoặc lịch giao đã cam kết nên không thể được chấp nhận.",
   MSG131: "Không thể thực hiện thao tác ở trạng thái hiện tại hoặc mở lại mùa vụ đã kết thúc.",
   MSG132: "Đã thêm bản đính chính. Bản gốc, lý do và liên kết đính chính được giữ nguyên.",
-  MSG133:
-    "Chỉ có thể ghi hoạt động mới cho mùa vụ đang trồng, sinh trưởng hoặc thu hoạch. Mùa vụ đã kết thúc chỉ cho phép đính chính bản gốc hiện có.",
-  MSG135: "Đã ghi nhận thu hoạch và nhập kho một lần; tồn khả dụng đã được tính lại.",
-  MSG136: "Chưa thể cấp QR: cần ngày thu hoạch thực tế hợp lệ và ít nhất một nhật ký của mùa vụ.",
+  MSG133: "Giai đoạn này chưa cho phép ghi nhật ký mới. Có thể đính chính hoạt động đã lưu.",
+  MSG135: "Đã ghi nhận lô thu hoạch, cập nhật sản lượng thực tế và tính lại tồn khả dụng.",
+  MSG136: "Chưa thể cấp QR: cần ngày thu hoạch hợp lệ và ít nhất một nhật ký của mùa vụ hoặc kỳ theo dõi năm.",
   MSG137: "Đã cấp QR cho lô thu hoạch; mã truy xuất được liên kết cố định với lô này.",
   MSG138:
     "Đã ghi nhận vấn đề hoặc điều chỉnh có lý do và lưu lịch sử. Hàng nghi vấn không được phân bổ mới; chưa có quyết định phê duyệt thu hồi.",
@@ -77,6 +76,8 @@ const FarmMessages = Object.freeze({
     Planned: "Kế hoạch",
     Planting: "Đang trồng",
     Growing: "Đang sinh trưởng",
+    Caring: "Đang chăm sóc",
+    PostHarvestCare: "Chăm sóc sau thu hoạch",
     Harvesting: "Đang thu hoạch",
     Completed: "Hoàn thành",
     Cancelled: "Đã hủy",

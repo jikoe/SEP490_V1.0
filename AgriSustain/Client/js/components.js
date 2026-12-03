@@ -113,6 +113,7 @@ const ROLE_CONFIGS = {
     navItems: [
       { key: 'support-dash', label: 'Trung tâm hỗ trợ', icon: '📊', path: 'CustomerSupport/dashboard.html' },
       { key: 'support-complaints', label: 'Xử lý khiếu nại', icon: '⚖️', path: 'CustomerSupport/complaints.html' },
+      { key: 'support-offtake', label: 'Xét chấm dứt hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-termination.html' },
     ],
   },
   promotion_staff: {
@@ -243,7 +244,8 @@ const Components = {
       const fullLink = `${root}${item.path}`;
       const isSelected = currentPath.endsWith(item.path.split('/').pop().toLowerCase())
         || (item.path.includes('dashboard.html') && currentPath.includes('kyc.html'))
-        || (item.key === 'wholesale-contracts' && currentPath.endsWith('/offtake-proposal.html'))
+        || (item.key === 'wholesale-contracts'
+          && ['/offtake-proposal.html', '/offtake-termination.html'].some(path => currentPath.endsWith(path)))
         || (item.key === 'wholesale-suppliers' && currentPath.endsWith('/supplier-capacity.html'));
 
       return `
