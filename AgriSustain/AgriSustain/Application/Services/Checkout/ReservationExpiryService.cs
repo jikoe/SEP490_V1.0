@@ -41,6 +41,11 @@ public sealed class ReservationExpiryService(ICheckoutRepository repository,
                             RequestKey = $"expiry:{allocation.OrderItemBatchAllocationId}"
                         });
                     }
+                    // UC-RC-09: an unpaid pre-order gives its quantity back to the campaign.
+                    if (item.PreOrderReservation is { ReservationStatus: "Reserved" or "Pending" } preOrderHold)
+                    {
+                        preOrderHold.ReservationStatus = "Released";
+                    }
                     item.ItemStatus = "Cancelled";
                 }
                 seller.OrderStatusHistories.Add(new OrderStatusHistory

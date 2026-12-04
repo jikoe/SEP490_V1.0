@@ -15,6 +15,15 @@ public partial class AgriSustainContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        // UC-FAR-05 / UC-RC-09 retail pre-order terms (20261204-retail-preorder.sql).
+        modelBuilder.Entity<PreOrderCampaign>(entity =>
+        {
+            entity.Property(x => x.DeliveryFrom).HasColumnType("date");
+            entity.Property(x => x.DeliveryTo).HasColumnType("date");
+            entity.Property(x => x.MaxPerCustomer).HasColumnType("decimal(18, 3)");
+            entity.Property(x => x.RescheduleReason).HasMaxLength(500);
+            entity.Property(x => x.CancelReason).HasMaxLength(500);
+        });
         modelBuilder.Entity<B2bcontract>().Property(x => x.Status).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CurrentVersionNo).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CancellationReason).HasMaxLength(50);

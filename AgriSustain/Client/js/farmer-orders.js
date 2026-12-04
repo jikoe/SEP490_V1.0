@@ -9,6 +9,7 @@ const statusMap = {
   Pending: "Chờ xác nhận",
   PendingConfirmation: "Chờ xác nhận",
   PendingPayment: "Chờ thanh toán",
+  AwaitingHarvest: "Đặt trước · Chờ thu hoạch",
   AwaitingPayment: "Chờ thanh toán",
   Paid: "Đã thanh toán",
   Processing: "Đang xử lý",

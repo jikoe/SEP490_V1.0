@@ -1,0 +1,84 @@
+using AgriSustain.Application.DTOs.PreOrders;
+using AgriSustain.Domain.Entities;
+
+namespace AgriSustain.Application.Interfaces;
+
+/// <summary>Persistence of UC-FAR-05 / UC-RC-09 retail pre-orders.</summary>
+public interface IPreOrderRepository
+{
+    Task<User?> UserAsync(long userId, CancellationToken cancellationToken);
+
+    /// <summary>Farmer profile of a user, with the user.</summary>
+    Task<FarmerProfile?> FarmerByUserAsync(long userId, CancellationToken cancellationToken);
+
+    /// <summary>Approved products of the farm.</summary>
+    Task<IReadOnlyList<Product>> FarmerProductsAsync(long farmerProfileId, CancellationToken cancellationToken);
+
+    /// <summary>Crop seasons of the farm, with their product.</summary>
+    Task<IReadOnlyList<CropSeason>> FarmerSeasonsAsync(long farmerProfileId, CancellationToken cancellationToken);
+
+    /// <summary>Offtake contract lines that still commit the season (same rule as UC-FAR-08 capacity).</summary>
+    Task<IReadOnlyList<ContractLine>> OfftakeCommitmentsAsync(long cropSeasonId, CancellationToken cancellationToken);
+
+    /// <summary>Campaigns of the season, with product and reservations.</summary>
+    Task<IReadOnlyList<PreOrderCampaign>> SeasonCampaignsAsync(long cropSeasonId, CancellationToken cancellationToken);
+
+    Task<(IReadOnlyList<PreOrderCampaign> Items, int Total)> SearchCampaignsAsync(long farmerProfileId,
+        PreOrderCampaignQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Tracked campaign of the farm with product, crop season and reservations.</summary>
+    Task<PreOrderCampaign?> FarmerCampaignAsync(long farmerProfileId, long campaignId,
+        CancellationToken cancellationToken);
+
+    /// <summary>True when the product has another Upcoming or Active campaign (BR-PRE-01).</summary>
+    Task<bool> ProductHasOpenCampaignAsync(long productId, long? exceptCampaignId,
+        CancellationToken cancellationToken);
+
+    /// <summary>Tracked pre-orders of a campaign with seller orders, items, reservations, payments and refunds.</summary>
+    Task<IReadOnlyList<Order>> CampaignOrdersAsync(long campaignId, CancellationToken cancellationToken);
+
+    /// <summary>Paid pre-orders per campaign (Awaiting Harvest or later, not cancelled).</summary>
+    Task<IReadOnlyDictionary<long, int>> PaidPreOrderCountsAsync(IReadOnlyCollection<long> campaignIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>Default refund account of the user with an active bank.</summary>
+    Task<UserBankAccount?> RefundAccountAsync(long userId, CancellationToken cancellationToken);
+
+    /// <summary>Tracked campaign for sale with product (farm, user, category, images), season and reservations.</summary>
+    Task<PreOrderCampaign?> CampaignForSaleAsync(long campaignId, CancellationToken cancellationToken);
+
+    /// <summary>Most recent Upcoming, Active or Closed campaign of a product, read-only.</summary>
+    Task<PreOrderCampaign?> LatestCampaignForProductAsync(long productId, CancellationToken cancellationToken);
+
+    /// <summary>Stock that a retail checkout could reserve today.</summary>
+    Task<decimal> AvailableStockAsync(long productId, DateOnly today, CancellationToken cancellationToken);
+
+    Task<bool> IsCategoryArchivedAsync(long categoryId, CancellationToken cancellationToken);
+
+    /// <summary>Quantity the customer already holds in the campaign: paid, or unpaid and not yet expired.</summary>
+    Task<decimal> CustomerOpenQuantityAsync(long buyerUserId, long campaignId, DateTime nowUtc,
+        CancellationToken cancellationToken);
+
+    Task<Order?> ExistingOrderAsync(long buyerUserId, string requestKey, Guid quoteId,
+        CancellationToken cancellationToken);
+
+    Task<RetailCheckoutQuote?> QuoteAsync(Guid quoteId, long buyerUserId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Order>> BuyerPreOrdersAsync(long buyerUserId, CancellationToken cancellationToken);
+
+    /// <summary>Tracked pre-order of the buyer with items, reservation, campaign, payments and refunds.</summary>
+    Task<Order?> BuyerPreOrderAsync(long buyerUserId, long orderId, CancellationToken cancellationToken);
+
+    /// <summary>Tracked Upcoming and Active campaigns, with product and farm (JOB-14).</summary>
+    Task<IReadOnlyList<PreOrderCampaign>> OpenCampaignsAsync(CancellationToken cancellationToken);
+
+    void AddCampaign(PreOrderCampaign campaign);
+
+    void AddQuote(RetailCheckoutQuote quote);
+
+    void AddOrder(Order order);
+
+    void AddNotification(Notification notification);
+
+    void AddAudit(AuditLog audit);
+}

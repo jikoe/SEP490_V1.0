@@ -1,0 +1,565 @@
+using AgriSustain.Application.DTOs.Checkout;
+using AgriSustain.Application.DTOs.PreOrders;
+using AgriSustain.Application.Services.PreOrders;
+using AgriSustain.Domain.Entities;
+using Xunit;
+
+namespace AgriSustain.UnitTests.PreOrders;
+
+/// <summary>BR-PRE-01..06 rules (PreOrderRules) without persistence.</summary>
+public sealed class PreOrderRulesTests
+{
+    private static PreOrderCampaign Campaign(string status = PreOrderRules.Active) => new()
+    {
+        Status = status, StartDate = new DateTime(2026, 12, 1), EndDate = new DateTime(2026, 12, 31),
+        TargetYield = 100m, CommittedYield = 20m, DeliveryFrom = new DateOnly(2027, 1, 25),
+        DeliveryTo = new DateOnly(2027, 2, 5)
+    };
+
+    [Theory(DisplayName = "[BR-PRE-01] Campaign status follows the start and cut-off days (JOB-14)")]
+    [InlineData(PreOrderRules.Upcoming, "2026-11-30", PreOrderRules.Upcoming)]
+    [InlineData(PreOrderRules.Upcoming, "2026-12-01", PreOrderRules.Active)]
+    [InlineData(PreOrderRules.Active, "2026-12-31", PreOrderRules.Active)]
+    [InlineData(PreOrderRules.Active, "2027-01-01", PreOrderRules.Closed)]
+    [InlineData(PreOrderRules.Draft, "2026-12-15", PreOrderRules.Draft)]
+    public void EffectiveStatus_FollowsDates(string stored, string today, string expected)
+    {
+        Assert.Equal(expected, PreOrderRules.EffectiveStatus(Campaign(stored), DateOnly.Parse(today)));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-02] A campaign whose target is committed closes")]
+    public void EffectiveStatus_TargetReached_Closed()
+    {
+        var campaign = Campaign();
+        campaign.CommittedYield = 100m;
+
+        Assert.Equal(PreOrderRules.Closed, PreOrderRules.EffectiveStatus(campaign, new DateOnly(2026, 12, 10)));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-02] Remaining = target − committed − unexpired holds")]
+    public void Remaining_IgnoresExpiredHolds()
+    {
+        var now = new DateTime(2026, 12, 4, 3, 0, 0);
+        var campaign = Campaign();
+        campaign.PreOrderReservations.Add(new PreOrderReservation
+        {
+            Quantity = 5m, ReservationStatus = PreOrderRules.Reserved, ExpiresAt = now.AddMinutes(5)
+        });
+        campaign.PreOrderReservations.Add(new PreOrderReservation
+        {
+            Quantity = 7m, ReservationStatus = PreOrderRules.Reserved, ExpiresAt = now.AddMinutes(-1)
+        });
+
+        Assert.Equal(75m, PreOrderRules.Remaining(campaign, now));
+    }
+
+    [Theory(DisplayName = "[BR-PRE-05] Refund percent when the customer cancels")]
+    [InlineData("2026-12-31", false, 100)]   // up to the cut-off day
+    [InlineData("2027-01-01", false, 90)]    // after the cut-off day
+    [InlineData("2027-01-01", true, 100)]    // delivery rescheduled after the pre-order
+    [InlineData("2027-02-12", false, 90)]    // 7 days after delivery-to is still 90%
+    [InlineData("2027-02-13", false, 100)]   // later than 7 days after delivery-to
+    public void RefundPercent_ByRule(string today, bool rescheduled, int expected)
+    {
+        var campaign = Campaign();
+        var orderDate = new DateTime(2026, 12, 5);
+        if (rescheduled)
+        {
+            campaign.RescheduledAt = new DateTime(2026, 12, 20);
+        }
+
+        Assert.Equal(expected, PreOrderRules.RefundPercent(campaign, orderDate, DateOnly.Parse(today)));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-05] A cancelled campaign refunds 100%")]
+    public void RefundPercent_CampaignCancelled_Full()
+    {
+        Assert.Equal(100, PreOrderRules.RefundPercent(Campaign(PreOrderRules.Cancelled), new DateTime(2026, 12, 5),
+            new DateOnly(2027, 1, 10)));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-05] 90% of the goods plus the whole delivery fee; 10% is compensation")]
+    public void RefundAmounts_NinetyPercent()
+    {
+        var order = new Order { TotalAmount = 200_000m, DeliveryFee = 30_000m, FinalAmount = 230_000m };
+
+        var (refund, compensation) = PreOrderRules.RefundAmounts(order, 90);
+
+        Assert.Equal((210_000m, 20_000m), (refund, compensation));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-01] Dates must follow start ≤ cut-off ≤ harvest ≤ delivery from ≤ delivery to")]
+    public void ValidateTerms_InvalidDates()
+    {
+        var today = new DateOnly(2026, 12, 4);
+        var errors = PreOrderRules.ValidateTerms("Xoài Tết", 50_000m, 100m, 10m, today, today.AddDays(60),
+            today.AddDays(40), today.AddDays(30), today.AddDays(20), today, false);
+
+        Assert.Contains("cutOffDate", errors.Keys);
+        Assert.Contains("deliveryFrom", errors.Keys);
+        Assert.Contains("deliveryTo", errors.Keys);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-01] Per-customer maximum cannot exceed the target")]
+    public void ValidateTerms_MaxAboveTarget()
+    {
+        var today = new DateOnly(2026, 12, 4);
+        var errors = PreOrderRules.ValidateTerms("Xoài Tết", 50_000m, 10m, 20m, today, today.AddDays(10),
+            today.AddDays(20), today.AddDays(25), today.AddDays(30), today, false);
+
+        Assert.Equal("maxPerCustomer", Assert.Single(errors.Keys));
+    }
+}
+
+/// <summary>UC-RC-09 Place and Manage Pre-Order with in-memory doubles.</summary>
+public sealed class RetailPreOrderServiceTests
+{
+    private readonly PreOrderWorld _world = new();
+
+    [Fact(DisplayName = "[UC-RC-09] Quote prices the goods, adds the Goship fee and stores the summary")]
+    public async Task Quote_Valid_Stored()
+    {
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(4m), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var quote = result.Value!;
+        Assert.Equal((200_000m, 30_000m, 230_000m), (quote.Subtotal, quote.DeliveryFee, quote.Total));
+        Assert.Equal(RetailPreOrderService.QuoteKind, quote.Kind);
+        Assert.Single(_world.Store.Quotes);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG206] Quantity above the per-customer maximum")]
+    public async Task Quote_AboveMaximum_Msg206()
+    {
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(11m), default);
+
+        Assert.Equal("MSG206", result.Error?.Code);
+        Assert.Contains("10", result.Error!.Message);
+        Assert.Empty(_world.Store.Quotes);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG206] Pending pre-orders of the customer count toward the maximum")]
+    public async Task Quote_ExistingPreOrderCounts_Msg206()
+    {
+        await _world.PaidPreOrderAsync(8m);
+
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(3m), default);
+
+        Assert.Equal("MSG206", result.Error?.Code);
+        Assert.Contains("2", result.Error!.Message);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 BR-PRE-02] The season capacity left after offtake limits the quantity")]
+    public async Task Quote_SeasonCapacity_Limits()
+    {
+        _world.Campaign.MaxPerCustomer = null;
+        _world.Store.Offtake[0].CommittedQuantity = 997m;
+
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(4m), default);
+
+        Assert.Equal("MSG206", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG207] A campaign past its cut-off day accepts no pre-order")]
+    public async Task Quote_AfterCutOff_Msg207()
+    {
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
+
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default);
+
+        Assert.Equal("MSG207", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] A product with stock is bought from the cart, not pre-ordered")]
+    public async Task Quote_InStock_Refused()
+    {
+        _world.Store.Stock = 5m;
+
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default);
+
+        Assert.Equal("PRODUCT_IN_STOCK", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG117] Address without delivery service")]
+    public async Task Quote_NoDeliveryService_Msg117()
+    {
+        _world.Shipping.Unsupported = true;
+
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default);
+
+        Assert.Equal("MSG117", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] A Farmer cannot pre-order")]
+    public async Task Quote_Farmer_Forbidden()
+    {
+        var result = await _world.Customer(PreOrderWorld.FarmerUserId).QuoteAsync(PreOrderWorld.QuoteRequest(), default);
+
+        Assert.Equal("FORBIDDEN", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 Step 9] Place creates a separate PreOrder order held until the payment deadline")]
+    public async Task Place_CreatesPreOrder()
+    {
+        var quote = (await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(4m), default)).Value!;
+        var key = Guid.NewGuid().ToString("D");
+
+        var result = await _world.Customer().PlaceAsync(new PlaceOrderRequest(quote.Id, key, true), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var order = Assert.Single(_world.Store.Orders);
+        Assert.Equal((PreOrderRules.OrderType, true, "PendingPayment", 230_000m),
+            (order.OrderType, order.IsPreOrder, order.OrderStatus, order.FinalAmount));
+        Assert.StartsWith("RC-", order.OrderCode);
+        var item = order.SellerOrders.Single().OrderItems.Single();
+        Assert.Equal((100L, 4m, PreOrderRules.ItemPreOrdered), (item.PreOrderCampaignId!.Value, item.Quantity, item.ItemStatus));
+        var reservation = item.PreOrderReservation!;
+        Assert.Equal((PreOrderRules.Reserved, 100m, order.ReservationExpiresAt!.Value),
+            (reservation.ReservationStatus, reservation.DepositPercentageSnapshot, reservation.ExpiresAt));
+        Assert.Equal(PreOrderWorld.T0.UtcDateTime.AddMinutes(15), order.ReservationExpiresAt);
+        var payment = Assert.Single(order.PaymentTransactions);
+        Assert.Equal(("SePay", 230_000m), (payment.GatewayProvider, payment.Amount));
+        Assert.Equal(496m, PreOrderRules.Remaining(_world.Campaign, PreOrderWorld.T0.UtcDateTime));
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG119] The same request returns the existing pre-order")]
+    public async Task Place_Repeated_Msg119()
+    {
+        var quote = (await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default)).Value!;
+        var request = new PlaceOrderRequest(quote.Id, Guid.NewGuid().ToString("D"), true);
+        await _world.Customer().PlaceAsync(request, default);
+
+        var again = await _world.Customer().PlaceAsync(request, default);
+
+        Assert.True(again.Value!.IsDuplicate);
+        Assert.Single(_world.Store.Orders);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG-CO-04] An expired summary is not placed")]
+    public async Task Place_ExpiredQuote_Refused()
+    {
+        var quote = (await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default)).Value!;
+        _world.Clock.Now = PreOrderWorld.T0.AddMinutes(6);
+
+        var result = await _world.Customer().PlaceAsync(
+            new PlaceOrderRequest(quote.Id, Guid.NewGuid().ToString("D"), true), default);
+
+        Assert.Equal("QUOTE_EXPIRED", result.Error?.Code);
+        Assert.Empty(_world.Store.Orders);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG118] A changed delivery fee is confirmed again")]
+    public async Task Place_FeeChanged_Msg118()
+    {
+        var quote = (await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default)).Value!;
+        _world.Shipping.Fee = 35_000m;
+
+        var result = await _world.Customer().PlaceAsync(
+            new PlaceOrderRequest(quote.Id, Guid.NewGuid().ToString("D"), true), default);
+
+        Assert.Equal("MSG118", result.Error?.Code);
+        Assert.Empty(_world.Store.Orders);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 BR-PRE-05] Cancel before the cut-off refunds 100% and frees the quantity")]
+    public async Task Cancel_BeforeCutOff_Full()
+    {
+        var order = await _world.PaidPreOrderAsync(4m);
+        _world.Store.Account = new UserBankAccount { BankCode = "VCB", AccountNumber = "0011", AccountHolder = "KHACH A" };
+
+        var result = await _world.Customer().CancelAsync(order.OrderId, new CancelPreOrderRequest(true, 230_000m), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((100, 230_000m, 0m), (result.Value!.RefundPercent, result.Value.RefundAmount, result.Value.Compensation));
+        Assert.Equal("Cancelled", order.OrderStatus);
+        Assert.Equal(0m, _world.Campaign.CommittedYield);
+        var refund = Assert.Single(order.PaymentTransactions.Single().RefundTransactions);
+        Assert.Equal((230_000m, "Pending", "VCB"), (refund.Amount, refund.RefundStatus, refund.ReceiverBankCode));
+        Assert.StartsWith("preorder-cancel:", refund.RequestKey);
+        Assert.Equal(PreOrderRules.ReservationCancelled,
+            order.SellerOrders.Single().OrderItems.Single().PreOrderReservation!.ReservationStatus);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 BR-PRE-05] Cancel after the cut-off refunds 90% of the goods and the whole fee")]
+    public async Task Cancel_AfterCutOff_NinetyPercent()
+    {
+        var order = await _world.PaidPreOrderAsync(4m);
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 2, 3, 0, 0, TimeSpan.Zero);
+
+        var result = await _world.Customer().CancelAsync(order.OrderId, new CancelPreOrderRequest(true, null), default);
+
+        Assert.Equal((90, 210_000m, 20_000m), (result.Value!.RefundPercent, result.Value.RefundAmount, result.Value.Compensation));
+        Assert.Contains(_world.Store.Audits, x => x.Action == "PreOrderCancel" && x.NewValue!.Contains("20000"));
+    }
+
+    [Fact(DisplayName = "[UC-RC-09 MSG209] A refund that changed since it was shown is confirmed again")]
+    public async Task Cancel_RefundChanged_Conflict()
+    {
+        var order = await _world.PaidPreOrderAsync(4m);
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 2, 3, 0, 0, TimeSpan.Zero);
+
+        var result = await _world.Customer().CancelAsync(order.OrderId, new CancelPreOrderRequest(true, 230_000m), default);
+
+        Assert.Equal("REFUND_CHANGED", result.Error?.Code);
+        Assert.Equal(PreOrderRules.AwaitingHarvest, order.OrderStatus);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] An unpaid pre-order cannot be cancelled with a refund")]
+    public async Task Cancel_Unpaid_NotAllowed()
+    {
+        var quote = (await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(), default)).Value!;
+        var placed = await _world.Customer().PlaceAsync(
+            new PlaceOrderRequest(quote.Id, Guid.NewGuid().ToString("D"), true), default);
+
+        var result = await _world.Customer().CancelAsync(placed.Value!.Id, new CancelPreOrderRequest(true, null), default);
+
+        Assert.Equal("CANCEL_NOT_ALLOWED", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] My pre-orders show the refund the Cancel action gives now")]
+    public async Task Mine_ShowsRefund()
+    {
+        await _world.PaidPreOrderAsync(4m);
+
+        var mine = Assert.Single((await _world.Customer().MineAsync(default)).Value!);
+
+        Assert.Equal((true, 100, 230_000m), (mine.CanCancel, mine.RefundPercent, mine.RefundAmount));
+    }
+
+    [Fact(DisplayName = "[UC-MKT-02 MSG205] The product page shows an Active campaign when out of stock")]
+    public async Task ForProduct_OutOfStock_CanPreOrder()
+    {
+        var view = (await _world.Customer().ForProductAsync(20, default)).Value!;
+
+        Assert.True(view.CanPreOrder);
+        Assert.StartsWith("MSG205", view.Badge);
+    }
+}
+
+/// <summary>UC-FAR-05 Manage Pre-Order Campaign with in-memory doubles.</summary>
+public sealed class FarmerPreOrderCampaignServiceTests
+{
+    private readonly PreOrderWorld _world = new();
+
+    public FarmerPreOrderCampaignServiceTests()
+    {
+        // The sample Active campaign is a different product's history for most tests.
+        _world.Campaign.Status = PreOrderRules.Cancelled;
+    }
+
+    private static PreOrderCampaignSaveRequest Request(decimal target = 400m, bool open = true,
+        DateOnly? start = null, decimal price = 50_000m) =>
+        new("Xoài Tết 2027", 20, 40, price, target, 10m, start ?? PreOrderWorld.Today, new DateOnly(2026, 12, 31),
+            new DateOnly(2027, 1, 25), new DateOnly(2027, 2, 5), open, null);
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG197] Opening a campaign that starts today makes it Active")]
+    public async Task Save_OpenToday_Active()
+    {
+        var result = await _world.Farmer().SaveAsync(null, Request(), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.StartsWith("MSG197", result.Value!.Message);
+        var campaign = _world.Store.Campaigns.Last();
+        Assert.Equal((PreOrderRules.Active, 400m, 100m), (campaign.Status, campaign.TargetYield, campaign.DepositPercentage));
+        Assert.Contains(_world.Store.Audits, x => x.Action == "PreOrderCampaignCreate");
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG196] Save Draft keeps the campaign out of sale")]
+    public async Task Save_Draft()
+    {
+        var result = await _world.Farmer().SaveAsync(null, Request(open: false), default);
+
+        Assert.StartsWith("MSG196", result.Value!.Message);
+        Assert.Equal(PreOrderRules.Draft, _world.Store.Campaigns.Last().Status);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] A future start date makes the campaign Upcoming")]
+    public async Task Save_FutureStart_Upcoming()
+    {
+        await _world.Farmer().SaveAsync(null, Request(start: new DateOnly(2026, 12, 10)), default);
+
+        Assert.Equal(PreOrderRules.Upcoming, _world.Store.Campaigns.Last().Status);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG198] Target above yield − offtake − other campaigns")]
+    public async Task Save_TargetOverCapacity_Msg198()
+    {
+        var result = await _world.Farmer().SaveAsync(null, Request(target: 701m), default);
+
+        Assert.Equal("MSG198", result.Error?.Code);
+        Assert.Contains("700", result.Error!.Message);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG199] Inconsistent dates")]
+    public async Task Save_InvalidDates_Msg199()
+    {
+        var request = Request() with { DeliveryFrom = new DateOnly(2027, 1, 10) };   // before the expected harvest
+
+        var result = await _world.Farmer().SaveAsync(null, request, default);
+
+        Assert.Contains("deliveryFrom", result.Error!.Fields!.Keys);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG200] A product with an open campaign cannot open another")]
+    public async Task Save_SecondOpenCampaign_Msg200()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+        _world.Campaign.TargetYield = 100m;
+
+        var result = await _world.Farmer().SaveAsync(null, Request(target: 100m), default);
+
+        Assert.Equal("MSG200", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG200] A harvested crop season cannot be sold in advance")]
+    public async Task Save_SeasonHarvesting_Msg200()
+    {
+        _world.Season.Status = "Harvesting";
+
+        var result = await _world.Farmer().SaveAsync(null, Request(), default);
+
+        Assert.Equal("MSG200", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 BR-PRE-03] An Active campaign keeps its price")]
+    public async Task Save_ActivePriceChange_Locked()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+
+        var result = await _world.Farmer().SaveAsync(100, Request(price: 55_000m) with
+        {
+            StartDate = new DateOnly(2026, 12, 1), TargetQuantity = 500m
+        }, default);
+
+        Assert.Equal("CAMPAIGN_TERMS_LOCKED", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 BR-PRE-03] An Active campaign can raise its target within capacity")]
+    public async Task Save_ActiveRaiseTarget()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+
+        var result = await _world.Farmer().SaveAsync(100, Request(target: 600m) with
+        {
+            StartDate = new DateOnly(2026, 12, 1)
+        }, default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(600m, _world.Campaign.TargetYield);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG207] Close early stops new pre-orders")]
+    public async Task Close_Active_Closed()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+
+        var result = await _world.Farmer().CloseAsync(100, new PreOrderCampaignCloseRequest(null), default);
+
+        Assert.StartsWith("MSG207", result.Value!.Message);
+        Assert.Equal(PreOrderRules.Closed, _world.Campaign.Status);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG201 / MSG202] Delivery can be rescheduled only once and customers are told")]
+    public async Task Reschedule_Once()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+        await _world.PaidPreOrderAsync(4m);
+        var request = new PreOrderRescheduleRequest(new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 15),
+            "Mưa lớn kéo dài làm xoài chín muộn hơn dự kiến.", null);
+
+        var first = await _world.Farmer().RescheduleAsync(100, request, default);
+        var second = await _world.Farmer().RescheduleAsync(100, request with { DeliveryTo = new DateOnly(2027, 2, 20) },
+            default);
+
+        Assert.StartsWith("MSG201", first.Value!.Message);
+        Assert.Equal(1, first.Value.AffectedOrders);
+        Assert.Equal(new DateOnly(2027, 2, 15), _world.Campaign.DeliveryTo);
+        Assert.Contains(_world.Store.Notifications, x => x.UserId == PreOrderWorld.BuyerId && x.DeliveryChannel == "Email");
+        Assert.Equal("MSG202", second.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG204] Cancelling the campaign refunds every paid pre-order in full")]
+    public async Task Cancel_RefundsPaidPreOrders()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+        var paid = await _world.PaidPreOrderAsync(4m);
+        var quote = (await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(2m), default)).Value!;
+        var unpaid = (await _world.Customer().PlaceAsync(
+            new PlaceOrderRequest(quote.Id, Guid.NewGuid().ToString("D"), true), default)).Value!;
+
+        var result = await _world.Farmer().CancelAsync(100,
+            new PreOrderCampaignCancelRequest("Sâu bệnh làm mất trắng vườn xoài năm nay.", null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.StartsWith("MSG204", result.Value!.Message);
+        Assert.Equal(1, result.Value.AffectedOrders);
+        Assert.Equal(PreOrderRules.Cancelled, _world.Campaign.Status);
+        Assert.Equal("Cancelled", paid.OrderStatus);
+        Assert.Equal(230_000m, paid.PaymentTransactions.Single().RefundTransactions.Single().Amount);
+        var unpaidOrder = _world.Store.Orders.Single(x => x.OrderId == unpaid.Id);
+        Assert.Equal("Cancelled", unpaidOrder.OrderStatus);
+        Assert.Empty(unpaidOrder.PaymentTransactions.Single().RefundTransactions);
+        Assert.Equal(PreOrderRules.Released,
+            unpaidOrder.SellerOrders.Single().OrderItems.Single().PreOrderReservation!.ReservationStatus);
+        Assert.Equal(0m, _world.Campaign.CommittedYield);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Cancellation needs a reason of at least 20 characters")]
+    public async Task Cancel_ShortReason_Validation()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+
+        var result = await _world.Farmer().CancelAsync(100, new PreOrderCampaignCancelRequest("ngắn", null), default);
+
+        Assert.Contains("reason", result.Error!.Fields!.Keys);
+        Assert.Equal(PreOrderRules.Active, _world.Campaign.Status);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG122] A stale version is refused")]
+    public async Task Close_StaleVersion_Msg122()
+    {
+        _world.Campaign.Status = PreOrderRules.Active;
+
+        var result = await _world.Farmer().CloseAsync(100, new PreOrderCampaignCloseRequest("123"), default);
+
+        Assert.Equal("MSG122", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Only an approved Farmer manages campaigns")]
+    public async Task Options_Customer_Forbidden()
+    {
+        var result = await _world.Farmer(PreOrderWorld.BuyerId).OptionsAsync(default);
+
+        Assert.Equal("MSG121", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 BR-PRE-02] Options show the target the season still accepts")]
+    public async Task Options_SeasonCapacity()
+    {
+        var options = (await _world.Farmer().OptionsAsync(default)).Value!;
+
+        var season = Assert.Single(options.Seasons);
+        Assert.Equal((300m, 0m, 700m), (season.OfftakeCommitted, season.OtherCampaigns, season.MaxTarget));
+    }
+}
+
+/// <summary>JOB-14 Pre-Order Campaign Lifecycle.</summary>
+public sealed class PreOrderLifecycleServiceTests
+{
+    [Fact(DisplayName = "[JOB-14] Upcoming opens on its start day; Active closes after its cut-off day")]
+    public async Task Run_ChangesStatuses()
+    {
+        var world = new PreOrderWorld();
+        world.Campaign.Status = PreOrderRules.Upcoming;
+        var service = new PreOrderLifecycleService(world.Store, world.UnitOfWork, world.Clock);
+
+        Assert.Equal(1, await service.RunAsync(default));
+        Assert.Equal(PreOrderRules.Active, world.Campaign.Status);
+        Assert.Equal(0, await service.RunAsync(default));
+
+        world.Clock.Now = new DateTimeOffset(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
+        Assert.Equal(1, await service.RunAsync(default));
+        Assert.Equal(PreOrderRules.Closed, world.Campaign.Status);
+        Assert.Contains(world.Store.Notifications, x => x.UserId == PreOrderWorld.FarmerUserId);
+    }
+}

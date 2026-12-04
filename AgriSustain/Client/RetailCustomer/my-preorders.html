@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đơn đặt trước của tôi - Sàn Nông Sản Việt</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/account.css">
+  <style>
+    .po-card { border:1px solid #e3e8e2; border-radius:12px; padding:16px; margin-bottom:12px; background:#fff; }
+    .po-head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; }
+    .po-status { border-radius:999px; padding:4px 10px; font-weight:600; font-size:12px; }
+    .po-warn { background:#fff3dc; color:#9a5b00; border-radius:8px; padding:8px 10px; margin-top:10px; font-size:13px; }
+    dialog.po-dialog { border:none; border-radius:14px; padding:22px; width:min(520px, 92vw); box-shadow:0 20px 60px rgba(0,0,0,.25); }
+    dialog.po-dialog::backdrop { background:rgba(15,30,20,.45); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar" style="display:none;"></aside>
+    <div class="workspace no-sidebar">
+      <header id="app-header"></header>
+      <main style="padding:24px 20px; min-height:80vh;">
+        <!-- UC-RC-09 Track and cancel pre-orders (UC-RC-04 AF Pre-order) -->
+        <div style="max-width:900px; margin:0 auto;">
+          <h1 style="margin:0 0 4px; color:#1c2e24;">Đơn đặt trước của tôi</h1>
+          <p class="muted" style="margin:0 0 18px;">Theo dõi trạng thái, khung giao và hủy đơn đặt trước khi đơn còn chờ thu hoạch. Tất cả đơn cũng hiển thị trong <a href="orders.html">Đơn hàng của tôi</a>.</p>
+          <div id="page-notice" class="notice error" style="display:none;"></div>
+          <div id="po-list"><p class="muted">Đang tải…</p></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="po-dialog" id="cancel-dialog">
+    <h2 style="margin-top:0;">Hủy đơn đặt trước?</h2>
+    <p id="cancel-text"></p>
+    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+      <button type="button" class="acc-btn" id="cancel-back">Giữ đơn</button>
+      <button type="button" class="acc-btn primary" id="cancel-confirm" style="background:#ad3b2b;">Hủy đơn</button>
+    </div>
+  </dialog>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/components.js"></script>
+  <script>
+    /* UC-RC-09: my pre-orders; Cancel Pre-order shows MSG209 with the BR-PRE-05 refund, then MSG210. */
+    const STATUS = {
+      PendingPayment: ['Chờ thanh toán', '#fdf6e3', '#b7791f'], AwaitingHarvest: ['Chờ thu hoạch', '#fff3dc', '#9a5b00'],
+      Pending: ['Đã phân bổ hàng', '#e6f3fa', '#1d5f8a'], Cancelled: ['Đã hủy', '#fbeee9', '#c2533c']
+    };
+    const esc = (v) => Utils.escapeHtml(v == null ? '' : String(v));
+    const clean = (v) => String(v ?? '').replace(/\bMSG\d+\b:?\s*/g, '').trim();
+    const day = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+    const qty = (v) => Number(v || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+    let items = [];
+    let selected = null;
+
+    async function load() {
+      const res = await API.request('/preorders/mine', { suppressErrorToast: true });
+      const box = document.getElementById('po-list');
+      if (!res.success) { box.innerHTML = ''; const n = document.getElementById('page-notice'); n.textContent = clean(res.error); n.style.display = 'block'; return; }
+      items = res.data || [];
+      if (!items.length) { box.innerHTML = '<p class="muted">Bạn chưa có đơn đặt trước nào. Sản phẩm hết hàng có chiến dịch đặt trước sẽ hiện nút “Đặt trước”.</p>'; return; }
+      box.innerHTML = items.map((o) => {
+        const s = STATUS[o.orderStatus] || [o.orderStatus, '#eef3ef', '#4d695a'];
+        return `<article class="po-card">
+          <div class="po-head"><div><strong>${esc(o.productName)}</strong> · ${qty(o.quantity)} ${esc(o.unit)}
+            <div class="acc-hint">Mã đơn ${esc(o.orderCode)} · ${esc(o.campaignName)} · đặt ${esc(new Date(o.orderDate).toLocaleString('vi-VN'))}</div></div>
+            <span class="po-status" style="background:${s[1]}; color:${s[2]};">● ${esc(s[0])}</span></div>
+          <p style="margin:10px 0 0;">Tổng ${Utils.formatVND(o.finalAmount)} (gồm phí giao ${Utils.formatVND(o.deliveryFee)}) · Giao dự kiến ${day(o.deliveryFrom)} – ${day(o.deliveryTo)} · Hạn chót đặt ${day(o.cutOffDate)}</p>
+          ${o.rescheduled ? `<div class="po-warn">Nông trại đã dời lịch giao: ${esc(o.rescheduleReason)}. Bạn có thể tiếp tục chờ hoặc hủy để được hoàn 100%.</div>` : ''}
+          ${o.late ? '<div class="po-warn">Đơn đặt trước đang trễ so với khung giao. Từ 7 ngày sau ngày giao đến, bạn có thể hủy để được hoàn 100%.</div>' : ''}
+          <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
+            ${o.orderStatus === 'PendingPayment' && o.paymentExpiresAt ? `<a class="acc-btn primary" href="payment.html?orderCode=${encodeURIComponent(o.orderCode)}&amount=${encodeURIComponent(o.finalAmount)}&method=SePay&orderId=${encodeURIComponent(o.orderCode)}&expiresAt=${encodeURIComponent(o.paymentExpiresAt)}">💳 Thanh toán</a>` : ''}
+            ${o.canCancel ? `<button type="button" class="acc-btn" data-cancel="${o.orderId}">Hủy đơn đặt trước</button>` : ''}
+          </div></article>`;
+      }).join('');
+    }
+
+    function askCancel(order) {
+      selected = order;
+      document.getElementById('cancel-text').textContent =
+        `Bạn sẽ được hoàn ${Utils.formatVND(order.refundAmount)} (${order.refundPercent}% tiền hàng và toàn bộ phí giao) vào tài khoản nhận hoàn mặc định.`
+        + (order.refundPercent < 100 ? ' 10% tiền hàng được giữ lại để bồi hoàn cho nông trại vì đã qua hạn chót đặt trước.' : '');
+      document.getElementById('cancel-dialog').showModal();
+    }
+
+    async function confirmCancel() {
+      const button = document.getElementById('cancel-confirm');
+      button.disabled = true;
+      const res = await API.request(`/preorders/${selected.orderId}/cancel`, {
+        method: 'POST', body: { confirmed: true, expectedRefund: selected.refundAmount }, suppressErrorToast: true
+      });
+      button.disabled = false;
+      document.getElementById('cancel-dialog').close();
+      if (!res.success) { Utils.showToast(clean(res.error), 'error'); load(); return; }
+      Utils.showToast(clean(res.data.message), 'success');
+      load();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!Auth.requireAuth('RetailCustomer')) return;
+      document.getElementById('po-list').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-cancel]');
+        if (!button) return;
+        const order = items.find((o) => o.orderId === Number(button.dataset.cancel));
+        if (order) askCancel(order);
+      });
+      document.getElementById('cancel-back').onclick = () => document.getElementById('cancel-dialog').close();
+      document.getElementById('cancel-confirm').onclick = confirmCancel;
+      load();
+    });
+  </script>
+</body>
+</html>

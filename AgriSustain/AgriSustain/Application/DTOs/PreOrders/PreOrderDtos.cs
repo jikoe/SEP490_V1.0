@@ -1,0 +1,154 @@
+using AgriSustain.Application.DTOs.Checkout;
+
+namespace AgriSustain.Application.DTOs.PreOrders;
+
+// ---------- UC-FAR-05 Manage Pre-Order Campaign ----------
+
+/// <summary>Create or edit a campaign. Open = false keeps a new campaign as Draft (MSG196).</summary>
+public sealed record PreOrderCampaignSaveRequest(
+    string? CampaignName,
+    long ProductId,
+    long CropSeasonId,
+    decimal PreOrderPrice,
+    decimal TargetQuantity,
+    decimal MaxPerCustomer,
+    DateOnly StartDate,
+    DateOnly CutOffDate,
+    DateOnly DeliveryFrom,
+    DateOnly DeliveryTo,
+    bool Open,
+    string? Version);
+
+public sealed record PreOrderCampaignCloseRequest(string? Version);
+
+public sealed record PreOrderRescheduleRequest(DateOnly DeliveryFrom, DateOnly DeliveryTo, string? Reason,
+    string? Version);
+
+public sealed record PreOrderCampaignCancelRequest(string? Reason, string? Version);
+
+public sealed record PreOrderCampaignQuery(string? Keyword, string? Status, long? ProductId, int Page = 1,
+    int PageSize = 10);
+
+public sealed record PreOrderProductOption(long ProductId, string ProductName, string Unit,
+    decimal BaseRetailPrice, bool HasOpenCampaign);
+
+/// <summary>Crop season with the target it can still accept (BR-PRE-02), in the product unit.</summary>
+public sealed record PreOrderSeasonOption(long CropSeasonId, string SeasonName, long ProductId, string Status,
+    DateOnly EstimatedHarvestDate, decimal EstimatedYield, string YieldUnit, decimal OfftakeCommitted,
+    decimal OtherCampaigns, decimal MaxTarget);
+
+public sealed record PreOrderCampaignOptions(IReadOnlyList<PreOrderProductOption> Products,
+    IReadOnlyList<PreOrderSeasonOption> Seasons, string? Message);
+
+public sealed record PreOrderCampaignDto(
+    long Id,
+    string CampaignName,
+    long ProductId,
+    string ProductName,
+    string Unit,
+    long CropSeasonId,
+    string SeasonName,
+    DateOnly EstimatedHarvestDate,
+    string Status,
+    decimal PreOrderPrice,
+    decimal TargetQuantity,
+    decimal CommittedQuantity,
+    decimal HeldQuantity,
+    decimal RemainingQuantity,
+    decimal? MaxPerCustomer,
+    DateOnly StartDate,
+    DateOnly CutOffDate,
+    DateOnly? DeliveryFrom,
+    DateOnly? DeliveryTo,
+    bool Rescheduled,
+    string? RescheduleReason,
+    string? CancelReason,
+    int PaidPreOrders,
+    string Version,
+    IReadOnlyList<string> Actions);
+
+public sealed record PreOrderCampaignPage(IReadOnlyList<PreOrderCampaignDto> Items, int Total, int Page,
+    int PageSize);
+
+public sealed record CampaignPreOrderRow(long OrderId, string OrderCode, string CustomerName, decimal Quantity,
+    decimal Amount, DateTime OrderDate, DateTime? PaidAt, string Status, string ReservationStatus);
+
+public sealed record PreOrderCampaignDetail(PreOrderCampaignDto Campaign, IReadOnlyList<CampaignPreOrderRow> PreOrders);
+
+public sealed record PreOrderActionResult(string Message, PreOrderCampaignDto Campaign, int AffectedOrders = 0);
+
+// ---------- UC-RC-09 Place and Manage Pre-Order ----------
+
+/// <summary>What the product page and the pre-order screen show about a product's campaign (MSG205 / MSG207).</summary>
+public sealed record PublicPreOrderCampaign(
+    long CampaignId,
+    string CampaignName,
+    long ProductId,
+    string ProductName,
+    string Unit,
+    string FarmName,
+    string? ImageUrl,
+    string SeasonName,
+    string Status,
+    bool CanPreOrder,
+    bool ProductInStock,
+    decimal PreOrderPrice,
+    decimal RemainingQuantity,
+    decimal? MaxPerCustomer,
+    DateOnly CutOffDate,
+    DateOnly? DeliveryFrom,
+    DateOnly? DeliveryTo,
+    bool Rescheduled,
+    string Badge,
+    string? Message);
+
+public sealed record PreOrderQuoteRequest(long CampaignId, decimal Quantity, CheckoutAddress Address,
+    string DeliveryMethod, string? Notes);
+
+/// <summary>Accepted pre-order summary, stored as a RetailCheckoutQuote with Kind = "PreOrder".</summary>
+public sealed record PreOrderQuoteDto(
+    Guid Id,
+    string Kind,
+    PreOrderQuoteRequest Input,
+    long FarmerId,
+    string FarmName,
+    string ProductName,
+    string Unit,
+    decimal UnitPrice,
+    decimal Subtotal,
+    decimal DeliveryFee,
+    decimal Total,
+    DateOnly? DeliveryFrom,
+    DateOnly? DeliveryTo,
+    DateOnly CutOffDate,
+    DateTimeOffset ExpiresAt,
+    string CancellationPolicy);
+
+public sealed record CancelPreOrderRequest(bool Confirmed, decimal? ExpectedRefund);
+
+public sealed record MyPreOrderDto(
+    long OrderId,
+    string OrderCode,
+    string OrderStatus,
+    long CampaignId,
+    string CampaignName,
+    string ProductName,
+    string Unit,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal DeliveryFee,
+    decimal FinalAmount,
+    DateTime OrderDate,
+    DateOnly CutOffDate,
+    DateOnly? DeliveryFrom,
+    DateOnly? DeliveryTo,
+    bool Rescheduled,
+    string? RescheduleReason,
+    bool Late,
+    bool CanCancel,
+    int RefundPercent,
+    decimal RefundAmount,
+    DateTimeOffset? PaymentExpiresAt);
+
+public sealed record PreOrderCancelResult(string Message, long OrderId, decimal RefundAmount, int RefundPercent,
+    decimal Compensation);

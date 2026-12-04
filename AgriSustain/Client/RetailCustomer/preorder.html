@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đặt trước nông sản - Sàn Nông Sản Việt</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/account.css">
+  <style>
+    .po-page { max-width:1100px; margin:0 auto; display:grid; grid-template-columns: 1.5fr 1fr; gap:22px; }
+    @media (max-width: 900px) { .po-page { grid-template-columns: 1fr; } }
+    .po-product { display:flex; gap:16px; align-items:center; }
+    .po-product img { width:96px; height:96px; object-fit:cover; border-radius:12px; background:#eef3ef; }
+    .po-badge { display:inline-block; background:#fff3dc; color:#9a5b00; border-radius:999px; padding:5px 12px; font-weight:600; font-size:13px; }
+    .po-row { display:flex; justify-content:space-between; padding:6px 0; }
+    .po-total { font-size:20px; font-weight:700; border-top:1px solid #e3e8e2; margin-top:8px; padding-top:10px; }
+    .acc-err { color:#b3261e; font-size:12px; min-height:14px; display:block; }
+    .po-policy { background:#f7f9f6; border:1px solid #e3e8e2; border-radius:10px; padding:10px 12px; font-size:13px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar" style="display:none;"></aside>
+    <div class="workspace no-sidebar">
+      <header id="app-header"></header>
+      <main style="padding:24px 20px; min-height:80vh;">
+        <!-- UC-RC-09 Place and Manage Pre-Order (Pre-Order Checkout Screen) -->
+        <div style="max-width:1100px; margin:0 auto 18px;">
+          <a href="index.html">← Tiếp tục mua sắm</a>
+          <h1 style="margin:8px 0 4px; color:#1c2e24;">Đặt trước nông sản</h1>
+          <p class="muted" style="margin:0;">Đơn đặt trước là đơn riêng, thanh toán đủ 100% qua chuyển khoản SePay. Không áp dụng voucher và điểm thưởng.</p>
+          <div id="page-notice" class="notice error" style="display:none; margin-top:12px;"></div>
+        </div>
+        <div class="po-page" id="po-page" style="display:none;">
+          <section class="acc-card">
+            <div class="po-product" id="po-product"></div>
+            <hr style="border:none; border-top:1px solid #e3e8e2; margin:18px 0;">
+            <form id="po-form" novalidate>
+              <label class="field"><span>Số lượng đặt trước *</span>
+                <input type="number" name="quantity" min="0.001" step="0.001" value="1">
+                <small class="acc-hint" id="qty-hint"></small><small class="acc-err" data-error="quantity"></small></label>
+              <h3 style="margin:18px 0 8px;">Địa chỉ giao hàng</h3>
+              <label class="field" id="saved-wrap" style="display:none;"><span>Địa chỉ đã lưu</span><select id="saved-address"></select></label>
+              <div class="acc-grid">
+                <label class="field"><span>Người nhận *</span><input name="recipientName" maxlength="100"><small class="acc-err" data-error="address.recipientName"></small></label>
+                <label class="field"><span>Số điện thoại *</span><input name="phone" maxlength="12"><small class="acc-err" data-error="address.phone"></small></label>
+              </div>
+              <div class="acc-grid3">
+                <label class="field"><span>Tỉnh / thành *</span><select name="provinceCode"></select><small class="acc-err" data-error="address.provinceCode"></small></label>
+                <label class="field"><span>Quận / huyện *</span><select name="districtCode" disabled></select><small class="acc-err" data-error="address.districtCode"></small></label>
+                <label class="field"><span>Phường / xã *</span><select name="wardCode" disabled></select><small class="acc-err" data-error="address.wardCode"></small></label>
+              </div>
+              <label class="field"><span>Địa chỉ chi tiết *</span><input name="detail" maxlength="255"><small class="acc-err" data-error="address.detail"></small></label>
+              <div class="acc-grid">
+                <label class="field"><span>Hình thức giao</span><select name="deliveryMethod"><option value="Standard">Giao tiêu chuẩn</option><option value="FreshExpress">Giao nhanh nông sản</option></select></label>
+                <label class="field"><span>Ghi chú</span><input name="notes" maxlength="300"></label>
+              </div>
+              <p class="acc-hint">Địa chỉ không thể thay đổi sau khi đặt trước.</p>
+              <button type="button" class="acc-btn" id="btn-quote">Tính phí giao hàng</button>
+            </form>
+          </section>
+          <aside class="acc-card">
+            <h3 style="margin-top:0;">Tóm tắt đặt trước</h3>
+            <div id="po-summary"><p class="muted">Nhập số lượng và địa chỉ rồi chọn “Tính phí giao hàng”.</p></div>
+            <div class="po-policy" id="po-policy" style="margin-top:14px;"></div>
+            <button type="button" class="acc-btn primary" id="btn-confirm" style="width:100%; margin-top:14px; border-radius:999px;" disabled>Xác nhận đặt trước</button>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../js/config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/components.js"></script>
+  <script src="../js/retail-preorder.js"></script>
+</body>
+</html>

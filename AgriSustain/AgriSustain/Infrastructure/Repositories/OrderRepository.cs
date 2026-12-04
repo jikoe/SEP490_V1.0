@@ -66,9 +66,12 @@ public sealed class OrderRepository(
         CancellationToken cancellationToken
     )
     {
+        // UC-FAR-06 AF Pre-order: a pre-order is listed only once harvest has been allocated to it (BR-PRE-04);
+        // until then the Farmer follows it on the Pre-Order Campaigns screen (UC-FAR-05).
         var rows = Details()
             .AsNoTrackingWithIdentityResolution()
-            .Where(x => x.FarmerProfile.UserId == userId);
+            .Where(x => x.FarmerProfile.UserId == userId)
+            .Where(x => !x.Order.IsPreOrder || x.OrderItems.Any(item => item.HarvestBatchId != null));
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             rows = rows.Where(x =>

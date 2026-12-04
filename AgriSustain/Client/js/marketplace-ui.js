@@ -9,7 +9,7 @@ export function account() {
     const root = Utils.getRootPath();
     const marketplacePath = `${root}RetailCustomer/`;
     container.innerHTML = `<details class="mkt-account"><summary>${icon('user')}<span>${esc(user.fullName || user.username)}</span><span>⌄</span></summary><div>
-      <a href="${Auth.getLandingPageForRole(user.role)}">Khu vực làm việc</a><a href="${marketplacePath}orders.html">Đơn hàng của tôi</a><a href="${marketplacePath}profile.html">Hồ sơ cá nhân</a>
+      <a href="${Auth.getLandingPageForRole(user.role)}">Khu vực làm việc</a><a href="${marketplacePath}orders.html">Đơn hàng của tôi</a>${user.role === 'RetailCustomer' ? `<a href="${marketplacePath}my-preorders.html">Đơn đặt trước</a>` : ''}<a href="${marketplacePath}profile.html">Hồ sơ cá nhân</a>
       <a href="${root}Guest/change-password.html">Đổi mật khẩu</a><button id="mkt-logout" type="button">Đăng xuất</button></div></details>`;
     document.getElementById('mkt-logout').addEventListener('click', () => API.logout());
   }
