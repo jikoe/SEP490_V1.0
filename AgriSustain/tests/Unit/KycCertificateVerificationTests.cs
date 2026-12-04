@@ -130,6 +130,13 @@ public sealed class KycCertificateVerificationTests
         repo.Users[1] = CreateOfficerUser(1);
         var farmerUser = CreateFarmerUser(10);
         farmerUser.Status = "Active";
+        var pendingCert = new FarmCertificate
+        {
+            FarmCertificateId = 11,
+            VerificationStatus = "PendingReview",
+            CertificateType = "VietGAP"
+        };
+        farmerUser.FarmerProfile!.FarmCertificates = [pendingCert];
         repo.Users[10] = farmerUser;
 
         var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
@@ -140,6 +147,9 @@ public sealed class KycCertificateVerificationTests
         Assert.Equal("Active", farmerUser.Status);
         Assert.Equal("AdditionalInfoRequired", farmerUser.FarmerProfile!.VerificationStatus);
         Assert.Equal("Vui lòng chụp lại ảnh CCCD mặt sau", farmerUser.FarmerProfile.RejectReason);
+        // Requesting additional info must NOT reject pending certificates
+        Assert.Equal("PendingReview", pendingCert.VerificationStatus);
+        Assert.Null(pendingCert.RevocationReason);
         Assert.Equal("Active", result.Value!.AccountStatus);
         Assert.Equal("AdditionalInfoRequired", result.Value.VerificationStatus);
         Assert.Single(repo.Notifications);
@@ -237,6 +247,157 @@ public sealed class KycCertificateVerificationTests
         Assert.Equal("Chứng nhận bị đình chỉ hiệu lực", cert.RevocationReason);
     }
 
+    [Fact]
+    public async Task ReviewAsync_ApproveSuspendedAccount_Fails()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        var farmer = CreateFarmerUser(10);
+        farmer.Status = "Suspended";
+        repo.Users[10] = farmer;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(10, new KycReviewDecisionRequest("approve"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("ACCOUNT_SUSPENDED", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_ApproveUnverifiedEmail_Fails()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        var farmer = CreateFarmerUser(10);
+        farmer.IsEmailVerified = false;
+        repo.Users[10] = farmer;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(10, new KycReviewDecisionRequest("approve"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("EMAIL_NOT_VERIFIED", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_ApproveDuplicateBusinessLicense_Fails()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        var farmer = CreateFarmerUser(10);
+        farmer.FarmerProfile!.BusinessLicenseNumber = "HTX-001";
+        repo.Users[10] = farmer;
+        repo.DuplicateLicenses.Add("HTX-001");
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(10, new KycReviewDecisionRequest("approve"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("BUSINESS_LICENSE_EXISTS", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_StaleExpectedVersion_ReturnsConcurrentModification()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        repo.Users[10] = CreateFarmerUser(10);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(10, new KycReviewDecisionRequest("approve", null, "STALE_VERSION_TOKEN"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("CONCURRENT_MODIFICATION", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_RevokeApprovedKyc_SetsRevokedAndClearsApprovedAt()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        var farmer = CreateFarmerUser(10);
+        farmer.Status = "Active";
+        farmer.FarmerProfile!.VerificationStatus = VerificationStatuses.Approved;
+        farmer.FarmerProfile.ApprovedAt = NowUtc.AddDays(-5);
+        repo.Users[10] = farmer;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var expectedVersion = KycVerificationService.ComputeConcurrencyVersion(farmer);
+        var result = await service.ReviewAsync(
+            10,
+            new KycReviewDecisionRequest("revoke", "Phát hiện giấy phép kinh doanh đã hết hiệu lực", expectedVersion),
+            default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VerificationStatuses.Revoked, farmer.FarmerProfile.VerificationStatus);
+        Assert.Null(farmer.FarmerProfile.ApprovedAt);
+        Assert.Equal("Phát hiện giấy phép kinh doanh đã hết hiệu lực", farmer.FarmerProfile.RejectReason);
+        Assert.Single(repo.Audits);
+        Assert.Equal("RevokeKyc", repo.Audits[0].Action);
+        Assert.Single(repo.Notifications);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_RevokePendingKyc_Fails()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        repo.Users[10] = CreateFarmerUser(10);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(10, new KycReviewDecisionRequest("revoke", "Lý do"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("INVALID_STATUS", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ReviewCertificateAsync_ApproveExpiredCertificate_Fails()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        repo.Certificates[42] = new FarmCertificate
+        {
+            FarmCertificateId = 42,
+            FarmerProfileId = 5,
+            VerificationStatus = "PendingReview",
+            CertificateType = "VietGAP",
+            ExpiryDate = Today
+        };
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var result = await service.ReviewCertificateAsync(42, new CertificateReviewDecisionRequest("approve"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("CERTIFICATE_EXPIRED", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ReviewCertificateAsync_InvalidStateTransitions_Fail()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[1] = CreateOfficerUser(1);
+        repo.Certificates[42] = new FarmCertificate
+        {
+            FarmCertificateId = 42,
+            VerificationStatus = "PendingReview"
+        };
+        repo.Certificates[43] = new FarmCertificate
+        {
+            FarmCertificateId = 43,
+            VerificationStatus = "Revoked"
+        };
+
+        var service = new KycVerificationService(repo, new FakeActorContext(1), new FakeClock(NowUtc));
+        var revokePending = await service.ReviewCertificateAsync(42, new CertificateReviewDecisionRequest("revoke", "Lý do"), default);
+        var approveRevoked = await service.ReviewCertificateAsync(43, new CertificateReviewDecisionRequest("approve"), default);
+
+        Assert.False(revokePending.IsSuccess);
+        Assert.Equal("INVALID_CERTIFICATE_STATUS", revokePending.Error!.Code);
+        Assert.False(approveRevoked.IsSuccess);
+        Assert.Equal("INVALID_CERTIFICATE_STATUS", approveRevoked.Error!.Code);
+    }
+
     private static User CreateOfficerUser(long userId)
     {
         return new User
@@ -258,6 +419,7 @@ public sealed class KycCertificateVerificationTests
             Username = $"farmer{userId}",
             FullName = $"Nông dân {userId}",
             Email = $"farmer{userId}@test.com",
+            IsEmailVerified = true,
             Role = "Farmer",
             Status = "Pending",
             FarmerProfile = new FarmerProfile
@@ -274,6 +436,7 @@ public sealed class KycCertificateVerificationTests
     {
         public Dictionary<long, User> Users { get; } = [];
         public Dictionary<long, FarmCertificate> Certificates { get; } = [];
+        public HashSet<string> DuplicateLicenses { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<AuditLog> Audits { get; } = [];
         public List<Notification> Notifications { get; } = [];
 
@@ -300,6 +463,9 @@ public sealed class KycCertificateVerificationTests
             Certificates.TryGetValue(certificateId, out var cert);
             return Task.FromResult(cert);
         }
+
+        public Task<bool> IsBusinessLicenseDuplicateAsync(string businessLicenseNumber, long excludeUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(DuplicateLicenses.Contains(businessLicenseNumber));
 
         public void AddAudit(AuditLog audit) => Audits.Add(audit);
         public void AddNotification(Notification notification) => Notifications.Add(notification);

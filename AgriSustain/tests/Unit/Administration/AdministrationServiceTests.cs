@@ -45,6 +45,17 @@ public sealed class AdministrationServiceTests
         Assert.Equal(!valid, result.Errors.Any(error => error.PropertyName == "Reason"));
     }
 
+    [Theory(DisplayName = "[UC-ADM-03 #52] The 500-character limit applies to the trimmed reason (BR-UM-04)")]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public async Task AccountAction_ReasonLimitAfterTrim(int length, bool valid)
+    {
+        var result = await new AccountActionValidator().ValidateAsync(
+            new AccountActionRequest("suspend", "   " + new string('a', length) + "   ", true, "Active"));
+
+        Assert.Equal(valid, result.IsValid);
+    }
+
     [Theory(DisplayName = "[UC-ADM-03 #16/#17] Temporary lock uses strict comparison at LockedUntil")]
     [InlineData(-1, true)]
     [InlineData(0, false)]

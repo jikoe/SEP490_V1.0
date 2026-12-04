@@ -1,6 +1,7 @@
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Verification;
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services;
 using AgriSustain.Domain.Entities;
 using AgriSustain.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -114,6 +115,13 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                 ? Math.Max(1, farm.FarmCertificates.Count)
                 : 1;
 
+            int pendingCertificateCount = farm is null
+                ? 0
+                : farm.FarmCertificates.Count(c =>
+                    string.IsNullOrWhiteSpace(c.VerificationStatus)
+                    || VerificationStatuses.IsPending(c.VerificationStatus)
+                    || string.Equals(c.VerificationStatus, "PendingReview", StringComparison.OrdinalIgnoreCase));
+
             var reviewedAt = latestAudit?.OccurredAt
                 ?? farm?.ApprovedAt
                 ?? wholesale?.ApprovedAt;
@@ -135,7 +143,8 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                 docCount,
                 user.CreatedAt,
                 reviewedAt,
-                latestAudit?.PerformedByUser?.FullName);
+                latestAudit?.PerformedByUser?.FullName,
+                pendingCertificateCount);
         }).ToList();
 
         var statusFilter = !string.IsNullOrWhiteSpace(search.Status)
@@ -144,16 +153,29 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
 
         if (!string.IsNullOrWhiteSpace(statusFilter))
         {
-            var normalizedFilter = NormalizeStatusForClient(statusFilter);
-            mapped = mapped
-                .Where(item => string.Equals(item.VerificationStatus, normalizedFilter, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            if (string.Equals(statusFilter, "PendingCertificates", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statusFilter, "HasPendingCertificates", StringComparison.OrdinalIgnoreCase))
+            {
+                mapped = mapped
+                    .Where(item => item.PendingCertificateCount > 0)
+                    .ToList();
+            }
+            else
+            {
+                var normalizedFilter = NormalizeStatusForClient(statusFilter);
+                mapped = mapped
+                    .Where(item => string.Equals(item.VerificationStatus, normalizedFilter, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
         }
 
         var ordered = mapped
             .OrderBy(item => item.VerificationStatus == "Pending" ? 0
-                : item.VerificationStatus == VerificationStatuses.AdditionalInfoRequired ? 1
-                : item.VerificationStatus == VerificationStatuses.Rejected ? 2 : 3)
+                : item.PendingCertificateCount > 0 ? 1
+                : item.VerificationStatus == VerificationStatuses.AdditionalInfoRequired ? 2
+                : item.VerificationStatus == VerificationStatuses.Rejected ? 3
+                : item.VerificationStatus == VerificationStatuses.Revoked ? 4 : 5)
+            .ThenByDescending(item => item.PendingCertificateCount)
             .ThenByDescending(item => item.SubmittedAt)
             .ThenByDescending(item => item.UserId)
             .ToList();
@@ -223,7 +245,8 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                     cert.ExpiryDate,
                     cert.DocumentUrl,
                     certStatus,
-                    certStatus));
+                    certStatus,
+                    IsCertificate: true));
             }
         }
         else if (farm is not null)
@@ -231,7 +254,7 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
             var licenseNum = farm.BusinessLicenseNumber ?? $"FARM-{user.UserId}";
             documents.Add(new KycDocumentDto(
                 farm.FarmerProfileId,
-                farm.FarmerProfileId,
+                0,
                 "Giấy phép ĐKKD / Chứng nhận hộ nông dân",
                 "Giấy phép ĐKKD / Chứng nhận hộ nông dân",
                 licenseNum,
@@ -241,14 +264,15 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                 null,
                 null,
                 verificationStatus,
-                verificationStatus));
+                verificationStatus,
+                IsCertificate: false));
         }
         else if (wholesale is not null)
         {
             var taxCode = wholesale.TaxCode ?? $"B2B-{user.UserId}";
             documents.Add(new KycDocumentDto(
                 wholesale.WholesaleBuyerProfileId,
-                wholesale.WholesaleBuyerProfileId,
+                0,
                 "Giấy chứng nhận đăng ký doanh nghiệp (B2B)",
                 "Giấy chứng nhận đăng ký doanh nghiệp (B2B)",
                 taxCode,
@@ -258,7 +282,8 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                 null,
                 wholesale.DocumentUrl,
                 verificationStatus,
-                verificationStatus));
+                verificationStatus,
+                IsCertificate: false));
         }
 
         string? address = farm?.Address
@@ -313,7 +338,8 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
             reviewedAt,
             latestAudit?.PerformedByUser?.FullName,
             rejectReason,
-            documents);
+            documents,
+            KycVerificationService.ComputeConcurrencyVersion(user));
     }
 
     public Task<User?> GetUserForKycReviewAsync(long userId, CancellationToken cancellationToken)
@@ -333,6 +359,18 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
             .SingleOrDefaultAsync(c => c.FarmCertificateId == certificateId, cancellationToken);
     }
 
+    public Task<bool> IsBusinessLicenseDuplicateAsync(
+        string businessLicenseNumber,
+        long excludeUserId,
+        CancellationToken cancellationToken)
+    {
+        return context.FarmerProfiles.AsNoTracking().AnyAsync(
+            f => f.UserId != excludeUserId
+                && f.BusinessLicenseNumber != null
+                && f.BusinessLicenseNumber == businessLicenseNumber,
+            cancellationToken);
+    }
+
     public void AddAudit(AuditLog audit)
     {
         context.AuditLogs.Add(audit);
@@ -346,6 +384,41 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> TrySaveKycReviewAsync(
+        long userId,
+        string role,
+        string expectedVerificationStatus,
+        CancellationToken cancellationToken)
+    {
+        if (!context.Database.IsRelational())
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        int claimed = role switch
+        {
+            "Farmer" => await context.FarmerProfiles
+                .Where(f => f.UserId == userId && f.VerificationStatus == expectedVerificationStatus)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.VerificationStatus, f => f.VerificationStatus), cancellationToken),
+            "WholesaleBuyer" => await context.WholesaleBuyerProfiles
+                .Where(w => w.UserId == userId && w.VerificationStatus == expectedVerificationStatus)
+                .ExecuteUpdateAsync(s => s.SetProperty(w => w.VerificationStatus, w => w.VerificationStatus), cancellationToken),
+            _ => 0
+        };
+
+        if (claimed == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     private static string NormalizeStatusForClient(string? rawStatus)

@@ -7,6 +7,7 @@ public interface IProfileRepository
     Task<UserProfileResponse?> GetProfileAsync(long userId, CancellationToken cancellationToken);
     Task<ProfileAccount?> GetAccountAsync(long userId, CancellationToken cancellationToken);
     Task<bool> PhoneUsedByAnotherUserAsync(string phone, long userId, CancellationToken cancellationToken);
+    Task<bool> BusinessLicenseUsedByAnotherFarmerAsync(string businessLicenseNumber, long userId, CancellationToken cancellationToken);
     Task<UserProfileResponse?> UpdateConsumerProfileAsync(long userId, UpdateConsumerProfileRequest request, CancellationToken cancellationToken);
 
     /// <summary>

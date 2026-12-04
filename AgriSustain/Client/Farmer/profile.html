@@ -67,10 +67,10 @@
           <!-- Alert Notices -->
           <div id="profile-notice" class="notice farmer-field-mb-20" style="display:none;"></div>
 
-          <!-- Reject Reason Banner if KYC is Rejected -->
+          <!-- Reject / Additional Info Reason Banner -->
           <div id="kyc-reject-banner" class="farmer-kyc-reject-banner" style="display:none;">
-            <strong>Lý do từ chối thẩm định trước đó:</strong> <span id="kyc-reject-text">---</span>.
-            <div class="farmer-reject-subtext">Vui lòng kiểm tra lại thông tin nông trại và nộp lại hồ sơ thẩm định.</div>
+            <strong id="kyc-reject-title">Lý do từ chối thẩm định trước đó:</strong> <span id="kyc-reject-text">---</span>.
+            <div id="kyc-reject-subtext" class="farmer-reject-subtext">Vui lòng kiểm tra lại thông tin nông trại và nộp lại hồ sơ thẩm định.</div>
           </div>
 
           <div class="farmer-profile-layout">
@@ -420,8 +420,10 @@
     const statusBadgeMap = {
       NotSubmitted: '<span class="status-badge kyc-badge-not-submitted">Chưa nộp KYC</span>',
       PendingApproval: '<span class="status-badge kyc-badge-pending">Chờ phê duyệt</span>',
+      AdditionalInfoRequired: '<span class="status-badge kyc-badge-pending">Cần bổ sung TT</span>',
       Approved: '<span class="status-badge kyc-badge-approved">Đã xác thực</span>',
-      Rejected: '<span class="status-badge kyc-badge-rejected">Bị từ chối</span>'
+      Rejected: '<span class="status-badge kyc-badge-rejected">Bị từ chối</span>',
+      Revoked: '<span class="status-badge kyc-badge-rejected">Đã thu hồi KYC</span>'
     };
 
     // UC-RC-02 Step 5: pickup address options come from the same Goship catalog as checkout.
@@ -517,18 +519,42 @@
         avatarEl.textContent = initials;
       }
 
-      // KYC reject reason banner
+      // KYC reject / additional-info / revoked / pending-lock banner
+      const isPendingKyc = ['PendingApproval', 'Pending', 'PendingVerification'].includes(currentProfile.verificationStatus);
       const rejectBanner = document.getElementById('kyc-reject-banner');
-      if (currentProfile.rejectReason) {
+      if (isPendingKyc) {
         rejectBanner.style.display = 'block';
+        document.getElementById('kyc-reject-title').textContent = 'Hồ sơ đang chờ thẩm định KYC:';
+        document.getElementById('kyc-reject-text').textContent = 'Chức năng chỉnh sửa hồ sơ nông trại tạm khóa để đảm bảo tính toàn vẹn dữ liệu trong quá trình Chuyên viên thẩm định xét duyệt.';
+        document.getElementById('kyc-reject-subtext').textContent = 'Bạn có thể chỉnh sửa lại ngay sau khi có kết quả thẩm định.';
+      } else if (currentProfile.rejectReason) {
+        const isAddInfo = currentProfile.verificationStatus === 'AdditionalInfoRequired';
+        const isRevoked = currentProfile.verificationStatus === 'Revoked';
+        rejectBanner.style.display = 'block';
+        document.getElementById('kyc-reject-title').textContent = isAddInfo
+          ? 'Yêu cầu bổ sung thông tin KYC:'
+          : isRevoked
+            ? 'Hồ sơ KYC đã bị thu hồi:'
+            : 'Lý do từ chối thẩm định trước đó:';
         document.getElementById('kyc-reject-text').textContent = currentProfile.rejectReason;
+        document.getElementById('kyc-reject-subtext').textContent = isAddInfo
+          ? 'Vui lòng bổ sung/chỉnh sửa thông tin nông trại theo yêu cầu rồi bấm "Gửi thẩm định KYC" để nộp lại.'
+          : 'Vui lòng kiểm tra lại thông tin nông trại và nộp lại hồ sơ thẩm định.';
       } else {
         rejectBanner.style.display = 'none';
       }
 
+      // Lock or unlock profile edit controls while KYC is PendingApproval
+      setFarmerFormLocked(isPendingKyc);
+
       // KYC Submit button in sidebar
       const kycBtn = document.getElementById('btn-submit-kyc');
-      if (currentProfile.verificationStatus === 'NotSubmitted' || currentProfile.verificationStatus === 'Rejected') {
+      if (
+        currentProfile.verificationStatus === 'NotSubmitted'
+        || currentProfile.verificationStatus === 'Rejected'
+        || currentProfile.verificationStatus === 'AdditionalInfoRequired'
+        || currentProfile.verificationStatus === 'Revoked'
+      ) {
         kycBtn.style.display = 'block';
       } else {
         kycBtn.style.display = 'none';
@@ -554,6 +580,15 @@
       document.getElementById('farm-model').value = currentProfile.productionModel;
       document.getElementById('farm-desc').value = currentProfile.shortDescription;
       document.getElementById('desc-count-label').textContent = `Mô tả ngắn (${currentProfile.shortDescription.length}/300)`;
+    }
+
+    function setFarmerFormLocked(locked) {
+      const form = document.getElementById('farmer-profile-form');
+      if (!form) return;
+      form.querySelectorAll('input, select, textarea, button').forEach(el => {
+        if (el.id === 'profile-email') return;
+        el.disabled = Boolean(locked);
+      });
     }
 
     function handlePhoneInput(e) {
@@ -787,6 +822,12 @@
           const noticeMsg = (previousStatus === 'Approved' && newStatus === 'PendingApproval')
             ? 'Cập nhật hồ sơ thành công! Bạn đã thay đổi thông tin pháp lý nên hồ sơ cần được Nhân viên xác minh duyệt lại.'
             : 'Cập nhật hồ sơ thành công!';
+          if (newStatus === 'PendingApproval') {
+            const kycHtml = statusBadgeMap['PendingApproval'];
+            document.getElementById('hero-kyc-badge').innerHTML = kycHtml;
+            document.getElementById('sidebar-kyc-badge').innerHTML = kycHtml;
+            setFarmerFormLocked(true);
+          }
           showNotice(noticeMsg);
           Utils.showToast(noticeMsg, 'success');
         } else {
@@ -826,9 +867,16 @@
         const res = await API.submitFarmerKyc();
         if (res.success) {
           currentProfile.verificationStatus = 'PendingApproval';
+          currentProfile.rejectReason = null;
           const kycHtml = statusBadgeMap['PendingApproval'];
           document.getElementById('hero-kyc-badge').innerHTML = kycHtml;
           document.getElementById('sidebar-kyc-badge').innerHTML = kycHtml;
+          const rejectBanner = document.getElementById('kyc-reject-banner');
+          rejectBanner.style.display = 'block';
+          document.getElementById('kyc-reject-title').textContent = 'Hồ sơ đang chờ thẩm định KYC:';
+          document.getElementById('kyc-reject-text').textContent = 'Chức năng chỉnh sửa hồ sơ nông trại tạm khóa để đảm bảo tính toàn vẹn dữ liệu trong quá trình Chuyên viên thẩm định xét duyệt.';
+          document.getElementById('kyc-reject-subtext').textContent = 'Bạn có thể chỉnh sửa lại ngay sau khi có kết quả thẩm định.';
+          setFarmerFormLocked(true);
           btn.style.display = 'none';
           showNotice(Messages.common.kycSubmitted);
           Utils.showToast(Messages.common.kycSubmitted, 'success');

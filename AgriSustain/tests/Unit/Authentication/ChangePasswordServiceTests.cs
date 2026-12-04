@@ -212,6 +212,7 @@ public sealed class ChangePasswordServiceTests : IDisposable
         public Task<User?> FindByUsernameOrEmailAsync(string id, CancellationToken ct) => throw new NotSupportedException();
         public Task<User?> FindByEmailAsync(string email, CancellationToken ct) => throw new NotSupportedException();
         public void AddAudit(AuditLog audit) => throw new NotSupportedException();
+        public void AddNotification(Notification notification) => throw new NotSupportedException();
         public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
     }
 

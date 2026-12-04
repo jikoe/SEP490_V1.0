@@ -264,6 +264,7 @@ public sealed class LoginServiceTests
         }
 
         public void AddAudit(AuditLog audit) { }
+        public void AddNotification(Notification notification) { }
 
         public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken) => Task.FromResult(user?.Email == email ? user : null);
 

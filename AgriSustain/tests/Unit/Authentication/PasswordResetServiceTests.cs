@@ -19,6 +19,7 @@ public sealed class PasswordResetServiceTests
     private readonly FakeClock _clock = new(T0);
     private readonly SqlDemoDependencies _store = new();
     private readonly UserStore _users = new();
+    private readonly RefreshTokens _tokens = new();
 
     private PasswordResetService Service(params string[] otps)
     {
@@ -32,7 +33,8 @@ public sealed class PasswordResetServiceTests
             new ForgotPasswordRequestValidator(),
             new VerifyOtpRequestValidator(),
             new ResetPasswordRequestValidator(),
-            _clock);
+            _clock,
+            refreshTokens: _tokens);
     }
 
     private async Task<(PasswordResetService Service, string Token)> VerifiedAsync()
@@ -205,6 +207,74 @@ public sealed class PasswordResetServiceTests
         Assert.Empty(_email.Sent);
     }
 
+    [Fact(DisplayName = "UTC-AUTH07-021 A successful reset revokes every refresh token of the account (BR-OTP-03)")]
+    public async Task ResetPassword_Valid_RevokesAllSessions()
+    {
+        var (service, token) = await VerifiedAsync();
+
+        var result = await service.ResetPasswordAsync(Reset(token), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([7L], _tokens.RevokedForUsers);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-022 A successful reset queues a password-changed email without the password")]
+    public async Task ResetPassword_Valid_QueuesPasswordChangedEmail()
+    {
+        var (service, token) = await VerifiedAsync();
+
+        await service.ResetPasswordAsync(Reset(token), default);
+
+        var email = Assert.Single(_users.Notifications);
+        Assert.Equal((7L, "Email", "Pending", "AccountStatusEmail"),
+            (email.UserId, email.DeliveryChannel, email.DeliveryStatus, email.NotificationType));
+        Assert.Contains("vana@gmail.com", email.Content);
+        Assert.DoesNotContain("NewPass123", email.Content);
+        Assert.Equal(1, _users.Saves);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-023 A successful reset clears the temporary sign-in lock and failed count (BR-UM-09)")]
+    public async Task ResetPassword_Valid_ClearsTemporaryLock()
+    {
+        _users.User.FailedLoginCount = 5;
+        _users.User.LockedUntil = T0.UtcDateTime.AddMinutes(10);
+        var (service, token) = await VerifiedAsync();
+
+        await service.ResetPasswordAsync(Reset(token), default);
+
+        Assert.Null(_users.User.LockedUntil);
+        Assert.Equal(0, _users.User.FailedLoginCount);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-024 A refused reset revokes nothing and queues no email")]
+    public async Task ResetPassword_Refused_KeepsSessions()
+    {
+        var (service, _) = await VerifiedAsync();
+
+        var result = await service.ResetPasswordAsync(Reset("ABCDEF"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Empty(_tokens.RevokedForUsers);
+        Assert.Empty(_users.Notifications);
+    }
+
+    private sealed class RefreshTokens : AgriSustain.Application.Interfaces.Services.IRefreshTokenService
+    {
+        public List<long> RevokedForUsers { get; } = [];
+        public Task<string> GenerateAndSaveRefreshTokenAsync(long userId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AgriSustain.Application.Common.Result<AgriSustain.Application.DTOs.Auth.LoginResponseDto>>
+            RotateRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task RevokeAllForUserAsync(long userId, CancellationToken cancellationToken = default)
+        {
+            RevokedForUsers.Add(userId);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class UserStore : IUserRepository
     {
         public User User { get; } = new()
@@ -220,6 +290,8 @@ public sealed class PasswordResetServiceTests
         public Task<User?> FindByEmailAsync(string email, CancellationToken ct) =>
             Task.FromResult(User.Email == email ? User : null);
         public void AddAudit(AuditLog audit) => Audits.Add(audit);
+        public List<Notification> Notifications { get; } = [];
+        public void AddNotification(Notification notification) => Notifications.Add(notification);
         public Task SaveChangesAsync(CancellationToken ct) { Saves++; return Task.CompletedTask; }
     }
 

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Verification;
@@ -15,6 +17,25 @@ public sealed class KycVerificationService(
     public const string MSG27 = "Phê duyệt hồ sơ KYC thành công. Trạng thái xác minh đã được cập nhật.";
     public const string MSG28 = "Đã từ chối hồ sơ KYC và gửi thông báo cho người dùng.";
     public const string MSG_REQUEST_INFO = "Đã gửi yêu cầu bổ sung thông tin KYC cho người dùng.";
+    public const string MSG_REVOKE = "Đã thu hồi trạng thái xác minh KYC và gửi thông báo cho người dùng.";
+
+    public static string ComputeConcurrencyVersion(User user)
+    {
+        string input = JsonSerializer.Serialize(new
+        {
+            user.UserId,
+            user.Status,
+            user.IsEmailVerified,
+            VerificationStatus = GetCurrentVerificationStatus(user),
+            ApprovedAt = user.FarmerProfile?.ApprovedAt ?? user.WholesaleBuyerProfile?.ApprovedAt,
+            RejectReason = user.FarmerProfile?.RejectReason ?? user.WholesaleBuyerProfile?.RejectReason,
+            EntityName = user.FarmerProfile?.FarmName ?? user.WholesaleBuyerProfile?.CompanyName,
+            RepresentativeName = user.FarmerProfile?.RepresentativeName ?? user.WholesaleBuyerProfile?.RepresentativeName,
+            LegalNumber = user.FarmerProfile?.BusinessLicenseNumber ?? user.WholesaleBuyerProfile?.TaxCode,
+            DocumentUrl = user.WholesaleBuyerProfile?.DocumentUrl
+        });
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
+    }
 
     private async Task<User?> GetAuthorizedOfficerAsync(CancellationToken cancellationToken)
     {
@@ -79,23 +100,26 @@ public sealed class KycVerificationService(
         }
 
         var action = request.Action?.Trim().ToLowerInvariant();
-        if (action is not ("approve" or "reject" or "request-info"))
+        if (action is not ("approve" or "reject" or "request-info" or "revoke"))
         {
             return UseCaseResult<KycReviewResultDto>.Failure(
                 "INVALID_ACTION",
-                "Thao tác thẩm định không hợp lệ. Chỉ chấp nhận approve, reject hoặc request-info.");
+                "Thao tác thẩm định không hợp lệ. Chỉ chấp nhận approve, reject, request-info hoặc revoke.");
         }
 
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
-        if (action is "reject" or "request-info")
+        if (action is "reject" or "request-info" or "revoke")
         {
             if (string.IsNullOrWhiteSpace(reason))
             {
                 return UseCaseResult<KycReviewResultDto>.Failure(
                     "REASON_REQUIRED",
-                    action == "reject"
-                        ? "Vui lòng nhập lý do từ chối hồ sơ KYC."
-                        : "Vui lòng nhập nội dung yêu cầu bổ sung thông tin KYC.");
+                    action switch
+                    {
+                        "reject" => "Vui lòng nhập lý do từ chối hồ sơ KYC.",
+                        "revoke" => "Vui lòng nhập lý do thu hồi xác minh KYC.",
+                        _ => "Vui lòng nhập nội dung yêu cầu bổ sung thông tin KYC."
+                    });
             }
 
             if (reason.Length > 500)
@@ -118,50 +142,116 @@ public sealed class KycVerificationService(
             return Missing<KycReviewResultDto>();
         }
 
+        // Optimistic concurrency guard: detect stale UI or concurrent edit/review by another officer.
+        if (!string.IsNullOrWhiteSpace(request.ExpectedVersion)
+            && !string.Equals(request.ExpectedVersion.Trim(), ComputeConcurrencyVersion(user), StringComparison.Ordinal))
+        {
+            return UseCaseResult<KycReviewResultDto>.Failure(
+                "CONCURRENT_MODIFICATION",
+                "Hồ sơ KYC đã bị thay đổi hoặc vừa được chuyên viên khác xử lý. Vui lòng tải lại trang trước khi thao tác.",
+                "Conflict");
+        }
+
         var now = clock.GetUtcNow().UtcDateTime;
         var targetStatus = action switch
         {
             "approve" => VerificationStatuses.Approved,
             "reject" => VerificationStatuses.Rejected,
+            "revoke" => VerificationStatuses.Revoked,
             _ => VerificationStatuses.AdditionalInfoRequired
         };
 
         string previousVerificationStatus = GetCurrentVerificationStatus(user);
         string previousAccountStatus = user.Status;
 
-        if (previousVerificationStatus is VerificationStatuses.Approved or "Verified")
+        if (action == "revoke")
         {
-            return UseCaseResult<KycReviewResultDto>.Failure(
-                "ALREADY_APPROVED",
-                "Hồ sơ KYC đã ở trạng thái Đã xác minh, không thể thẩm định lại.");
+            if (previousVerificationStatus is not (VerificationStatuses.Approved or "Verified"))
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "INVALID_STATUS",
+                    "Chỉ có thể thu hồi KYC đối với hồ sơ đang ở trạng thái Đã xác minh.",
+                    "Conflict");
+            }
         }
-
-        if (previousVerificationStatus is VerificationStatuses.Rejected)
+        else
         {
-            return UseCaseResult<KycReviewResultDto>.Failure(
-                "ALREADY_REJECTED",
-                "Hồ sơ KYC đã bị từ chối và đang chờ người dùng cập nhật, nộp lại hồ sơ.");
-        }
+            if (previousVerificationStatus is VerificationStatuses.Approved or "Verified")
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "ALREADY_APPROVED",
+                    "Hồ sơ KYC đã ở trạng thái Đã xác minh, không thể thẩm định lại.",
+                    "Conflict");
+            }
 
-        if (previousVerificationStatus is VerificationStatuses.AdditionalInfoRequired)
-        {
-            return UseCaseResult<KycReviewResultDto>.Failure(
-                "ADDITIONAL_INFO_REQUIRED",
-                "Hồ sơ KYC đang chờ người dùng bổ sung thông tin và nộp lại.");
-        }
+            if (previousVerificationStatus is VerificationStatuses.Rejected)
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "ALREADY_REJECTED",
+                    "Hồ sơ KYC đã bị từ chối và đang chờ người dùng cập nhật, nộp lại hồ sơ.",
+                    "Conflict");
+            }
 
-        if (previousVerificationStatus is VerificationStatuses.NotSubmitted)
-        {
-            return UseCaseResult<KycReviewResultDto>.Failure(
-                "NOT_SUBMITTED",
-                "Hồ sơ người dùng chưa được gửi thẩm định KYC (trạng thái Chưa nộp).");
-        }
+            if (previousVerificationStatus is VerificationStatuses.AdditionalInfoRequired)
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "ADDITIONAL_INFO_REQUIRED",
+                    "Hồ sơ KYC đang chờ người dùng bổ sung thông tin và nộp lại.",
+                    "Conflict");
+            }
 
-        if (!VerificationStatuses.IsPending(previousVerificationStatus))
-        {
-            return UseCaseResult<KycReviewResultDto>.Failure(
-                "INVALID_STATUS",
-                "Chỉ có thể thẩm định hồ sơ khi đang ở trạng thái Chờ thẩm định.");
+            if (previousVerificationStatus is VerificationStatuses.Revoked)
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "ALREADY_REVOKED",
+                    "Hồ sơ KYC đã bị thu hồi và đang chờ người dùng cập nhật, nộp lại hồ sơ.",
+                    "Conflict");
+            }
+
+            if (previousVerificationStatus is VerificationStatuses.NotSubmitted)
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "NOT_SUBMITTED",
+                    "Hồ sơ người dùng chưa được gửi thẩm định KYC (trạng thái Chưa nộp).",
+                    "Conflict");
+            }
+
+            if (!VerificationStatuses.IsPending(previousVerificationStatus))
+            {
+                return UseCaseResult<KycReviewResultDto>.Failure(
+                    "INVALID_STATUS",
+                    "Chỉ có thể thẩm định hồ sơ khi đang ở trạng thái Chờ thẩm định.",
+                    "Conflict");
+            }
+
+            if (action == "approve")
+            {
+                if (string.Equals(user.Status, "Suspended", StringComparison.OrdinalIgnoreCase))
+                {
+                    return UseCaseResult<KycReviewResultDto>.Failure(
+                        "ACCOUNT_SUSPENDED",
+                        "Không thể phê duyệt KYC vì tài khoản người dùng đang bị tạm ngưng (Suspended).",
+                        "Conflict");
+                }
+
+                if (!user.IsEmailVerified)
+                {
+                    return UseCaseResult<KycReviewResultDto>.Failure(
+                        "EMAIL_NOT_VERIFIED",
+                        "Không thể phê duyệt KYC vì tài khoản người dùng chưa xác thực địa chỉ email.",
+                        "Conflict");
+                }
+
+                if (user.FarmerProfile is { BusinessLicenseNumber: { } license }
+                    && !string.IsNullOrWhiteSpace(license)
+                    && await repository.IsBusinessLicenseDuplicateAsync(license.Trim(), user.UserId, cancellationToken))
+                {
+                    return UseCaseResult<KycReviewResultDto>.Failure(
+                        "BUSINESS_LICENSE_EXISTS",
+                        "Không thể phê duyệt KYC vì Số ĐKKD / Mã số HTX đã tồn tại ở tài khoản nông trại khác.",
+                        "Conflict");
+                }
+            }
         }
 
         if (user.FarmerProfile is not null)
@@ -170,18 +260,22 @@ public sealed class KycVerificationService(
             user.FarmerProfile.ApprovedAt = action == "approve" ? now : null;
             user.FarmerProfile.RejectReason = action == "approve" ? null : reason;
 
-            foreach (var certificate in user.FarmerProfile.FarmCertificates)
+            if (action is "approve" or "reject")
             {
-                // Chỉ duyệt các chứng chỉ đang chờ thẩm định (Pending / PendingReview).
-                // Không ghi đè lên các chứng chỉ đã được Verified hoặc đã bị thu hồi/từ chối từ trước.
-                if (certificate.VerificationStatus is "Pending" or "PendingReview" or null)
+                foreach (var certificate in user.FarmerProfile.FarmCertificates)
                 {
-                    certificate.VerificationStatus = action == "approve" ? "Verified" : "Rejected";
-                    certificate.ReviewedByUserId = officer.UserId;
-                    certificate.ReviewedAt = now;
-                    if (action == "reject")
+                    // Chỉ cập nhật các chứng chỉ đang chờ thẩm định (Pending / PendingReview).
+                    // Không ghi đè lên các chứng chỉ đã được Verified hoặc đã bị thu hồi/từ chối từ trước.
+                    // Khi yêu cầu bổ sung thông tin (request-info), giữ nguyên trạng thái chứng chỉ để nông dân không bị từ chối oan.
+                    if (certificate.VerificationStatus is "Pending" or "PendingReview" or null)
                     {
-                        certificate.RevocationReason = reason;
+                        certificate.VerificationStatus = action == "approve" ? "Verified" : "Rejected";
+                        certificate.ReviewedByUserId = officer.UserId;
+                        certificate.ReviewedAt = now;
+                        if (action == "reject")
+                        {
+                            certificate.RevocationReason = reason;
+                        }
                     }
                 }
             }
@@ -206,6 +300,7 @@ public sealed class KycVerificationService(
         {
             "approve" => "ApproveKyc",
             "reject" => "RejectKyc",
+            "revoke" => "RevokeKyc",
             _ => "RequestKycInfo"
         };
 
@@ -240,6 +335,10 @@ public sealed class KycVerificationService(
                 "Hồ sơ KYC bị từ chối",
                 $"Hồ sơ xác minh KYC của bạn chưa được chấp thuận. Lý do: {reason}",
                 MSG28),
+            "revoke" => (
+                "Hồ sơ KYC đã bị thu hồi",
+                $"Trạng thái xác minh KYC của bạn đã bị Chuyên viên thẩm định thu hồi. Lý do: {reason}. Vui lòng cập nhật lại hồ sơ pháp lý và gửi thẩm định lại.",
+                MSG_REVOKE),
             _ => (
                 "Yêu cầu bổ sung thông tin KYC",
                 $"Chuyên viên thẩm định yêu cầu bạn bổ sung/chỉnh sửa thông tin KYC: {reason}",
@@ -261,7 +360,18 @@ public sealed class KycVerificationService(
             RelatedRecordId = user.UserId
         });
 
-        await repository.SaveChangesAsync(cancellationToken);
+        bool committed = await repository.TrySaveKycReviewAsync(
+            user.UserId,
+            user.Role,
+            previousVerificationStatus,
+            cancellationToken);
+        if (!committed)
+        {
+            return UseCaseResult<KycReviewResultDto>.Failure(
+                "CONCURRENT_MODIFICATION",
+                "Hồ sơ KYC vừa được chuyên viên khác xử lý hoặc trạng thái đã thay đổi. Vui lòng tải lại trang.",
+                "Conflict");
+        }
 
         var effectiveAccountStatus = ComputeEffectiveAccountStatus(user, targetStatus);
         return UseCaseResult<KycReviewResultDto>.Success(new KycReviewResultDto(
@@ -271,7 +381,8 @@ public sealed class KycVerificationService(
             resultMessage,
             now,
             officer.FullName,
-            reason));
+            reason,
+            ComputeConcurrencyVersion(user)));
     }
 
     public async Task<UseCaseResult<CertificateReviewResultDto>> ReviewCertificateAsync(
@@ -323,6 +434,53 @@ public sealed class KycVerificationService(
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
+        var today = DateOnly.FromDateTime(now.AddHours(7));
+        string? currentCertStatus = certificate.VerificationStatus;
+        bool isCertPending = string.IsNullOrWhiteSpace(currentCertStatus)
+            || VerificationStatuses.IsPending(currentCertStatus)
+            || string.Equals(currentCertStatus, "PendingReview", StringComparison.OrdinalIgnoreCase);
+        bool isCertVerified = string.Equals(currentCertStatus, "Verified", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(currentCertStatus, VerificationStatuses.Approved, StringComparison.OrdinalIgnoreCase);
+
+        if (action is "approve" or "verify")
+        {
+            if (!isCertPending)
+            {
+                return UseCaseResult<CertificateReviewResultDto>.Failure(
+                    "INVALID_CERTIFICATE_STATUS",
+                    "Chỉ có thể phê duyệt chứng chỉ đang ở trạng thái Chờ thẩm định.",
+                    "Conflict");
+            }
+
+            if (certificate.ExpiryDate.HasValue && certificate.ExpiryDate.Value <= today)
+            {
+                return UseCaseResult<CertificateReviewResultDto>.Failure(
+                    "CERTIFICATE_EXPIRED",
+                    "Không thể phê duyệt chứng chỉ đã hết hạn hiệu lực.",
+                    "Conflict");
+            }
+        }
+        else if (action == "reject")
+        {
+            if (!isCertPending)
+            {
+                return UseCaseResult<CertificateReviewResultDto>.Failure(
+                    "INVALID_CERTIFICATE_STATUS",
+                    "Chỉ có thể từ chối chứng chỉ đang ở trạng thái Chờ thẩm định.",
+                    "Conflict");
+            }
+        }
+        else if (action == "revoke")
+        {
+            if (!isCertVerified)
+            {
+                return UseCaseResult<CertificateReviewResultDto>.Failure(
+                    "INVALID_CERTIFICATE_STATUS",
+                    "Chỉ có thể thu hồi chứng chỉ đang ở trạng thái Đã xác minh (Verified).",
+                    "Conflict");
+            }
+        }
+
         string newStatus = action switch
         {
             "approve" or "verify" => "Verified",
@@ -333,10 +491,7 @@ public sealed class KycVerificationService(
         certificate.VerificationStatus = newStatus;
         certificate.ReviewedByUserId = officer.UserId;
         certificate.ReviewedAt = now;
-        if (action is "reject" or "revoke")
-        {
-            certificate.RevocationReason = reason;
-        }
+        certificate.RevocationReason = action is "reject" or "revoke" ? reason : null;
 
         repository.AddAudit(new AuditLog
         {
