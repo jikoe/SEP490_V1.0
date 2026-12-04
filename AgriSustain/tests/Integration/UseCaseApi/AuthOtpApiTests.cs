@@ -274,6 +274,39 @@ public sealed class AuthOtpApiTests : IAsyncLifetime
         await ApiAssert.Status(oldLogin, HttpStatusCode.Unauthorized);
     }
 
+    [CommerceSqlFact(DisplayName = "[IT UC-AUTH-07 #14] Reset revokes refresh tokens, clears the lock and queues the password-changed email in SQL")]
+    public async Task ResetPassword_Valid_RevokesSessionsClearsLockQueuesEmail()
+    {
+        await using (var db = _api.Open())
+        {
+            var user = await db.Users.SingleAsync(candidate => candidate.UserId == _api.ResetUserId);
+            user.FailedLoginCount = 5;
+            user.LockedUntil = ApiHost.T0.UtcDateTime.AddMinutes(10);
+            db.RefreshTokens.Add(new AgriSustain.Domain.Entities.RefreshToken
+            {
+                UserId = _api.ResetUserId, TokenHash = "it-auth07-14", CreatedAt = ApiHost.T0,
+                ExpiresAt = ApiHost.T0.AddDays(7)
+            });
+            await db.SaveChangesAsync();
+        }
+        string token = await ResetTokenAsync();
+
+        await ApiAssert.Status(await ResetAsync(token, "NewPass123"), HttpStatusCode.OK);
+
+        await using (var db = _api.Open())
+        {
+            var user = await db.Users.SingleAsync(candidate => candidate.UserId == _api.ResetUserId);
+            Assert.Null(user.LockedUntil);
+            Assert.Equal(0, user.FailedLoginCount);
+            Assert.All(await db.RefreshTokens.Where(t => t.UserId == _api.ResetUserId).ToListAsync(),
+                t => Assert.NotNull(t.RevokedAt));
+            var email = Assert.Single(await db.Notifications
+                .Where(n => n.UserId == _api.ResetUserId && n.PayloadJson!.Contains("password-reset")).ToListAsync());
+            Assert.Equal(("Email", "AccountStatusEmail"), (email.DeliveryChannel, email.NotificationType));
+            Assert.DoesNotContain("NewPass123", email.Content);
+        }
+    }
+
     [CommerceSqlFact(DisplayName = "[IT UC-ADM-03 MSG-UM-11] Signing in to a suspended account shows the support address")]
     public async Task Login_Suspended_ShowsSupportEmail()
     {

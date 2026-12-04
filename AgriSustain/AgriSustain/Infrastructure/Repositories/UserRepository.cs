@@ -41,6 +41,11 @@ public sealed class UserRepository : IUserRepository
         _context.AuditLogs.Add(audit);
     }
 
+    public void AddNotification(Notification notification)
+    {
+        _context.Notifications.Add(notification);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return _context.SaveChangesAsync(cancellationToken);

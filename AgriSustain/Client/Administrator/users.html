@@ -387,9 +387,12 @@
         ? 'Tài khoản này đang chờ duyệt hoặc đã bị từ chối. Hãy hoàn tất quy trình đăng ký hoặc thẩm định KYC tương ứng; '
           + 'không thể Tạm ngưng, Kích hoạt lại hoặc Mở khóa tại đây.'
         : u.id === u.currentActorId
+          // MSG-UM-15
           ? 'Đây là tài khoản của bạn; không thể Tạm ngưng, Kích hoạt lại hoặc Mở khóa tài khoản của chính mình.'
           : !u.canSuspend
-            ? 'Tài khoản quản trị và nhân viên chỉ xem được; không có thao tác Tạm ngưng, Kích hoạt lại hoặc Mở khóa.'
+            // MSG-UM-16
+            ? 'Tài khoản quản trị và nhân viên không thể Tạm ngưng hoặc Kích hoạt lại. '
+              + 'Thao tác Mở khóa chỉ xuất hiện khi tài khoản đang bị khóa tạm thời do đăng nhập sai.'
             : 'Tài khoản hiện không có thao tác trạng thái nào phù hợp.';
       return `<p id="detail-no-action" class="notice" style="margin-top:16px;">${reason}</p>`;
     }

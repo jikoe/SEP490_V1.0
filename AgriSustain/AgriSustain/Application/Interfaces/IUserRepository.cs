@@ -14,5 +14,8 @@ public interface IUserRepository
 
     void AddAudit(AuditLog audit);
 
+    /// <summary>Queues a notification (for example an account email) to be saved with the next SaveChangesAsync.</summary>
+    void AddNotification(Notification notification);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

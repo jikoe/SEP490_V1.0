@@ -263,6 +263,51 @@ public sealed class SqlUseCaseTests : IAsyncLifetime
         Assert.Null(await repository.PendingWorkItemAsync("Complaint", 999, default));
     }
 
+    [Fact(DisplayName = "[IT-ADM01-06] KPI formulas on sample data: delivery success 66.7 %, cancellation 40 % (Rejected counts)")]
+    public async Task PlatformDashboard_KpiFormulas_SampleData()
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var farm = await _context.FarmerProfiles.SingleAsync();
+        int number = 0;
+        Order NewOrder(string status, string? finalState, DateTime createdAt)
+        {
+            number++;
+            var order = new Order
+            {
+                BuyerUserId = 2, OrderCode = $"KPI-{number}", OrderType = "Retail", OrderDate = createdAt,
+                ShippingAddress = "Test address", OrderStatus = status, RecipientNameSnapshot = "Buyer",
+                RecipientPhoneSnapshot = "0912345678", CheckoutRequestKey = Guid.NewGuid().ToString("D"),
+                TotalAmount = 10_000, FinalAmount = 10_000
+            };
+            var sellerOrder = new SellerOrder { FarmerProfileId = farm.FarmerProfileId, SellerOrderCode = $"SO-KPI-{number}",
+                Status = status, Subtotal = 10_000, FinalAmount = 10_000 };
+            if (finalState is not null)
+            {
+                sellerOrder.OrderStatusHistories.Add(new OrderStatusHistory
+                {
+                    OldStatus = "Shipping", NewStatus = finalState, OccurredAt = createdAt.AddHours(1)
+                });
+            }
+            order.SellerOrders.Add(sellerOrder);
+            return order;
+        }
+        _context.Orders.AddRange(
+            NewOrder("Delivered", "Delivered", now.AddHours(-3)),
+            NewOrder("Delivered", "Delivered", now.AddHours(-3)),
+            NewOrder("DeliveryFailed", "DeliveryFailed", now.AddHours(-3)),
+            NewOrder("Cancelled", null, now.AddHours(-3)),
+            NewOrder("Rejected", null, now.AddHours(-3)),
+            // Placed and delivered three days earlier: outside the period for both rates.
+            NewOrder("Delivered", "Delivered", now.AddDays(-3)));
+        await _context.SaveChangesAsync();
+
+        var stats = await new PlatformDashboardRepository(_context)
+            .OrderStatsAsync(now.AddDays(-1), now.AddDays(1), default);
+
+        // 5 created in the period; 3 reached a final delivery state, 2 of them Delivered; Cancelled + Rejected = 2.
+        Assert.Equal(new OrderStatsDto(5, 3, 2, 66.7m, 2, 40m), stats);
+    }
+
     [Fact(DisplayName = "[UC-ADM-01 BR-DB-03] Wait time starts at the latest submission, not at creation")]
     public async Task PendingWork_UsesLatestSubmissionTime()
     {

@@ -63,6 +63,60 @@ public sealed class DashboardTierFeeApiTests : IAsyncLifetime
         Assert.Single(await db.B2bsubscriptionPackages.ToListAsync());
     }
 
+    [CommerceSqlFact(DisplayName = "[IT-ADM09-05] Editing a purchased tier changes the tier only; the active subscription keeps its snapshot (BR-ST-03)")]
+    public async Task Tier_EditAfterPurchase_SubscriptionKeepsSnapshot()
+    {
+        await ApiAssert.Status(await _api.Admin().PostAsJsonAsync("api/admin/subscription-tiers", Tier("Gói Kim Cương")),
+            HttpStatusCode.OK);
+        string version;
+        long tierId;
+        long subscriptionId;
+        await using (var db = _api.Open())
+        {
+            var tier = await db.B2bsubscriptionPackages.SingleAsync();
+            (tierId, version) = (tier.PackageId, tier.Version());
+            var buyer = new User
+            {
+                Username = "wholesale5", Email = "wholesale5@example.test", FullName = "Wholesale", PasswordHash = "test-only",
+                Role = "WholesaleBuyer", Status = "Active", IsEmailVerified = true, CreatedAt = ApiHost.T0.UtcDateTime
+            };
+            db.Users.Add(buyer);
+            await db.SaveChangesAsync();
+            var profile = new WholesaleBuyerProfile
+            {
+                UserId = buyer.UserId, CompanyName = "Test company", TaxCode = "0101234568",
+                RepresentativeName = "Wholesale", BusinessAddress = "Test address", VerificationStatus = "Approved"
+            };
+            db.WholesaleBuyerProfiles.Add(profile);
+            await db.SaveChangesAsync();
+            var subscription = new B2bsubscription
+            {
+                WholesaleBuyerProfileId = profile.WholesaleBuyerProfileId, PackageId = tierId,
+                StartDate = ApiHost.T0.UtcDateTime.AddDays(-5), EndDate = ApiHost.T0.UtcDateTime.AddDays(25),
+                SubscriptionStatus = "Active", PriceSnapshot = 100_000, DurationDaysSnapshot = 30,
+                TransactionLimitSnapshot = null, UnlocksFarmerDirectContactSnapshot = false,
+                CanDownloadContractTemplateSnapshot = false
+            };
+            db.B2bsubscriptions.Add(subscription);
+            await db.SaveChangesAsync();
+            subscriptionId = subscription.B2bsubscriptionId;
+        }
+
+        var edited = new SubscriptionTierRequest("Gói Kim Cương", "Gói thử nghiệm", 60, 250_000, true, true, 10,
+            Version: version);
+        await ApiAssert.Status(await _api.Admin().PutAsJsonAsync($"api/admin/subscription-tiers/{tierId}", edited),
+            HttpStatusCode.OK);
+
+        await using var check = _api.Open();
+        var savedTier = await check.B2bsubscriptionPackages.SingleAsync(x => x.PackageId == tierId);
+        Assert.Equal((250_000m, 60, (int?)10), (savedTier.Price, savedTier.DurationDays, savedTier.TransactionLimit));
+        var kept = await check.B2bsubscriptions.SingleAsync(x => x.B2bsubscriptionId == subscriptionId);
+        Assert.Equal((100_000m, 30, (int?)null, false, false),
+            (kept.PriceSnapshot, kept.DurationDaysSnapshot, kept.TransactionLimitSnapshot,
+                kept.UnlocksFarmerDirectContactSnapshot, kept.CanDownloadContractTemplateSnapshot));
+        Assert.Equal(ApiHost.T0.UtcDateTime.AddDays(25), kept.EndDate);
+    }
+
     [CommerceSqlFact(DisplayName = "[IT-ADM09-03] A tier with only an expired subscription still cannot be deleted (MSG-ST-05)")]
     public async Task Tier_WithPastSubscription_NotDeleted()
     {

@@ -185,6 +185,90 @@ public sealed class SupportFinancePromotionApiTests : IAsyncLifetime
 
     // ---------- UC-FIN-03 ----------
 
+    /// <summary>A contract terminated by agreement with a Pending deposit refund for the WholesaleBuyer (UC-WB-06 / UC-CS-02).</summary>
+    private async Task<(long RefundId, long BuyerUserId, string ContractNumber)> TerminationRefundAsync()
+    {
+        await using var db = _api.Open();
+        var now = ApiHost.T0.UtcDateTime;
+        var buyer = new User
+        {
+            Username = "wholesale-term", Email = "wholesale-term@example.test", FullName = "Công ty Mua Sỉ",
+            PasswordHash = "test-only", Role = "WholesaleBuyer", Status = "Active", IsEmailVerified = true, CreatedAt = now
+        };
+        db.Users.Add(buyer);
+        await db.SaveChangesAsync();
+        var contract = new B2bcontract
+        {
+            FarmerProfileId = await db.FarmerProfiles.Where(f => f.UserId == _api.FarmerUserId)
+                .Select(f => f.FarmerProfileId).FirstAsync(),
+            WholesaleBuyerProfile = new WholesaleBuyerProfile
+            {
+                UserId = buyer.UserId, CompanyName = "Công ty Mua Sỉ", TaxCode = "0101234569",
+                RepresentativeName = "Buyer", BusinessAddress = "Depot", VerificationStatus = "Approved"
+            },
+            ContractNumber = "OFT-FIN03-TERM", Status = "Terminated", DigitalSignatureStatus = "FullySigned", SignedDate = now,
+            CurrentVersionNo = 1, ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now, DepositAmount = 500_000
+        };
+        var deposit = new PaymentTransaction
+        {
+            PaymentType = "BankTransfer", PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded",
+            Amount = 500_000, TransactionCode = "fin03-term-deposit", RequestKey = "fin03-term-deposit",
+            GatewayProvider = "Test", PaidAt = now, RequestedAt = now
+        };
+        contract.PaymentTransactions.Add(deposit);
+        var termination = new ContractTerminationRequest
+        {
+            RequestedByUserId = buyer.UserId, Reason = "Hai bên thỏa thuận kết thúc sớm", RequestedAt = now,
+            RequestStatus = "Approved", RequestKind = "Mutual", SettlementAmount = 300_000, ResolvedAt = now
+        };
+        contract.ContractTerminationRequest = termination;
+        db.B2bcontracts.Add(contract);
+        await db.SaveChangesAsync();
+        var refund = new RefundTransaction
+        {
+            PaymentTransactionId = deposit.PaymentTransactionId,
+            ContractTerminationRequestId = termination.ContractTerminationRequestId,
+            ProcessedByUserId = buyer.UserId, RefundCode = "RF-FIN03-TERM", Amount = 300_000,
+            Reason = "Hoàn cọc theo thỏa thuận chấm dứt", RefundStatus = RefundTransaction.StatusPending,
+            RequestKey = "fin03-term-refund"
+        };
+        db.RefundTransactions.Add(refund);
+        await db.SaveChangesAsync();
+        return (refund.RefundTransactionId, buyer.UserId, contract.ContractNumber);
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #16] A contract-termination refund is listed with its contract and WholesaleBuyer, awaiting the account")]
+    public async Task Refunds_TerminationRefund_ListedWithContractSource()
+    {
+        var (refundId, _, contractNumber) = await TerminationRefundAsync();
+
+        var response = await _api.Finance().GetAsync("api/finance/refunds?pageSize=50");
+
+        var body = await ApiAssert.Status(response, HttpStatusCode.OK);
+        var item = body.GetProperty("items").EnumerateArray()
+            .Single(x => x.GetProperty("refundId").GetInt64() == refundId);
+        Assert.Equal(RefundSources.ContractTermination, item.GetProperty("sourceType").GetString());
+        Assert.Equal(contractNumber, item.GetProperty("orderCode").GetString());
+        Assert.Equal("Công ty Mua Sỉ", item.GetProperty("buyerName").GetString());
+        Assert.False(item.GetProperty("hasReceivingAccount").GetBoolean());
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #17] Remind Customer on a termination refund notifies the WholesaleBuyer, at most once per 24 hours")]
+    public async Task Refunds_TerminationRefund_RemindsWholesaleBuyer()
+    {
+        var (refundId, buyerUserId, contractNumber) = await TerminationRefundAsync();
+
+        await ApiAssert.Status(await _api.Finance().PostAsync($"api/finance/refunds/{refundId}/remind-account", null),
+            HttpStatusCode.OK);
+        var again = await _api.Finance().PostAsync($"api/finance/refunds/{refundId}/remind-account", null);
+
+        await ApiAssert.Problem(again, HttpStatusCode.Conflict, "REFUND_REMINDER_TOO_SOON");
+        await using var db = _api.Open();
+        var notices = await db.Notifications.Where(n => n.UserId == buyerUserId).ToListAsync();
+        Assert.Contains(notices, n => n.DeliveryChannel == "Email" && n.Title.Contains(contractNumber));
+        Assert.Contains(notices, n => n.DeliveryChannel != "Email" && n.Content.Contains(contractNumber));
+    }
+
     [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #03] Customer support cannot open the refund queue")]
     public async Task Refunds_Support_Forbidden()
     {

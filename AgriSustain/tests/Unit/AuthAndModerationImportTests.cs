@@ -263,6 +263,7 @@ public sealed class AuthAndModerationImportTests
         public Task<User?> FindByEmailAsync(string email, CancellationToken token) =>
             Task.FromResult<User?>(user.Email == email ? user : null);
         public void AddAudit(AuditLog audit) { }
+        public void AddNotification(Notification notification) { }
         public Task SaveChangesAsync(CancellationToken token) { Saves++; return Task.CompletedTask; }
     }
 
