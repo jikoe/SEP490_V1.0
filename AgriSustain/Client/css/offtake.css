@@ -54,6 +54,9 @@
   min-height: 38px; border: 1px solid #d2e1e4; border-radius: 7px; color: #153a42; background: white;
 }
 .offtake label input[readonly] { background: #f5f7f7; }
+.offtake-tracking label input[type="checkbox"] {
+  display: inline-block; width: auto; min-height: 0; margin: 0 4px 0 0; vertical-align: middle;
+}
 .offtake label textarea { resize: vertical; }
 .offtake-picker { position: relative; }
 .offtake-picker ul {

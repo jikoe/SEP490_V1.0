@@ -111,7 +111,7 @@ export function detailMarkup(detail, depositText = money(detail.deposit)) {
     info.push(['Phiên bản', detail.version], ['Hiệu lực', dateRange(detail.validFrom, detail.validUntil)],
       ['Tiền cọc', depositText]);
   }
-  if (detail.replyByUtc) info.push(['Hạn trả lời đề xuất', localTime(detail.replyByUtc)]);
+  if (detail.responseDueAtUtc) info.push(['Hạn trả lời đề xuất', localTime(detail.responseDueAtUtc)]);
   if (detail.depositDue) info.push(['Hạn đặt cọc', date(detail.depositDue)]);
   const feedback = [];
   if (detail.rejectedAt) feedback.push(['Bên từ chối', detail.partner], ['Thời điểm từ chối', localTime(detail.rejectedAt)]);

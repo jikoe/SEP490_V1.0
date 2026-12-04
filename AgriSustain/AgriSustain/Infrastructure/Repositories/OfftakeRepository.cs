@@ -97,7 +97,8 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
         CancellationToken ct) =>
         db.ContractTerminationRequests.AsNoTracking()
             .Where(t => t.B2bcontractId == contractId && Contracts(buyerUserId).Any(c => c.B2bcontractId == contractId))
-            .SingleOrDefaultAsync(ct);
+            .OrderByDescending(t => t.RequestedAt).ThenByDescending(t => t.ContractTerminationRequestId)
+            .FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<OfftakeDiscrepancyReply>> DiscrepancyRepliesAsync(long contractId,
         long ticketId, CancellationToken ct) => Replies(await db.AuditLogs.AsNoTracking()
@@ -230,6 +231,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             : version;
         var canConfirm = !forFarmer && contract.Status is ("Negotiating" or "Active")
             && confirmationProposal?.FarmerProposedDeposit != null
+            && confirmationProposal.DepositReturnReason == null
             && !OfftakeContractRules.Expired(confirmationProposal, DateTime.UtcNow)
             && confirmationProposal.VersionStatus == "Pending"
             && confirmationProposal.ContractSignatures.Any(s => s.PartyRole == "Farmer"
@@ -259,8 +261,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             contract.DepositAmount, contract.ValidFrom, contract.ValidUntil, lines, milestones,
             Shipments(contract.SellerOrders, version, contract.Status == "Active"), Invoices(invoices, contract), confirmations)
         {
-            Termination = TerminationView.From(contract.ContractTerminationRequest, userId),
-            ReplyByUtc = version?.ReplyByUtc is DateTime deadline ? DateTime.SpecifyKind(deadline, DateTimeKind.Utc) : null,
+            Termination = TerminationView.From(contract.ContractTerminationRequest, userId, forBuyer: !forFarmer),
             DepositDue = depositDue,
             RejectedAt = contract.Status is "Rejected" or "Closed" && history.FirstOrDefault(a => a.Action == "Reject") is { } rejection
                 ? DateTime.SpecifyKind(rejection.OccurredAt, DateTimeKind.Utc) : null,
@@ -285,6 +286,8 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             CanConfirmFarmerDeposit = canConfirm,
             ConfirmationVersion = canConfirm ? confirmationProposal!.VersionNo : null,
             ConfirmationDeposit = canConfirm ? confirmationProposal!.FarmerProposedDeposit : null,
+            ConfirmationDueAtUtc = canConfirm && confirmationProposal!.ResponseDueAtUtc is { } confirmationDeadline
+                ? DateTime.SpecifyKind(confirmationDeadline, DateTimeKind.Utc) : null,
             ResponseDueAtUtc = version?.ResponseDueAtUtc is { } responseDeadline
                 ? DateTime.SpecifyKind(responseDeadline, DateTimeKind.Utc) : null,
             DepositConfirmed = contract.DepositAmount > 0 && orderedMilestones.Any(m =>
@@ -296,6 +299,10 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                     && version.ProposedByUserId == farmer.UserId
                     && !confirmations.Any(x => (x.Role is "WholesaleBuyer" or "Buyer") && x.Status == "Confirmed"))
                 && !await HasCommitmentsAsync(id, ct, editingRevision: true),
+            CanWithdraw = !forFarmer
+                && contract.Status is ("Draft" or "PendingApproval" or "Negotiating" or "UnderNegotiation")
+                && (version?.ResponseDueAtUtc ?? DateTime.MaxValue) > DateTime.UtcNow
+                && !await HasCommitmentsAsync(id, ct),
             Document = forFarmer ? null : new(
                 new(farmer.FarmName, farmer.RepresentativeName, farmer.Address, null),
                 new(buyer.CompanyName, buyer.RepresentativeName, buyer.BusinessAddress, buyer.TaxCode),

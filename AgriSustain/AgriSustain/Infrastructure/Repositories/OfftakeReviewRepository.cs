@@ -55,6 +55,41 @@ public sealed class OfftakeReviewRepository(AgriSustainContext db)
             .OrderByDescending(x => x.RequestedAt).ThenByDescending(x => x.ContractTerminationRequestId)
             .Select(x => x.ContractTerminationRequestId).FirstAsync(ct) == requestId;
 
+    public IQueryable<OfftakeTerminationEvidence> EvidenceEntries() =>
+        db.Set<OfftakeTerminationEvidence>().AsNoTracking();
+
+    public Task<List<OfftakeTerminationEvidence>> EvidenceEntriesAsync(
+        long requestId, CancellationToken ct) =>
+        EvidenceEntries().Where(x => x.ContractTerminationRequestId == requestId)
+            .OrderBy(x => x.OfftakeTerminationEvidenceId).ToListAsync(ct);
+
+    public Task<bool> ActivePartyAsync(long userId, CancellationToken ct) =>
+        db.Users.AnyAsync(u => u.UserId == userId && u.Status == "Active"
+            && (u.Role == "Farmer" || u.Role == "WholesaleBuyer"), ct);
+
+    public Task<List<long>> SupportUsersAsync(CancellationToken ct) =>
+        db.Users.Where(x => x.Status == "Active" && SupportRoles.Contains(x.Role))
+            .Select(x => x.UserId).ToListAsync(ct);
+
+    public void AddEvidence(OfftakeTerminationEvidence value) => db.Add(value);
+    public IQueryable<B2bcontract> Contracts() => db.B2bcontracts;
+
+    public Task<B2bcontract?> ContractAsync(long id, CancellationToken ct, bool tracked = false)
+    {
+        var query = tracked ? db.B2bcontracts : db.B2bcontracts.AsNoTracking();
+        return query.Include(x => x.FarmerProfile).Include(x => x.WholesaleBuyerProfile)
+            .Include(x => x.ContractVersions).ThenInclude(x => x.ContractMilestones)
+            .AsSplitQuery().SingleOrDefaultAsync(x => x.B2bcontractId == id, ct);
+    }
+
+    public Task<List<AuditLog>> ScheduleHistoryAsync(long id, CancellationToken ct) =>
+        db.AuditLogs.AsNoTracking().Where(x => x.EntityType == "FarmerOfftakeContract"
+            && x.EntityId == id && (x.Action == "Delay" || x.Action == "ScheduleDecision"))
+            .OrderBy(x => x.AuditLogId).ToListAsync(ct);
+
+    public void RecordAction(AuditLog audit) => db.AuditLogs.Add(audit);
+    public void Notify(IEnumerable<Notification> notices) => db.Notifications.AddRange(notices);
+
     public void Record(ContractTerminationReview decision, AuditLog audit, IEnumerable<Notification> notices)
     {
         db.Add(decision);

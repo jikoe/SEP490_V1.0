@@ -1,4 +1,7 @@
 import { statusName } from "./offtake-ui.js";
+import { esc } from "./page-ui.js";
+import { showCaseEvidence } from "./offtake-workflow-panels.js";
+import { offtakeWorkflowMessages as workflow } from "../messages/offtake-workflows.js";
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (!Auth.requireAuth("Farmer")) return;
@@ -13,7 +16,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const requests = new Map();
   const value = (id) => $(id).value.trim();
   const statusLabel = (status) =>
-    status ? statusName(status, ui.m.status[status] || "Chưa xác định") : "—";
+    status ? statusName(status, workflow.status[status] || ui.m.status[status] || "Chưa xác định") : "—";
   const text = (id, content) => {
     $(id).textContent = content ?? "";
   };
@@ -242,6 +245,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       (item) => `#${item.id} · ${item.disputeReason}`,
       "Chọn chênh lệch",
     );
+    const returnReason = row.depositReturnReason || row.pendingAmendment?.depositReturnReason;
+    $("#depositReturnReason").hidden = !returnReason;
+    text("#depositReturnReason", returnReason
+      ? workflow.returnDeposit + " · " + returnReason : "");
+    ui.options("#newDisputeShipment", row.shipments,
+      (item) => "#" + item.id, "Chọn chuyến giao");
+    $("#openDisputeButton").disabled = row.status !== "Active" || !row.shipments.length;
     const firstTicket = row.disputes[0];
     if (firstTicket) $("#disputeTicket").value = firstTicket.id;
     inspection();
@@ -420,20 +430,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       busy ||
       !proposal ||
       current.canConfirmTerms === false ||
-      current.signatures.some(
+      (!current.depositReturnReason && current.signatures.some(
         (item) => item.partyRole === "Farmer" && item.confirmationStatus === "Confirmed",
-      );
+      ));
     const open = proposal && (!current.responseDueAtUtc || Date.parse(current.responseDueAtUtc) > Date.now());
     $("#confirmContract").disabled ||= !open;
     $("#farmerDepositField").hidden = !open || current.canConfirmTerms === false
-      || current.signatures.some((item) => item.partyRole === "Farmer" && item.confirmationStatus === "Confirmed");
+      || (!current.depositReturnReason && current.signatures.some(
+        (item) => item.partyRole === "Farmer" && item.confirmationStatus === "Confirmed"));
     $("#farmerDeposit").disabled = $("#farmerDepositField").hidden || busy;
     $("#contractSeason").disabled = !open || current.canConfirmTerms === false;
     $("#rejectContract").disabled = busy || !open;
     $("#amendContract").disabled =
       busy ||
       !current ||
-      (!open && current.status !== "Active") || Boolean(current.pendingAmendment); 
+      (!open && current.status !== "Active")
+      || Boolean(current.pendingAmendment && !current.pendingAmendment.depositReturnReason);
     const canAmendDeposit = !$("#amendContract").disabled && current?.lines.length
       && current.lines.every((line) => line.cropSeasonId > 0);
     $("#amendmentDepositField").hidden = !canAmendDeposit;
@@ -446,7 +458,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const termination = current?.termination;
     const canTerminate = ["Active", "AwaitingDeposit"].includes(current?.status);
     $("#terminationButton").disabled = busy || !canTerminate ||
-      ["Pending", "PendingReview"].includes(termination?.requestStatus);
+      ["Pending", "PendingReview", "WaitingEvidence"].includes(termination?.requestStatus);
     $("#terminationDecision").hidden = !canTerminate || !termination?.waitingForFarmer;
     $("#acceptTermination").disabled = busy;
     $("#rejectTermination").disabled = busy;
@@ -461,6 +473,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     const row = await ui.request(`${base}/${id}`);
     current = row;
     render();
+    $("#terminationCaseEvidence").replaceChildren();
+    if (row.termination?.requestKind === "Violation") {
+      void showCaseEvidence($("#terminationCaseEvidence"), row.termination.id, base + "/evidence");
+    }
+    $("#scheduleProposals").replaceChildren();
+    void ui.request(`${base}/${id}/schedule-proposals`).then(items => {
+      if (current !== row || !items.length) return;
+      $("#scheduleProposals").innerHTML = "<ul>" + items.map(item => "<li>"
+        + esc(ui.date(item.date)) + " · " + esc(workflow.scheduleStatus[item.status])
+        + (item.decision ? " · " + esc(item.decision.reason)
+          + " · " + esc(ui.date(item.decision.effectiveDate)) : "") + "</li>").join("") + "</ul>";
+    }).catch(() => {
+      if (current === row) text("#scheduleProposals", workflow.unavailable);
+    });
     ui.go(screen);
   }
 
@@ -741,6 +767,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     syncButtons();
   };
   $("#disputeShipment").onchange = inspection;
+  $("#openDeliveryDisputeForm").onsubmit = event => {
+    event.preventDefault();
+    void command("delivery-disputes", {
+      shipmentId: Number(value("#newDisputeShipment")),
+      reason: value("#newDisputeReason"),
+      files: "#newDisputeFiles",
+    }, event.currentTarget);
+  };
   $("#discrepancyForm").onsubmit = (event) => {
     event.preventDefault();
     command(

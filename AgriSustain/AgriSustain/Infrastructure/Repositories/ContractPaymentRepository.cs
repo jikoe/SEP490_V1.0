@@ -242,9 +242,13 @@ public sealed class ContractPaymentRepository(
     public async Task RecordUnappliedAsync(IncomingBankTransfer transfer, long? contractId, long? lineId, string status,
         DateTime now, CancellationToken cancellationToken)
     {
+        bool deposit = lineId.HasValue && await db.ContractMilestones.AnyAsync(
+            x => x.ContractMilestoneId == lineId && x.B2bcontractId == contractId
+                && x.MilestoneType == "Deposit", cancellationToken);
         db.PaymentTransactions.Add(new PaymentTransaction
         {
             B2bcontractId = contractId,
+            ContractMilestoneId = lineId,
             TransactionCode = transfer.TransactionCode.Length > 100 ? transfer.TransactionCode[..100] : transfer.TransactionCode,
             GatewayProvider = transfer.Gateway,
             Amount = transfer.Amount,
@@ -252,7 +256,8 @@ public sealed class ContractPaymentRepository(
             PaymentStatus = status,
             WebhookPayload = transfer.RawPayload,
             PaidAt = transfer.PaidAt ?? now,
-            PaymentPurpose = ContractPaymentRules.PaymentPurpose,
+            PaymentPurpose = deposit ? ContractPaymentRules.DepositPurpose
+                : ContractPaymentRules.PaymentPurpose,
             RequestedAt = now,
             RequestKey = Guid.NewGuid().ToString("N"),
             ProviderTransactionReference = string.IsNullOrWhiteSpace(transfer.ProviderReference)

@@ -26,8 +26,8 @@ public partial class ContractVersion
     public DateTime? ResponseDueAtUtc { get; set; }
 
     public decimal? FarmerProposedDeposit { get; set; }
+    public string? DepositReturnReason { get; set; }
 
-    public DateTime? ReplyByUtc { get; set; }
 
     public string? FeedbackReason { get; set; }
 

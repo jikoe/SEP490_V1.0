@@ -9,6 +9,7 @@ public sealed class OfftakeContext
     public int CompletedContractCount { get; init; }
     public bool NotificationFailed { get; init; }
     public ContractTerminationReview? SupportReview { get; init; }
+    public bool WaitingForTerminationEvidence { get; init; }
     public required B2bcontract Contract { get; init; }
     public required List<CropSeason> Seasons { get; init; }
     public required List<HarvestBatch> Batches { get; init; }

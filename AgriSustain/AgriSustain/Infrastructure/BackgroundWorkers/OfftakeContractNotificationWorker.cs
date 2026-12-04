@@ -1,3 +1,4 @@
+using AgriSustain.Application.Common;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services;
 using AgriSustain.Domain.Entities;
@@ -125,7 +126,10 @@ public sealed class OfftakeContractNotificationWorker(
                         $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId={id}")
                     .Include(c => c.ContractVersions).ThenInclude(v => v.ContractMilestones)
                     .Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)
-                    .Include(c => c.PaymentTransactions).Include(c => c.TerminationRequests)
+                    .Include(c => c.PaymentTransactions).ThenInclude(p => p.RefundTransactions)
+                    .Include(c => c.PaymentTransactions).ThenInclude(p => p.ContractDepositAllocations)
+                        .ThenInclude(a => a.PaymentInvoiceAllocations)
+                    .Include(c => c.TerminationRequests)
                     .AsSplitQuery().SingleAsync(ct);
                 long[] recipients = [contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId];
                 foreach (var version in contract.ContractVersions.Where(v =>
@@ -154,6 +158,21 @@ public sealed class OfftakeContractNotificationWorker(
                     }
                     db.Notifications.AddRange(OfftakeContractNotices.Create(contract, recipients,
                         "MSG-OC-10", $"deposit-overdue:{id}:{contract.CurrentVersionNo}", now));
+                    var refunds = OfftakeTermination.QueueOverdueRefunds(
+                        contract, OfftakeWorkflowMessages.DepositOverdue);
+                    if (refunds.Count > 0)
+                    {
+                        db.RefundTransactions.AddRange(refunds);
+                        var finance = await db.Users.Where(u =>
+                                u.Role == "FinanceStaff" && u.Status == "Active")
+                            .Select(u => u.UserId).ToListAsync(ct);
+                        db.Notifications.AddRange(OfftakeContractNotices.Create(contract, finance,
+                            "MSG-OC-14", $"overdue-refund:{id}", now));
+                        db.Notifications.AddRange(OfftakeContractNotices.Create(contract,
+                            [contract.WholesaleBuyerProfile.UserId], "MSG-OC-19",
+                            $"overdue-refund-account:{id}", now));
+                    }
+
                     RecordDeadline(db, contract, "DepositOverdue", contract.CurrentVersionNo, now);
                 }
                 await db.SaveChangesAsync(ct);

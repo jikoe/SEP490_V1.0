@@ -9,7 +9,7 @@ export const supportOfftakeMessages = Object.freeze({
     amount: "Nhập số tiền nguyên từ 0 đ đến số dư có thể quyết toán.",
     saved: "Đã ghi nhận quyết định.",
     requestStatus: {
-        PendingReview: "Chờ xem xét", Pending: "Chờ xem xét",
+        PendingReview: "Chờ xem xét", WaitingEvidence: "Chờ bổ sung bằng chứng", Pending: "Chờ xem xét",
         Approved: "Đã chấp thuận", Rejected: "Đã từ chối", Cancelled: "Đã hủy"
     },
     contractStatus: {

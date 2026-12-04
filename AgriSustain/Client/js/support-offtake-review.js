@@ -1,10 +1,13 @@
 import { esc, localTime, money, request, showNotice } from "./page-ui.js";
 import { supportOfftakeMessages as msg } from "../messages/support-offtake.js";
 
+import { offtakeWorkflowMessages as workflow } from "../messages/offtake-workflows.js";
+
 const byId = id => document.getElementById(id);
 const endpoint = "/support/offtake-termination";
 const filters = byId("review-filters");
 const form = byId("review-form");
+const evidenceForm = byId("review-evidence-form");
 const settlement = byId("review-settlement");
 const dialog = byId("review-confirm");
 const notice = byId("review-notice");
@@ -79,6 +82,15 @@ async function detail(id, keepNotice = false) {
         form.reset();
         clearErrors();
         form.hidden = !data.canDecide;
+        evidenceForm.reset();
+        evidenceForm.hidden = !data.canRequestEvidence;
+        showNotice(byId("review-evidence-notice"), "");
+        byId("review-evidence-requests").innerHTML = (data.evidenceEntries || [])
+            .filter(item => item.requestedParty).map(item => fact(msg.parties[item.party],
+                item.note + " · " + localTime(item.dueAt) + " · "
+                + (item.answered ? workflow.evidenceReceived
+                    : Date.parse(item.dueAt) < Date.now()
+                        ? workflow.evidenceExpired : workflow.waitingEvidence))).join("");
         form.elements.Amount.max = String(data.available);
         toggleSettlement();
         const result = byId("review-result");
@@ -108,8 +120,6 @@ function toggleSettlement() {
     const approve = form.elements.Decision.value === "Approve";
     settlement.hidden = !approve;
     settlement.disabled = !approve;
-    byId("review-beneficiary").hidden = !approve || !(form.elements.AdditionalAmount.valueAsNumber > 0);
-    form.elements.AdditionalBeneficiary.required = !byId("review-beneficiary").hidden;
 }
 
 function clearErrors() {
@@ -161,10 +171,33 @@ byId("review-evidence").addEventListener("click", async event => {
     }
 });
 form.elements.Decision.onchange = toggleSettlement;
-form.elements.AdditionalAmount.oninput = toggleSettlement;
-form.elements.FaultParty.onchange = () => {
-    form.elements.Disposition.value = form.elements.FaultParty.value === "WholesaleBuyer" ? "Farmer" : "Refund";
-};
+evidenceForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!selected || saving) return;
+    const id = selected.id;
+    const data = new FormData(evidenceForm);
+    const deadline = new Date(String(data.get("deadline"))).getTime();
+    if (!Number.isFinite(deadline) || deadline <= Date.now()) {
+        showNotice(byId("review-evidence-notice"), workflow.invalid);
+        return;
+    }
+    const button = evidenceForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+        const result = await request(endpoint + "/" + id + "/evidence-requests", {
+            method: "POST",
+            body: { party: data.get("party"), note: data.get("note"), deadline: new Date(deadline).toISOString() }
+        });
+        if (selected?.id === id) {
+            showNotice(notice, result.message, false);
+            await detail(id, true);
+        }
+    } catch (error) {
+        showNotice(byId("review-evidence-notice"), error.message || workflow.unavailable);
+    } finally {
+        button.disabled = false;
+    }
+});
 form.addEventListener("submit", event => {
     event.preventDefault();
     if (!selected || saving) return;
@@ -181,14 +214,12 @@ form.addEventListener("submit", event => {
     draft = {
         decision: data.get("Decision"), reason: data.get("Reason"),
         faultParty: data.get("FaultParty"), settlementBasis: data.get("SettlementBasis"),
-        disposition: data.get("Disposition"), amount: Number(data.get("Amount")),
-        additionalAmount: Number(data.get("AdditionalAmount")), additionalBeneficiary: data.get("AdditionalBeneficiary")
+        disposition: approve ? "Refund" : null, amount: Number(data.get("Amount")), additionalAmount: 0
     };
     byId("review-confirm-summary").textContent = requestLabel(approve ? "Approved" : "Rejected")
         + " TERM-" + selected.id + ". " + draft.reason
         + (approve ? " " + msg.dispositions[draft.disposition] + " " + money(draft.amount) + "." : "")
-        + (draft.additionalAmount > 0 ? " Phải trả thêm cho " + msg.parties[draft.additionalBeneficiary]
-            + " " + money(draft.additionalAmount) + "." : "");
+       ;
     dialog.returnValue = "cancel";
     dialog.showModal();
 });

@@ -46,7 +46,7 @@ public static class OfftakeProposalValidator
 
     public static string? ScheduleError(OfftakeProposalRequest proposal, DateOnly today)
     {
-        if (proposal.ReplyDays is < 1 or > 14 || proposal.DepositDays is < 1 or > 7)
+        if ((proposal.ReplyDays ?? proposal.ResponseDays) is < 1 or > 14 || proposal.DepositDays is < 1 or > 7)
             return "Hạn phản hồi phải từ 1–14 ngày và hạn cọc từ 1–7 ngày làm việc.";
         if (proposal.ValidFrom.Year < 9999 && proposal.ValidUntil > proposal.ValidFrom.AddYears(1))
             return "Hợp đồng chỉ có hiệu lực tối đa 12 tháng.";

@@ -359,6 +359,10 @@ builder.Services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContra
 builder.Services.AddScoped<FarmerOfftakeContractService>();
 builder.Services.AddScoped<OfftakeReviewRepository>();
 builder.Services.AddScoped<OfftakeReviewService>();
+builder.Services.AddScoped<OfftakeTerminationEvidenceService>();
+builder.Services.AddScoped<OfftakeDepositRefundRepository>();
+builder.Services.AddScoped<OfftakeDepositRefundService>();
+builder.Services.AddScoped<OfftakeScheduleService>();
 builder.Services.AddScoped<OfftakeContractRules>();
 builder.Services.AddScoped<FarmerRevenueRepository>();
 builder.Services.AddScoped<IFarmerRevenueRepository>(sp => sp.GetRequiredService<FarmerRevenueRepository>());
@@ -368,9 +372,10 @@ builder.Services.AddScoped<FarmerPaymentRequestService>();
 builder.Services.AddScoped<PayoutNotificationService>();
 builder.Services.AddScoped<RevenueAggregationRules>();
 builder.Services.AddScoped<AgriSustain.Api.Controllers.FarmerBusinessInputFilter>();
-builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OfftakeProposalExpiryWorker>();
 if (builder.Configuration.GetValue("OfftakeContracts:EnableNotificationWorker", true))
     builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OfftakeContractNotificationWorker>();
+else
+    builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OfftakeProposalExpiryWorker>();
 
 // UC-FIN-04: manual bank QR with verified SePay source-debit reconciliation.
 builder.Services.AddScoped<IFinanceFarmerPayoutRepository, FinanceFarmerPayoutRepository>();

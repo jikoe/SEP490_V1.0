@@ -25,6 +25,7 @@
                         <label><span class="cs-label">Trạng thái yêu cầu</span>
                             <select name="status">
                                 <option value="PendingReview">Chờ xem xét</option>
+                                <option value="WaitingEvidence">Chờ bổ sung bằng chứng</option>
                                 <option value="">Tất cả</option>
                                 <option value="Approved">Đã chấp thuận</option>
                                 <option value="Rejected">Đã từ chối</option>
@@ -52,6 +53,17 @@
                         <div class="cs-card" id="review-evidence"></div>
                         <div class="cs-card" id="review-basis"></div>
                     </div>
+                    <form id="review-evidence-form" class="cs-card termination-form" hidden>
+                        <h2>Yêu cầu bổ sung bằng chứng</h2>
+                        <div id="review-evidence-requests"></div>
+                        <label>Bên cần bổ sung
+                            <select name="party" required><option value="">Chọn bên</option><option value="Farmer">Nông dân</option><option value="WholesaleBuyer">Doanh nghiệp mua hàng</option></select>
+                        </label>
+                        <label>Nội dung yêu cầu <textarea name="note" maxlength="1000" required></textarea></label>
+                        <label>Hạn phản hồi <input name="deadline" type="datetime-local" required></label>
+                        <button class="cs-btn primary" type="submit">Gửi yêu cầu bổ sung</button>
+                        <p id="review-evidence-notice" role="status" hidden></p>
+                    </form>
                     <form id="review-form" class="cs-card termination-form" novalidate hidden>
                         <h2>Quyết định xử lý</h2>
                         <label>Quyết định *
@@ -80,23 +92,10 @@
                                 <span data-error="SettlementBasis" class="termination-error"></span>
                                 <textarea name="SettlementBasis" maxlength="2000" required></textarea>
                             </label>
-                            <div class="termination-grid">
-                                <label>Xử lý tiền còn lại
-                                    <select name="Disposition"><option value="Refund">Hoàn cho doanh nghiệp</option><option value="Farmer">Chi cho nông dân</option></select>
-                                </label>
-                                <label>Số tiền từ khoản đã thu (đ)
-                                    <span data-error="Amount" class="termination-error"></span>
-                                    <input name="Amount" type="number" value="0" min="0" step="1" required>
-                                </label>
-                                <label>Khoản phải trả thêm theo hợp đồng (đ)
-                                    <span data-error="AdditionalAmount" class="termination-error"></span>
-                                    <input name="AdditionalAmount" type="number" min="0" step="1" value="0" required>
-                                </label>
-                                <label id="review-beneficiary" hidden>Bên nhận khoản phải trả thêm *
-                                    <span data-error="AdditionalBeneficiary" class="termination-error"></span>
-                                    <select name="AdditionalBeneficiary"><option value="">Chọn bên nhận</option><option value="Farmer">Nông dân</option><option value="WholesaleBuyer">Doanh nghiệp mua hàng</option></select>
-                                </label>
-                            </div>
+                            <label>Số tiền cọc hoàn cho doanh nghiệp (đ)
+                                <span data-error="Amount" class="termination-error"></span>
+                                <input name="Amount" type="number" value="0" min="0" step="1" required>
+                            </label>
                         </fieldset>
                         <div class="termination-actions"><button class="cs-btn primary" type="submit">Xem lại và xác nhận</button></div>
                     </form>

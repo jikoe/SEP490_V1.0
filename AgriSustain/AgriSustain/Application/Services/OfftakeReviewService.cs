@@ -29,9 +29,19 @@ public sealed class OfftakeReviewService(
             query = query.Where(x => x.ContractTerminationRequestId == id
                 || x.B2bcontract.ContractNumber.Contains(keyword));
         }
+        var now = clock.GetUtcNow().UtcDateTime;
+        var evidenceEntries = repository.EvidenceEntries();
+        var waitingIds = evidenceEntries.Where(x => x.DueAt > now
+            && !evidenceEntries.Any(y => y.ResponseToId == x.OfftakeTerminationEvidenceId))
+            .Select(x => x.ContractTerminationRequestId);
         query = input.Status switch
         {
-            "PendingReview" => query.Where(x => x.RequestStatus == "PendingReview" || x.RequestStatus == "Pending"),
+            "PendingReview" => query.Where(x =>
+                (x.RequestStatus == "PendingReview" || x.RequestStatus == "Pending")
+                && !waitingIds.Contains(x.ContractTerminationRequestId)),
+            "WaitingEvidence" => query.Where(x =>
+                (x.RequestStatus == "PendingReview" || x.RequestStatus == "Pending")
+                && waitingIds.Contains(x.ContractTerminationRequestId)),
             "Approved" or "Rejected" or "Cancelled" => query.Where(x => x.RequestStatus == input.Status),
             _ => query,
         };
@@ -46,7 +56,9 @@ public sealed class OfftakeReviewService(
                 id = x.ContractTerminationRequestId,
                 x.B2bcontract.ContractNumber,
                 contractStatus = x.B2bcontract.Status,
-                requestStatus = x.RequestStatus == "Pending" ? "PendingReview" : x.RequestStatus,
+                requestStatus = x.RequestStatus == "PendingReview" || x.RequestStatus == "Pending"
+                    ? (waitingIds.Contains(x.ContractTerminationRequestId)
+                        ? "WaitingEvidence" : "PendingReview") : x.RequestStatus,
                 requester = x.RequestedByUser.FullName,
                 x.RequestedAt,
             }).ToListAsync(ct);
@@ -66,13 +78,17 @@ public sealed class OfftakeReviewService(
         var paid = contract.PaymentTransactions.Where(x => x.PaidAt.HasValue && OfftakeContractRules.Verified(x.PaymentStatus)).ToList();
         var deposits = paid.Where(x => x.PaymentPurpose.Contains("Deposit", StringComparison.OrdinalIgnoreCase)).ToList();
         var refunds = deposits.SelectMany(x => x.RefundTransactions).ToList();
+        var entries = await repository.EvidenceEntriesAsync(id, ct);
+        var waiting = OfftakeTermination.IsOpen(request)
+            && OfftakeTerminationEvidenceService.PendingEvidence(entries, clock.GetUtcNow().UtcDateTime);
         var evidence = await EvidenceAsync(request, ct);
         return FeatureResult<object>.Ok(new
         {
             id,
             contract.ContractNumber,
             contractStatus = contract.Status,
-            requestStatus = request.RequestStatus == "Pending" ? "PendingReview" : request.RequestStatus,
+            requestStatus = waiting ? "WaitingEvidence"
+                : request.RequestStatus == "Pending" ? "PendingReview" : request.RequestStatus,
             request.Reason,
             requester = request.RequestedByUser.FullName,
             request.RequestedAt,
@@ -90,7 +106,11 @@ public sealed class OfftakeReviewService(
                 .Sum(x => x.Amount),
             available = OfftakeTermination.Refundable(contract),
             evidence = evidence.Select(x => new { x.Id, x.Party, x.Description, x.SubmittedAt, hasFile = !string.IsNullOrEmpty(x.Url) }),
-            canDecide = OfftakeTermination.IsOpen(request) && OfftakeTermination.Eligible(contract)
+            evidenceEntries = OfftakeTerminationEvidenceService.Describe(entries, contract),
+            canRequestEvidence = OfftakeTermination.IsOpen(request)
+                && OfftakeTermination.Eligible(contract)
+                && await repository.IsLatestAsync(contract.B2bcontractId, id, ct),
+            canDecide = !waiting && OfftakeTermination.IsOpen(request) && OfftakeTermination.Eligible(contract)
                 && await repository.IsLatestAsync(contract.B2bcontractId, id, ct),
             decision,
             financePending = decision?.FinanceStatus == "Pending" || refunds.Any(x =>
@@ -116,12 +136,12 @@ public sealed class OfftakeReviewService(
             return Field(nameof(input.FaultParty), OfftakeReviewMessages.Decision);
         if (approve && !OfftakeContractRules.Text(input.SettlementBasis, 2000))
             return Field(nameof(input.SettlementBasis), OfftakeReviewMessages.Settlement);
-        if (approve && (input.Disposition is not ("Refund" or "Farmer") || !ValidAmount(input.Amount)))
+        if (approve && (!ValidAmount(input.Amount)
+            || input.Disposition is not (null or "Refund")
+            || input.AdditionalAmount != 0 || !string.IsNullOrEmpty(input.AdditionalBeneficiary)))
+        {
             return Field(nameof(input.Amount), OfftakeReviewMessages.Settlement);
-        if (approve && !ValidAmount(input.AdditionalAmount))
-            return Field(nameof(input.AdditionalAmount), OfftakeReviewMessages.Settlement);
-        if (approve && input.AdditionalAmount > 0 && input.AdditionalBeneficiary is not ("Farmer" or "WholesaleBuyer"))
-            return Field(nameof(input.AdditionalBeneficiary), OfftakeReviewMessages.Beneficiary);
+        }
 
         try
         {
@@ -139,16 +159,17 @@ public sealed class OfftakeReviewService(
             var contract = request.B2bcontract;
             if (approve && input.Amount > OfftakeTermination.Refundable(contract))
                 return Field(nameof(input.Amount), OfftakeReviewMessages.Settlement);
-            var requiresFinance = approve && (input.Amount > 0 || input.AdditionalAmount > 0);
-            List<long> finance = requiresFinance ? await repository.FinanceUsersAsync(ct) : [];
-            if (requiresFinance && finance.Count == 0)
-                return Fail("CONFLICT", OfftakeReviewMessages.FinanceUnavailable);
+            var entries = await repository.EvidenceEntriesAsync(id, ct);
+            if (OfftakeTerminationEvidenceService.PendingEvidence(entries, clock.GetUtcNow().UtcDateTime))
+            {
+                return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
+            }
 
+            var requiresFinance = approve && input.Amount > 0;
+            List<long> finance = requiresFinance ? await repository.FinanceUsersAsync(ct) : [];
             var now = clock.GetUtcNow().UtcDateTime;
             var before = new { contract.Status, request.RequestStatus };
             request.SettlementAmount = approve ? input.Amount : null;
-            if (approve && input.Disposition == "Farmer")
-                request.SettlementAmount = 0; // Farmer payments use the Finance case, not a buyer refund.
             if (!OfftakeTermination.Decide(contract, request, actor.UserId, approve, input.Reason, now))
                 return Fail("CONFLICT", OfftakeReviewMessages.Stale);
 
@@ -158,12 +179,8 @@ public sealed class OfftakeReviewService(
                 ReviewerUserId = actor.UserId,
                 FaultParty = approve ? input.FaultParty : null,
                 SettlementBasis = approve ? input.SettlementBasis!.Trim() : null,
-                Disposition = approve ? input.Disposition : null,
+                Disposition = requiresFinance ? "Refund" : null,
                 Amount = approve ? input.Amount : 0,
-                AdditionalAmount = approve ? input.AdditionalAmount : 0,
-                AdditionalBeneficiary = approve && input.AdditionalAmount > 0 ? input.AdditionalBeneficiary : null,
-                FinanceStatus = approve && (input.Disposition == "Farmer" && input.Amount > 0
-                    || input.AdditionalAmount > 0) ? "Pending" : null,
             };
             long[] recipients = [contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId];
             var eventKey = $"support-termination:{id}";
@@ -172,6 +189,13 @@ public sealed class OfftakeReviewService(
             if (requiresFinance)
                 notices = notices.Concat(OfftakeContractNotices.Create(contract, finance, "MSG-OC-14",
                     eventKey + ":finance", now, OfftakeReviewMessages.FinanceReference(decision)));
+            if (requiresFinance)
+            {
+                notices = notices.Concat(OfftakeContractNotices.Create(contract,
+                    [contract.WholesaleBuyerProfile.UserId], "MSG-OC-19",
+                    eventKey + ":account", now));
+            }
+
             repository.Record(decision, new AuditLog
             {
                 PerformedByUserId = actor.UserId,
@@ -226,6 +250,11 @@ public sealed class OfftakeReviewService(
         var related = await repository.RelatedEvidenceAsync(contract.B2bcontractId, farmer, buyer, ct);
         evidence.AddRange(related.Select(x => new EvidenceItem(x.DisputeEvidenceId, x.SubmittedByUserId,
             x.SubmittedByUserId == farmer ? "Farmer" : "WholesaleBuyer", x.Description, x.FileUrl, x.SubmittedAt)));
+        var entries = await repository.EvidenceEntriesAsync(
+            request.ContractTerminationRequestId, ct);
+        evidence.AddRange(entries.Where(x => x.FileUrl != null).Select(x => new EvidenceItem(
+            -x.OfftakeTerminationEvidenceId, x.UserId,
+            x.UserId == farmer ? "Farmer" : "WholesaleBuyer", x.Note, x.FileUrl, x.CreatedAt)));
         return evidence;
     }
 

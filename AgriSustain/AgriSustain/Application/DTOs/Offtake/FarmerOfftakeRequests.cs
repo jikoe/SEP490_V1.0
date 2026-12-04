@@ -53,6 +53,12 @@ public sealed class ContractDiscrepancyResponseRequest : ContractActionRequest
     public List<string> Evidence { get; set; } = [];
 }
 
+public sealed class OpenDeliveryDisputeRequest : ContractActionRequest
+{
+    public long ShipmentId { get; set; }
+    public List<string> Evidence { get; set; } = [];
+}
+
 public sealed class TerminateContractRequest : ContractActionRequest
 {
     public string? RequestKind { get; set; }

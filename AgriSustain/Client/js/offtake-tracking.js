@@ -1,4 +1,6 @@
-import { esc, money, request } from './page-ui.js';
+import { esc, localTime, money, request } from './page-ui.js';
+import { offtakeWorkflowMessages as workflow } from '../messages/offtake-workflows.js';
+import { showBuyerRefunds } from './offtake-workflow-panels.js';
 import { badge, buyerDepositText, byId, date, dateRange, detailMarkup, facts, hasBuyerParty, loadBuyerParty, notice, number, statusName, thumbnail } from './offtake-ui.js';
 
 
@@ -19,15 +21,12 @@ const pdfNotice = byId('tracking-pdf-notice');
 const editRevisionLink = byId('edit-offtake-revision');
 const terminationLink = byId('open-offtake-termination');
 const depositButton = byId('pay-offtake-deposit');
+const confirmDepositButton = byId('confirm-offtake-deposit');
 const depositPanel = byId('tracking-deposit');
 const depositNotice = byId('tracking-deposit-notice');
 const invoiceNotice = byId('tracking-invoice-notice');
 const list = byId('tracking-list');
 const pagination = byId('tracking-pagination');
-const cancelDialog = byId('contract-cancel');
-const cancelConfirm = byId('contract-cancel-confirm');
-const cancelBack = byId('contract-cancel-back');
-const cancelNotice = byId('contract-cancel-notice');
 let query = {};
 let page = 1;
 let pending;
@@ -36,7 +35,6 @@ let pendingTransfer;
 let paymentTimer;
 let contractDetail;
 let detailId;
-let cancellation;
 
 function url(pageNumber, size, activeFilters = query) {
   return path + '?' + API.toQueryString({ ...activeFilters, page: pageNumber, pageSize: size });
@@ -100,7 +98,7 @@ function rowActions(row) {
     + action('edit', 'Chỉnh sửa', '✎', draft || row.canEditRevision)
     + action('submit', 'Gửi phê duyệt', '➤', draft)
     + action('pdf', 'Tải xuống PDF', '↓')
-    + (canCancel ? action('cancel', 'Rút đề xuất', '×')
+    + (canCancel ? action('termination', 'Rút đề xuất', '×')
       : ['Active', 'AwaitingDeposit', 'Terminated'].includes(row.status)
         ? action('termination', row.status === 'Terminated' ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng', '→') : '')
     + '</div></details>';
@@ -159,9 +157,29 @@ function renderDetail(id, data) {
   detailContent.innerHTML = detailMarkup(data, buyerDepositText(data));
   renderFulfillment(data);
   contractDetail = data;
-  terminationLink.hidden = !data.termination && !['Active', 'AwaitingDeposit'].includes(data.status);
+  if (data.canConfirmFarmerDeposit) {
+    detailContent.insertAdjacentHTML('beforeend',
+      '<p><button type="button" data-return-deposit>' + esc(workflow.returnDeposit) + '</button></p>');
+  }
+  if (data.status === 'Active') void renderSchedule(id);
+  if (['Terminated', 'Cancelled'].includes(data.status)) {
+    const refunds = document.createElement('section');
+    detailContent.append(refunds);
+    void showBuyerRefunds(refunds, id);
+  }
+  confirmDepositButton.hidden = !(data.canConfirmFarmerDeposit && data.confirmationVersion > 0
+    && data.confirmationDeposit != null);
+  if (!confirmDepositButton.hidden) {
+    detailContent.insertAdjacentHTML('beforeend', '<section><h3>Mức cọc do nông dân đề xuất</h3><dl class="offtake-facts">'
+      + facts([['Phiên bản cần xác nhận', data.confirmationVersion], ['Tiền cọc', money(data.confirmationDeposit)],
+        ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)]])
+      + '</dl></section>');
+  }
+  terminationLink.hidden = !data.canWithdraw && !data.termination
+    && !['Active', 'AwaitingDeposit'].includes(data.status);
   terminationLink.href = terminationUrl(id);
-  terminationLink.textContent = data.termination ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng';
+  terminationLink.textContent = data.canWithdraw ? 'Rút đề xuất'
+    : data.termination ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng';
   const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
   depositButton.hidden = !awaitingDeposit || data.depositOverdue;
   byId('close-rejected-proposal').hidden = data.status !== 'Rejected';
@@ -179,6 +197,49 @@ function renderDetail(id, data) {
   return awaitingDeposit || data.invoices.some(invoice => invoice.canPay);
 }
 
+async function renderSchedule(id) {
+  const panel = document.createElement('section');
+  detailContent.append(panel);
+  try {
+    const rows = await request(path + '/' + id + '/schedule-proposals');
+    if (!rows.length) return;
+    panel.innerHTML = '<h3>Đề nghị đổi lịch giao</h3>' + rows.map(row =>
+      '<div><p>' + esc(date(row.date)) + ' · ' + esc(number(row.quantity))
+      + ' · ' + esc(row.reason) + ' · ' + esc(workflow.scheduleStatus[row.status]) + '</p>'
+      + (row.decision ? '<p>' + esc(row.decision.reason) + '</p>' : '')
+      + (row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
+        + '" data-approve="true">' + esc(workflow.approveSchedule)
+        + '</button> <button type="button" data-schedule="' + esc(row.id)
+        + '" data-approve="false">' + esc(workflow.rejectSchedule) + '</button></p>' : '')
+      + '</div>').join('');
+  } catch (error) {
+    if (panel.isConnected) notice(pdfNotice, error.message, true);
+  }
+}
+
+async function decideContractAction(button) {
+  const id = detailId;
+  const returning = button.hasAttribute('data-return-deposit');
+  const reason = window.prompt(returning ? workflow.returnReason : workflow.scheduleReason)?.trim();
+  if (!reason) return;
+  button.disabled = true;
+  const suffix = returning ? '/farmer-deposit/return'
+    : '/schedule-proposals/' + encodeURIComponent(button.dataset.schedule) + '/decision';
+  try {
+    const result = await request(path + '/' + id + suffix, { method: 'POST', body: returning
+      ? { version: contractDetail.confirmationVersion, reason }
+      : { approve: button.dataset.approve === 'true', reason } });
+    if (detailId === id && dialog.open) {
+      await openDetail(id);
+      notice(pdfNotice, result.message);
+    }
+  } catch (error) {
+    if (detailId === id) notice(pdfNotice, error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function openDetail(id, download = false) {
   pendingDetail?.abort();
   clearTimeout(paymentTimer);
@@ -189,6 +250,7 @@ async function openDetail(id, download = false) {
   detailId = id;
   terminationLink.hidden = true;
   depositButton.hidden = true;
+  confirmDepositButton.hidden = true;
   depositButton.disabled = false;
   depositPanel.hidden = true;
   byId('tracking-deposit-qr').removeAttribute('src');
@@ -221,6 +283,12 @@ async function openDetail(id, download = false) {
 
 function renderFulfillment(data) {
   const blocks = [];
+  if (data.status === 'Active') {
+    for (const milestone of data.milestones.filter(m => m.delivered > 0 && m.accepted < m.quantity && m.status !== 'Delivered')) {
+      blocks.push('<p class="offtake-note">' + esc(milestone.title
+        + ' · Còn thiếu theo nghiệm thu: ' + number(milestone.quantity - milestone.accepted)) + '</p>');
+    }
+  }
   if (data.production?.length || data.deliveryEvents?.length) {
     blocks.push('<section><h3>Tiến độ sản xuất</h3>' + (data.production ?? []).map(season =>
       '<h4>' + esc(season.product + ' · ' + season.season) + '</h4><dl class="offtake-facts">' + facts([
@@ -257,7 +325,8 @@ function renderFulfillment(data) {
         + (evidence.fromBuyer ? ' của bên mua' : ' của nông dân') + '</button>').join(' ')
       + (ticket.status === 'Open' && data.status === 'Active'
         ? '<form class="offtake-actions" data-discrepancy="' + esc(ticket.id) + '">'
-          + (ticket.replies.length ? '<button type="submit" value="accept">Chốt theo phản hồi của nông dân</button>' : '')
+          + (ticket.replies.length ? '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
+            + '<button type="submit" value="accept">Chốt theo phản hồi của nông dân</button>' : '')
           + '<label>Lý do chuyển xem xét <input name="reason" maxlength="500"></label>'
           + '<button type="submit" value="review">Chuyển hỗ trợ xem xét</button></form>' : '')
     ).join('') + '</section>');
@@ -282,6 +351,7 @@ function openInspection(shipment) {
       + '<label>Phẩm cấp thực tế <input name="grade" maxlength="255" required></label></div></fieldset>').join('')
     + '<label>Lý do chênh lệch <textarea name="reason" rows="3" maxlength="500"></textarea></label>'
     + '<label>Bằng chứng chênh lệch (JPG, PNG, PDF) <input name="evidence" type="file" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
+    + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
     + '<p id="delivery-inspection-notice" role="status" class="offtake-notice" hidden></p><div class="offtake-actions">'
     + '<button type="button" data-cancel-inspection>Quay lại</button><button type="submit" class="primary">Lưu kiểm nhận</button></div></form>');
   const form = byId('delivery-inspection');
@@ -329,7 +399,7 @@ async function saveInspection(form, shipment) {
       evidence.push((await request(path + '/' + id + '/evidence', { method: 'POST', body, signal })).url);
     }
     const result = await request(path + '/' + id + '/shipments/' + shipment.id + '/inspection', {
-      method: 'POST', body: { items, reason, evidence }, signal,
+      method: 'POST', body: { items, reason, evidence, settleWithinTolerance: values.has('settleWithinTolerance') }, signal,
     });
     if (signal.aborted) return;
     await openDetail(id);
@@ -443,37 +513,6 @@ async function downloadPdf() {
   }
 }
 
-function openCancellation(id, code) {
-  cancellation = { id, code };
-  byId('contract-cancel-description').textContent = 'Rút đề xuất ' + code
-    + ' sẽ dừng xử lý đề xuất.';
-  notice(cancelNotice, '');
-  cancelDialog.showModal();
-}
-
-async function cancelContract() {
-  const { id, code } = cancellation;
-  cancelConfirm.disabled = true;
-  cancelBack.disabled = true;
-  notice(cancelNotice, 'Đang rút đề xuất…');
-  try {
-    const receipt = await request(path + '/' + id + '/cancellation', { method: 'POST' });
-    if (String(receipt?.id) !== id) {
-      notice(cancelNotice, 'API chưa xác nhận đã hủy. Vui lòng kiểm tra lại danh sách.', true);
-      return;
-    }
-    cancelDialog.close();
-    notice(byId('tracking-notice'), 'Đã rút đề xuất ' + code + '.');
-    await load();
-  } catch (error) {
-    notice(cancelNotice, error.status === 405
-      ? 'API chưa nhận thao tác hủy. Hãy khởi động lại API rồi thử lại.' : error.message, true);
-  } finally {
-    cancelConfirm.disabled = false;
-    cancelBack.disabled = false;
-  }
-}
-
 function csvField(value) {
   const text = String(value ?? '');
   const safe = /^[\s]*[=+@-]/.test(text) || /^[\t\r\n]/.test(text) ? "'" + text : text;
@@ -524,8 +563,33 @@ if (Auth.requireAuth('WholesaleBuyer')) {
     } finally { button.disabled = false; }
   });
   depositButton.addEventListener('click', () => showTransfer(depositButton, '/deposit', true));
+  confirmDepositButton.addEventListener('click', async () => {
+    const id = detailId;
+    const proposal = contractDetail;
+    if (!proposal?.canConfirmFarmerDeposit || confirmDepositButton.disabled) return;
+    const { confirmationVersion, confirmationDeposit } = proposal;
+    if (!window.confirm('Xác nhận phiên bản ' + confirmationVersion + ' với mức cọc ' + money(confirmationDeposit) + '?')) return;
+    const { signal } = pendingDetail;
+    confirmDepositButton.disabled = true;
+    try {
+      await request(path + '/' + id + '/versions/' + confirmationVersion + '/farmer-deposit/confirm',
+        { method: 'POST', signal });
+      if (!signal.aborted) {
+        await openDetail(id);
+        await load();
+      }
+    } catch (error) {
+      if (!signal.aborted) notice(pdfNotice, error.message, true);
+    } finally {
+      confirmDepositButton.disabled = false;
+    }
+  });
   detailContent.addEventListener('click', event => {
     const button = event.target.closest('button');
+    if (button?.dataset.schedule || button?.hasAttribute('data-return-deposit')) {
+      void decideContractAction(button);
+      return;
+    }
     if (button?.dataset.inspect) {
       const shipment = contractDetail?.shipments.find(item => String(item.id) === button.dataset.inspect && item.canInspect);
       if (shipment) openInspection(shipment);
@@ -553,7 +617,8 @@ if (Auth.requireAuth('WholesaleBuyer')) {
     const { signal } = pendingDetail;
     try {
       await request(path + '/' + id + '/shipments/' + shipment.id + '/discrepancies/' + ticket.id + '/decision', {
-        method: 'POST', body: { accept, reason, replyAt: ticket.replies[0]?.at }, signal,
+        method: 'POST', body: { accept, reason, replyAt: ticket.replies[0]?.at,
+          settleWithinTolerance: form.elements.settleWithinTolerance?.checked === true }, signal,
       });
       if (!signal.aborted) await openDetail(id);
     } catch (error) {
@@ -577,10 +642,6 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   retry.addEventListener('click', () => load());
   exportButton.addEventListener('click', exportList);
   downloadButton.addEventListener('click', downloadPdf);
-  cancelConfirm.addEventListener('click', cancelContract);
-  cancelDialog.addEventListener('cancel', event => {
-    if (cancelConfirm.disabled) event.preventDefault();
-  });
   dialog.addEventListener('close', () => {
     pendingDetail?.abort();
     clearTimeout(paymentTimer);
@@ -595,8 +656,6 @@ if (Auth.requireAuth('WholesaleBuyer')) {
     actions.querySelector('summary').focus();
     if (action === 'edit' || action === 'submit') {
       location.href = 'offtake-proposal.html?edit=' + record + (action === 'submit' ? '&review=1' : '');
-    } else if (action === 'cancel') {
-      openCancellation(record, button.closest('tr').querySelector('.offtake-code').textContent);
     } else if (action === 'termination') {
       location.href = terminationUrl(record);
     } else {

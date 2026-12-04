@@ -149,7 +149,6 @@ public sealed record OfftakeTrackingDetail(
     IReadOnlyList<OfftakeConfirmation> Confirmations
 )
 {
-    public DateTime? ReplyByUtc { get; init; }
     public DateOnly? DepositDue { get; init; }
     public DateTime? RejectedAt { get; init; }
     public bool DepositOverdue { get; init; }
@@ -157,10 +156,14 @@ public sealed record OfftakeTrackingDetail(
     public TerminationView? Termination { get; init; }
     public OfftakeDocumentDetails? Document { get; init; }
     public bool CanEditRevision { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanWithdraw { get; init; }
     public bool DepositConfirmed { get; init; }
     public bool CanConfirmFarmerDeposit { get; init; }
     public int? ConfirmationVersion { get; init; }
     public decimal? ConfirmationDeposit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? ConfirmationDueAtUtc { get; init; }
     public DateTime? ResponseDueAtUtc { get; init; }
     public string? FeedbackReason { get; init; }
     public string? ProposedChanges { get; init; }
@@ -229,7 +232,8 @@ public sealed record OfftakeInspectionRequest(
 
 public sealed record OfftakeInspectionResult(long? TicketId);
 
-public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, DateTime? ReplyAt);
+public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, DateTime? ReplyAt,
+    bool SettleWithinTolerance = true);
 
 public sealed record OfftakeTerminationRequest(
     long Id,
@@ -246,7 +250,10 @@ public sealed record OfftakeTerminationRequest(
     public string? SettlementProposal { get; init; }
 }
 
-public sealed record OfftakeTerminationDecision(bool Approve, string? Reason = null);
+public sealed record OfftakeBuyerTerminationRequest(string? RequestKind, string? Reason,
+    string? SettlementProposal, decimal? RefundAmount, IReadOnlyList<string>? Evidence);
+
+public sealed record OfftakeTerminationDecision(bool Approve, string? Reason = null, long? RequestId = null);
 
 public sealed record OfftakeDocumentDetails(
     OfftakeParty Supplier,

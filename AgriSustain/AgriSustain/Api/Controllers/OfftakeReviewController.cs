@@ -9,7 +9,8 @@ namespace AgriSustain.Api.Controllers;
 
 [Authorize(Roles = "CustomerSupport,Customer Support,DisputeOfficer")]
 [Route("api/support/offtake-termination")]
-public sealed class OfftakeReviewController(OfftakeReviewService service) : FeatureControllerBase
+public sealed class OfftakeReviewController(
+    OfftakeReviewService service, OfftakeTerminationEvidenceService evidence) : FeatureControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] OfftakeReviewQuery query, CancellationToken ct) =>
@@ -22,6 +23,11 @@ public sealed class OfftakeReviewController(OfftakeReviewService service) : Feat
     [HttpPost("{id:long}/decision")]
     public async Task<IActionResult> Decide(long id, OfftakeReviewInput request, CancellationToken ct) =>
         Respond(await service.DecideAsync(id, request, ct));
+
+    [HttpPost("{id:long}/evidence-requests")]
+    public async Task<IActionResult> RequestEvidence(
+        long id, TerminationEvidenceInput request, CancellationToken ct
+    ) => Respond(await evidence.SaveAsync(id, request, true, ct));
 
     [HttpGet("{id:long}/evidence/{evidenceId:long}")]
     public async Task<IActionResult> Evidence(long id, long evidenceId, CancellationToken ct)

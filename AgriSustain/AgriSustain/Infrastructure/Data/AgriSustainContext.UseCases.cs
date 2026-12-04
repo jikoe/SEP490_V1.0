@@ -18,6 +18,9 @@ public partial class AgriSustainContext
         modelBuilder.Entity<B2bcontract>().Property(x => x.Status).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CurrentVersionNo).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CancellationReason).HasMaxLength(50);
+        modelBuilder.Entity<ContractVersion>().Property(x => x.DepositReturnReason)
+            .HasMaxLength(500).IsConcurrencyToken();
+        modelBuilder.Entity<ContractVersion>().Property(x => x.VersionStatus).IsConcurrencyToken();
         modelBuilder.Entity<ContractVersion>().Property(x => x.FarmerProposedDeposit)
             .HasColumnType("decimal(18, 2)");
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestStatus)
@@ -27,6 +30,17 @@ public partial class AgriSustainContext
             .HasMaxLength(2000);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.DecisionReason)
             .HasMaxLength(500);
+        modelBuilder.Entity<OfftakeTerminationEvidence>(entity =>
+        {
+            entity.ToTable("OfftakeTerminationEvidence");
+            entity.HasKey(x => x.OfftakeTerminationEvidenceId);
+            entity.HasOne<ContractTerminationRequest>().WithMany()
+                .HasForeignKey(x => x.ContractTerminationRequestId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<OfftakeTerminationEvidence>().WithMany()
+                .HasForeignKey(x => x.ResponseToId).OnDelete(DeleteBehavior.NoAction);
+        });
         modelBuilder.Entity<ContractTerminationReview>(entity =>
         {
             entity.ToTable("ContractTerminationReview");
