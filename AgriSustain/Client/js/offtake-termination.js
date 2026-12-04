@@ -20,6 +20,7 @@ export function showTermination(panel, contract, endpoint, refresh) {
   const heading = '<h2 id="termination-request-title">Yêu cầu chấm dứt</h2>';
   panel.innerHTML = heading + (t ? '<dl class="offtake-facts">' + facts(info) + '</dl>' : '')
     + (t?.hasEvidence ? '<button type="button" data-termination-evidence>Tải bằng chứng</button>' : '')
+    + (pending && t.requestedByMe ? '<button type="button" data-termination-cancel>Rút yêu cầu chấm dứt</button>' : '')
     + (respond ? '<form><label>Lý do phản hồi (bắt buộc khi từ chối) <textarea name="reason" maxlength="500"></textarea></label>'
       + '<div class="offtake-actions"><button type="submit" value="Decline">Từ chối đề nghị</button>'
       + '<button type="submit" value="Accept" class="primary">Chấp nhận quyết toán và chấm dứt</button></div></form>' : '')
@@ -45,6 +46,16 @@ export function showTermination(panel, contract, endpoint, refresh) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error) { output.textContent = error.message; }
+  });
+  panel.querySelector('[data-termination-cancel]')?.addEventListener('click', async event => {
+    const cancel = event.currentTarget;
+    // UC-WB-06: withdraw the buyer's own open request; the contract stays in effect.
+    if (!window.confirm('Rút yêu cầu chấm dứt? Hợp đồng tiếp tục theo điều khoản hiện hành.')) return;
+    cancel.disabled = true;
+    try {
+      await request(endpoint + '/termination/cancel', { method: 'POST', body: { requestId: t.id } });
+      await refresh();
+    } catch (error) { output.textContent = error.message; cancel.disabled = false; }
   });
   const form = panel.querySelector('form');
   if (!form) return;

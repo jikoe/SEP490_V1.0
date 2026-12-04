@@ -204,7 +204,14 @@ public sealed record OfftakeDiscrepancy(
     string? Resolution,
     IReadOnlyList<OfftakeDiscrepancyReply> Replies,
     IReadOnlyList<OfftakeEvidence> Evidence
-);
+)
+{
+    /// <summary>UC-CS-03 shared status: Open, UnderReview, WaitingEvidence or Resolved.</summary>
+    public string DisplayStatus { get; init; } = Status;
+    public string? FaultParty { get; init; }
+    public DateTime? DecidedAt { get; init; }
+    public IReadOnlyList<OfftakeDisputeRequestView> Requests { get; init; } = [];
+}
 
 public sealed record OfftakeDiscrepancyReply(
     long ShipmentItemId,

@@ -20,5 +20,6 @@ public static class OfftakeWorkflowMessages
     public const string RefundReady = "Đã tạo yêu cầu hoàn cọc cho nhân viên tài chính.";
     public const string DeliveryReviewOnly = "Hồ sơ bao tiêu cần được xử lý theo luồng tranh chấp giao hàng.";
     public const string ShipmentDisputed = "Đợt giao đang tranh chấp, chưa thể chốt hoặc lập hóa đơn.";
+    public const string TerminationWithdrawn = "Đã rút yêu cầu chấm dứt. Hợp đồng tiếp tục theo điều khoản hiện hành.";
     public const string ContractExpired = "Hợp đồng đã hết hiệu lực giao hàng.";
 }

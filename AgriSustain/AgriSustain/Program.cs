@@ -363,6 +363,8 @@ builder.Services.AddScoped<OfftakeTerminationEvidenceService>();
 builder.Services.AddScoped<OfftakeDepositRefundRepository>();
 builder.Services.AddScoped<OfftakeDepositRefundService>();
 builder.Services.AddScoped<OfftakeScheduleService>();
+builder.Services.AddScoped<OfftakeDisputeRepository>();
+builder.Services.AddScoped<OfftakeDisputeService>();
 builder.Services.AddScoped<OfftakeContractRules>();
 builder.Services.AddScoped<FarmerRevenueRepository>();
 builder.Services.AddScoped<IFarmerRevenueRepository>(sp => sp.GetRequiredService<FarmerRevenueRepository>());

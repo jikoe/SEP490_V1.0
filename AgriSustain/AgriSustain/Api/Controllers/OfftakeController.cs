@@ -84,6 +84,11 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         CancellationToken ct) =>
         ToActionResult(await service.DecideTerminationAsync(id, request, ct));
 
+    [HttpPost("contracts/{id:long}/termination/cancel")]
+    public async Task<IActionResult> CancelTermination(long id, [FromBody] OfftakeTerminationCancel? request,
+        CancellationToken ct) =>
+        ToActionResult(await service.CancelTerminationAsync(id, request?.RequestId, ct));
+
     [HttpGet("contracts/{id:long}/termination/evidence")]
     public async Task<IActionResult> TerminationEvidence(long id, [FromServices] IOfftakeRepository repository,
         [FromServices] IFarmerComplaintFiles files, CancellationToken ct)

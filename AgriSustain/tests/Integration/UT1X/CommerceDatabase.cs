@@ -351,6 +351,8 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContractRepository>();
         builder.Services.AddSingleton<OfftakeContractRules>();
         builder.Services.AddScoped<FarmerOfftakeContractService>();
+        builder.Services.AddScoped<OfftakeDisputeRepository>();
+        builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDisputeService>();
         builder.Services.AddScoped<FarmerBusinessInputFilter>();
         builder.Services.AddScoped<IFarmerComplaintFiles, FarmerComplaintFileStorage>();
         builder.Services.AddSingleton<IPaymentQrProvider, AgriSustain.Infrastructure.Payments.SePayQrProvider>();

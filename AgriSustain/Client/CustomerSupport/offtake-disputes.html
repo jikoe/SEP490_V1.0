@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Xử lý tranh chấp giao hàng - AgriSustain</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/support-offtake.css">
+</head>
+<body>
+    <div class="app-shell">
+        <aside id="app-sidebar" class="sidebar"></aside>
+        <div class="workspace">
+            <header id="app-header"></header>
+            <main class="termination-page">
+                <h1>Xử lý tranh chấp giao hàng hợp đồng bao tiêu</h1>
+                <p id="dispute-notice" role="status" hidden></p>
+                <section id="dispute-list" class="cs-card termination-list" aria-labelledby="dispute-list-title">
+                    <h2 id="dispute-list-title">Danh sách hồ sơ tranh chấp</h2>
+                    <form class="cs-filters" id="dispute-filters">
+                        <label><span class="cs-label">Từ khóa</span>
+                            <input name="keyword" type="search" maxlength="100" placeholder="Mã hồ sơ DSP- hoặc mã hợp đồng">
+                        </label>
+                        <label><span class="cs-label">Trạng thái hồ sơ</span>
+                            <select name="status">
+                                <option value="UnderReview">Đang xem xét</option>
+                                <option value="WaitingEvidence">Chờ bổ sung bằng chứng</option>
+                                <option value="Open">Chờ nông dân phản hồi</option>
+                                <option value="Resolved">Đã có quyết định</option>
+                                <option value="">Tất cả</option>
+                            </select>
+                        </label>
+                        <button class="cs-btn primary" type="submit">Tìm kiếm</button>
+                    </form>
+                    <div class="termination-scroll" tabindex="0" aria-labelledby="dispute-list-title">
+                        <table class="cs-table">
+                            <thead><tr><th scope="col">Mã hồ sơ</th><th scope="col">Hợp đồng</th><th scope="col">Nông dân / Doanh nghiệp</th><th scope="col">Bên gửi</th><th scope="col">Ngày gửi</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+                            <tbody id="dispute-rows"></tbody>
+                        </table>
+                    </div>
+                    <div class="cs-pager">
+                        <span id="dispute-count" aria-live="polite"></span>
+                        <button class="cs-btn" id="dispute-prev" type="button">Trang trước</button>
+                        <button class="cs-btn" id="dispute-next" type="button">Trang sau</button>
+                    </div>
+                </section>
+                <section id="dispute-detail" hidden aria-label="Chi tiết hồ sơ tranh chấp">
+                    <button class="cs-btn" id="dispute-back" type="button">← Danh sách hồ sơ</button>
+                    <div id="dispute-summary" class="cs-card"></div>
+                    <div class="termination-grid">
+                        <div class="cs-card" id="dispute-lots"></div>
+                        <div class="cs-card" id="dispute-evidence"></div>
+                    </div>
+                    <form id="dispute-evidence-form" class="cs-card termination-form" hidden>
+                        <h2>Yêu cầu bổ sung bằng chứng</h2>
+                        <div id="dispute-requests"></div>
+                        <label>Bên cần bổ sung
+                            <select name="party" required>
+                                <option value="">Chọn bên</option>
+                                <option value="Farmer">Nông dân</option>
+                                <option value="WholesaleBuyer">Doanh nghiệp mua hàng</option>
+                                <option value="Both">Cả hai bên (gửi yêu cầu riêng cho từng bên)</option>
+                            </select>
+                        </label>
+                        <label>Nội dung yêu cầu <textarea name="note" minlength="10" maxlength="1000" required></textarea></label>
+                        <p>Mỗi bên có 48 giờ kể từ lúc gửi yêu cầu để bổ sung bằng chứng.</p>
+                        <button class="cs-btn primary" type="submit">Gửi yêu cầu bổ sung</button>
+                        <p id="dispute-evidence-notice" role="status" hidden></p>
+                    </form>
+                    <form id="dispute-form" class="cs-card termination-form" novalidate hidden>
+                        <h2>Quyết định cuối cùng</h2>
+                        <label>Bên có lỗi *
+                            <span data-error="FaultParty" class="termination-error"></span>
+                            <select name="FaultParty" required>
+                                <option value="">Chọn kết luận</option>
+                                <option value="Farmer">Nông dân</option>
+                                <option value="WholesaleBuyer">Doanh nghiệp mua hàng</option>
+                                <option value="None">Chưa đủ căn cứ quy lỗi</option>
+                            </select>
+                        </label>
+                        <fieldset>
+                            <legend>Số nghiệm thu cuối theo từng lô *</legend>
+                            <span data-error="Items" class="termination-error"></span>
+                            <div id="dispute-quantities"></div>
+                        </fieldset>
+                        <label><input type="checkbox" name="SettleWithinTolerance" checked> Chốt đợt giao nếu tổng lượng nghiệm thu nằm trong dung sai ±5%</label>
+                        <label>Căn cứ quyết định *
+                            <span data-error="Reason" class="termination-error"></span>
+                            <textarea name="Reason" minlength="20" maxlength="1000" required></textarea>
+                        </label>
+                        <p>Kết luận bên có lỗi không tự tạo khoản hoàn. Hai bên tự giải quyết bồi thường ngoài hệ thống.</p>
+                        <div class="termination-actions"><button class="cs-btn primary" type="submit">Xem lại và xác nhận</button></div>
+                    </form>
+                    <div id="dispute-result" class="cs-card termination-result" hidden></div>
+                </section>
+                <dialog id="dispute-confirm" aria-labelledby="dispute-confirm-title">
+                    <h2 id="dispute-confirm-title">Xác nhận quyết định</h2>
+                    <p id="dispute-confirm-summary"></p>
+                    <form method="dialog" class="termination-actions">
+                        <button value="cancel" class="cs-btn">Quay lại chỉnh sửa</button>
+                        <button value="save" class="cs-btn primary">Xác nhận</button>
+                    </form>
+                </dialog>
+            </main>
+        </div>
+    </div>
+    <script src="../js/config.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../messages/index.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components.js"></script>
+    <script type="module" src="../js/support-offtake-disputes.js"></script>
+</body>
+</html>
