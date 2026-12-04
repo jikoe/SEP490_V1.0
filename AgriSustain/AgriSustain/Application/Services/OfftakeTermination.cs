@@ -30,6 +30,33 @@ internal static class OfftakeTermination
             });
     }
 
+    public static IReadOnlyList<RefundTransaction> QueueOverdueRefunds(B2bcontract contract, string reason)
+    {
+        var refunds = new List<RefundTransaction>();
+        foreach (var source in RefundSources(contract))
+        {
+            var key = $"OFD:{contract.B2bcontractId}:{source.Payment.PaymentTransactionId}";
+            if (source.Amount <= 0 || source.Payment.RefundTransactions.Any(r => r.RequestKey == key))
+            {
+                continue;
+            }
+
+            refunds.Add(new RefundTransaction
+            {
+                PaymentTransaction = source.Payment,
+                ContractDepositAllocation = source.Allocation,
+                ProcessedByUserId = contract.WholesaleBuyerProfile.UserId,
+                RefundCode = $"OFR-{contract.B2bcontractId}-{source.Payment.PaymentTransactionId}",
+                RequestKey = key,
+                Amount = source.Amount,
+                Reason = reason,
+                RefundStatus = RefundTransaction.StatusPending,
+            });
+        }
+
+        return refunds;
+    }
+
     public static decimal Refundable(B2bcontract contract) => RefundSources(contract).Sum(x => x.Amount);
 
     public static bool Decide(B2bcontract contract, ContractTerminationRequest request,

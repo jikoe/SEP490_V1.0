@@ -416,6 +416,12 @@ public sealed class ComplaintResolutionService(
             return s_notFound;
         }
 
+        if (ticket.DisputeReason == "ContractDeliveryDiscrepancy")
+        {
+            return new Error("COMPLAINT_NOT_SUPPORTED", OfftakeWorkflowMessages.DeliveryReviewOnly,
+                "Conflict");
+        }
+
         if (!ticket.IsAwaitingDecision)
         {
             return new Error("COMPLAINT_ALREADY_DECIDED",

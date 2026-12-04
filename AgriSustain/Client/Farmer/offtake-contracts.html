@@ -135,7 +135,7 @@
               </div>
               <div class="wide summary">
                 <strong> Xác nhận điều khoản </strong>
-                <p id="confirmationState"></p>
+                <p id="confirmationState"></p><p id="depositReturnReason" hidden></p>
                 <p id="responseDeadline" role="status"></p>
                 <span id="depositState"> </span>
                 <p id="depositDeadline"></p>
@@ -290,6 +290,15 @@
                 <dl class="kv" id="inspectionDetail"></dl>
                 <div id="receivedEvidence"></div>
               </div>
+              <form id="openDeliveryDisputeForm">
+                <h3>Gửi khiếu nại giao hàng</h3>
+                <div class="grid">
+                  <label>Chuyến giao * <select id="newDisputeShipment" required></select></label>
+                  <label>Lý do * <textarea id="newDisputeReason" maxlength="500" required></textarea></label>
+                  <label>Bằng chứng * <input id="newDisputeFiles" type="file" multiple accept=".jpg,.jpeg,.png,.pdf" required></label>
+                </div>
+                <div class="actions"><button id="openDisputeButton" type="submit" class="btn">Gửi khiếu nại giao hàng</button></div>
+              </form>
               <form id="discrepancyForm">
                 <div class="grid local-style-1">
                   <div class="field">
@@ -360,6 +369,7 @@
               <h2>Báo chậm hoặc thiếu hàng</h2>
             </div>
             <div class="body">
+              <div id="scheduleProposals"></div>
               <form id="delayForm">
                 <div class="grid">
                   <div class="field">
@@ -445,7 +455,7 @@
                   </div>
                   <div class="summary">
                     <strong> Kết quả xem xét </strong>
-                    <p id="terminationResult"></p>
+                    <p id="terminationResult"></p><section id="terminationCaseEvidence"></section>
                   </div>
                 </div>
                 <div class="actions end">

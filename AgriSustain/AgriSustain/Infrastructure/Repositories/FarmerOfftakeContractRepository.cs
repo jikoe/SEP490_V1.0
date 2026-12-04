@@ -1,3 +1,4 @@
+using AgriSustain.Application.Services;
 using System.Data;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Offtake;
@@ -247,6 +248,11 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 .AuditLogs.Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == id)
                 .OrderBy(x => x.AuditLogId)
                 .ToListAsync(ct),
+            WaitingForTerminationEvidence = OfftakeTermination.IsOpen(contract.ContractTerminationRequest)
+                && await db.Set<OfftakeTerminationEvidence>().AnyAsync(e =>
+                    e.ContractTerminationRequestId == contract.ContractTerminationRequest!.ContractTerminationRequestId
+                    && e.DueAt > DateTime.UtcNow && !db.Set<OfftakeTerminationEvidence>()
+                        .Any(reply => reply.ResponseToId == e.OfftakeTerminationEvidenceId), ct),
             SupportReview = contract.ContractTerminationRequest is
                 { RequestStatus: "Approved" or "Rejected", RequestKind: "Violation" or "Breach" } reviewed
                 ? await db.Set<ContractTerminationReview>().AsNoTracking().SingleOrDefaultAsync(x =>

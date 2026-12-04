@@ -231,6 +231,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
             : version;
         var canConfirm = !forFarmer && contract.Status is ("Negotiating" or "Active")
             && confirmationProposal?.FarmerProposedDeposit != null
+            && confirmationProposal.DepositReturnReason == null
             && !OfftakeContractRules.Expired(confirmationProposal, DateTime.UtcNow)
             && confirmationProposal.VersionStatus == "Pending"
             && confirmationProposal.ContractSignatures.Any(s => s.PartyRole == "Farmer"

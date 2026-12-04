@@ -359,6 +359,10 @@ builder.Services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContra
 builder.Services.AddScoped<FarmerOfftakeContractService>();
 builder.Services.AddScoped<OfftakeReviewRepository>();
 builder.Services.AddScoped<OfftakeReviewService>();
+builder.Services.AddScoped<OfftakeTerminationEvidenceService>();
+builder.Services.AddScoped<OfftakeDepositRefundRepository>();
+builder.Services.AddScoped<OfftakeDepositRefundService>();
+builder.Services.AddScoped<OfftakeScheduleService>();
 builder.Services.AddScoped<OfftakeContractRules>();
 builder.Services.AddScoped<FarmerRevenueRepository>();
 builder.Services.AddScoped<IFarmerRevenueRepository>(sp => sp.GetRequiredService<FarmerRevenueRepository>());

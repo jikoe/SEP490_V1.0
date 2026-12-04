@@ -374,7 +374,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             {
                 return Result.Fail(FarmerBusinessMessages.Text("MSG-OC-09"), 409);
             }
-            if ((contract.Status != "Negotiating" && !activeAmendment) || version.VersionStatus != "Pending"
+            if ((contract.Status != "Negotiating" && !activeAmendment)
+                || version.DepositReturnReason != null || version.VersionStatus != "Pending"
                 || !version.ContractSignatures.Any(s => s.PartyRole == "Farmer"
                     && s.SignedByUserId == contract.FarmerProfile.UserId
                     && OfftakeContractRules.Confirmed(s)))
@@ -524,8 +525,13 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 !items.TryGetValue(x.ItemId, out var item) || x.Received > item.ShippedQuantity))
                 return Result<OfftakeInspectionResult>.Fail("Hãy kiểm nhận đủ các lô và nhập số lượng trong giới hạn đã giao.");
 
-            var mismatch = !string.IsNullOrWhiteSpace(input.Reason) || input.Items.Any(x => x.Accepted < items[x.ItemId].ShippedQuantity);
-            if (mismatch)
+            var existingDispute = seller.DisputeTickets.FirstOrDefault(x =>
+                x.B2bcontractId == id && x.DisputeReason == "ContractDeliveryDiscrepancy"
+                && OfftakeContractRules.OpenDispute(x));
+            var reportedMismatch = !string.IsNullOrWhiteSpace(input.Reason)
+                || input.Items.Any(x => x.Accepted < items[x.ItemId].ShippedQuantity);
+            var mismatch = reportedMismatch || existingDispute != null;
+            if (reportedMismatch)
             {
                 if (!OfftakeContractRules.Text(input.Reason, 500) || input.Evidence is not { Count: > 0 }
                     || input.Evidence.Distinct().Count() != input.Evidence.Count)
@@ -552,17 +558,30 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             seller.Status = "Received";
             seller.Order.OrderStatus = "Received";
 
-            DisputeTicket? ticket = null;
+            DisputeTicket? ticket = existingDispute;
             if (mismatch)
             {
-                ticket = new DisputeTicket
+                if (ticket is null)
                 {
-                    B2bcontractId = id, SubmittedByUserId = actor.UserId, CreatedAt = now,
-                    DisputeReason = "ContractDeliveryDiscrepancy", Description = input.Reason!.Trim(), TicketStatus = "Open"
-                };
-                foreach (var url in input.Evidence!)
-                    ticket.DisputeEvidences.Add(new DisputeEvidence { SubmittedByUserId = actor.UserId, FileUrl = url, SubmittedAt = now });
-                seller.DisputeTickets.Add(ticket);
+                    ticket = new DisputeTicket
+                    {
+                        B2bcontractId = id, SubmittedByUserId = actor.UserId, CreatedAt = now,
+                        DisputeReason = "ContractDeliveryDiscrepancy",
+                        Description = input.Reason!.Trim(), TicketStatus = "Open",
+                    };
+                    seller.DisputeTickets.Add(ticket);
+                }
+
+                foreach (var url in input.Evidence ?? [])
+                {
+                    ticket.DisputeEvidences.Add(new DisputeEvidence
+                    {
+                        SubmittedByUserId = actor.UserId,
+                        FileUrl = url,
+                        Description = input.Reason?.Trim(),
+                        SubmittedAt = now,
+                    });
+                }
             }
             else
             {

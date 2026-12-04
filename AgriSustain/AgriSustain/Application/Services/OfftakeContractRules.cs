@@ -53,7 +53,8 @@ public sealed class OfftakeContractRules
         signature.ConfirmationStatus == "Confirmed" && signature.ConfirmedAt.HasValue;
 
     public static bool CanConfirmProposal(ContractVersion version, long farmerUserId) =>
-        version.ProposedByUserId != farmerUserId
+        version.DepositReturnReason != null
+        || version.ProposedByUserId != farmerUserId
         || version.ContractSignatures.Any(x =>
             (x.PartyRole is "WholesaleBuyer" or "Buyer") && Confirmed(x)
         );
@@ -345,6 +346,7 @@ public sealed class OfftakeContractRules
             || line == null
             || milestone.DeliveryQuantity is not > 0
             || context.Contract.ValidFrom > today
+            || context.Contract.ValidUntil < today
         )
             return "MSG120";
         if (
@@ -406,11 +408,17 @@ public sealed class OfftakeContractRules
         if (line is null)
             return 0;
 
-        bool allowReplacement = !context.Disputes.Any(OpenDispute);
-        decimal accounted = AccountedDispatch(milestone, allowReplacement);
+        decimal accounted = AccountedDispatch(milestone, !HasOpenShipmentDispute(milestone));
         decimal lineAccounted = Milestones(context)
             .Where(x => x.ContractLineId == line.ContractLineId)
-            .Sum(x => AccountedDispatch(x, allowReplacement));
+            .Sum(x => AccountedDispatch(x, !HasOpenShipmentDispute(x)));
+        bool HasOpenShipmentDispute(ContractMilestone item)
+        {
+            var sellerOrderIds = item.Shipments.Select(s => s.SellerOrderId).ToHashSet();
+            return context.Disputes.Any(d => d.SellerOrderId is long id
+                && sellerOrderIds.Contains(id) && OpenDispute(d));
+        }
+
         return Math.Max(0, Math.Min(
             milestone.DeliveryQuantity.Value - accounted,
             line.CommittedQuantity - lineAccounted));

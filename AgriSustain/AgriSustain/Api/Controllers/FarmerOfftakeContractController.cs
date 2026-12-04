@@ -66,6 +66,11 @@ public sealed class FarmerOfftakeContractController(
         CancellationToken ct
     ) => Respond(await service.SubmitDiscrepancyResponseAsync(actor.UserId, id, request, ct));
 
+    [HttpPost("{id:long}/delivery-disputes")]
+    public async Task<IActionResult> OpenDeliveryDispute(
+        long id, OpenDeliveryDisputeRequest input, CancellationToken ct
+    ) => Respond(await service.OpenDeliveryDisputeAsync(actor.UserId, id, input, ct));
+
     [HttpPost("{id:long}/review")]
     public async Task<IActionResult> RequestReview(
         long id,

@@ -1,6 +1,7 @@
 import { request } from './page-ui.js';
 import { buyerDepositText, byId, facts, notice, statusName } from './offtake-ui.js';
 import { showTermination } from './offtake-termination.js';
+import { showBuyerRefunds, showCaseEvidence } from './offtake-workflow-panels.js';
 
 const id = new URLSearchParams(location.search).get('id') ?? '';
 const output = byId('termination-notice');
@@ -25,6 +26,20 @@ async function load(updated = false) {
     ]);
     withdrawal.hidden = !detail.canWithdraw;
     showTermination(panel, detail, endpoint, () => load(true));
+    const evidence = document.createElement('section');
+    const refunds = document.createElement('section');
+    const old = content.querySelector('[data-offtake-extra]');
+    old?.remove();
+    const extra = document.createElement('div');
+    extra.dataset.offtakeExtra = '';
+    extra.append(evidence, refunds);
+    content.append(extra);
+    if (['Violation', 'Breach'].includes(detail.termination?.kind)) {
+      void showCaseEvidence(evidence, detail.termination.id, endpoint + '/evidence');
+    }
+    if (['Cancelled', 'Terminated'].includes(detail.status)) {
+      void showBuyerRefunds(refunds, id);
+    }
     byId('termination-unavailable').hidden = !panel.hidden || !withdrawal.hidden
       || detail.status === 'Cancelled';
     content.hidden = false;

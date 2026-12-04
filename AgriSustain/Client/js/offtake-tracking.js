@@ -1,4 +1,6 @@
 import { esc, localTime, money, request } from './page-ui.js';
+import { offtakeWorkflowMessages as workflow } from '../messages/offtake-workflows.js';
+import { showBuyerRefunds } from './offtake-workflow-panels.js';
 import { badge, buyerDepositText, byId, date, dateRange, detailMarkup, facts, hasBuyerParty, loadBuyerParty, notice, number, statusName, thumbnail } from './offtake-ui.js';
 
 
@@ -155,6 +157,16 @@ function renderDetail(id, data) {
   detailContent.innerHTML = detailMarkup(data, buyerDepositText(data));
   renderFulfillment(data);
   contractDetail = data;
+  if (data.canConfirmFarmerDeposit) {
+    detailContent.insertAdjacentHTML('beforeend',
+      '<p><button type="button" data-return-deposit>' + esc(workflow.returnDeposit) + '</button></p>');
+  }
+  if (data.status === 'Active') void renderSchedule(id);
+  if (['Terminated', 'Cancelled'].includes(data.status)) {
+    const refunds = document.createElement('section');
+    detailContent.append(refunds);
+    void showBuyerRefunds(refunds, id);
+  }
   confirmDepositButton.hidden = !(data.canConfirmFarmerDeposit && data.confirmationVersion > 0
     && data.confirmationDeposit != null);
   if (!confirmDepositButton.hidden) {
@@ -183,6 +195,49 @@ function renderDetail(id, data) {
   editRevisionLink.hidden = !data.canEditRevision;
   if (data.canEditRevision) editRevisionLink.href = 'offtake-proposal.html?edit=' + id;
   return awaitingDeposit || data.invoices.some(invoice => invoice.canPay);
+}
+
+async function renderSchedule(id) {
+  const panel = document.createElement('section');
+  detailContent.append(panel);
+  try {
+    const rows = await request(path + '/' + id + '/schedule-proposals');
+    if (!rows.length) return;
+    panel.innerHTML = '<h3>Đề nghị đổi lịch giao</h3>' + rows.map(row =>
+      '<div><p>' + esc(date(row.date)) + ' · ' + esc(number(row.quantity))
+      + ' · ' + esc(row.reason) + ' · ' + esc(workflow.scheduleStatus[row.status]) + '</p>'
+      + (row.decision ? '<p>' + esc(row.decision.reason) + '</p>' : '')
+      + (row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
+        + '" data-approve="true">' + esc(workflow.approveSchedule)
+        + '</button> <button type="button" data-schedule="' + esc(row.id)
+        + '" data-approve="false">' + esc(workflow.rejectSchedule) + '</button></p>' : '')
+      + '</div>').join('');
+  } catch (error) {
+    if (panel.isConnected) notice(pdfNotice, error.message, true);
+  }
+}
+
+async function decideContractAction(button) {
+  const id = detailId;
+  const returning = button.hasAttribute('data-return-deposit');
+  const reason = window.prompt(returning ? workflow.returnReason : workflow.scheduleReason)?.trim();
+  if (!reason) return;
+  button.disabled = true;
+  const suffix = returning ? '/farmer-deposit/return'
+    : '/schedule-proposals/' + encodeURIComponent(button.dataset.schedule) + '/decision';
+  try {
+    const result = await request(path + '/' + id + suffix, { method: 'POST', body: returning
+      ? { version: contractDetail.confirmationVersion, reason }
+      : { approve: button.dataset.approve === 'true', reason } });
+    if (detailId === id && dialog.open) {
+      await openDetail(id);
+      notice(pdfNotice, result.message);
+    }
+  } catch (error) {
+    if (detailId === id) notice(pdfNotice, error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function openDetail(id, download = false) {
@@ -531,6 +586,10 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   });
   detailContent.addEventListener('click', event => {
     const button = event.target.closest('button');
+    if (button?.dataset.schedule || button?.hasAttribute('data-return-deposit')) {
+      void decideContractAction(button);
+      return;
+    }
     if (button?.dataset.inspect) {
       const shipment = contractDetail?.shipments.find(item => String(item.id) === button.dataset.inspect && item.canInspect);
       if (shipment) openInspection(shipment);
