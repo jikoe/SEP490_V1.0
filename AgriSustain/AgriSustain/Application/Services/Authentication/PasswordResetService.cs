@@ -26,7 +26,8 @@ public sealed class PasswordResetService(
     IValidator<VerifyOtpRequest> verifyOtpValidator,
     IValidator<ResetPasswordRequest> resetPasswordValidator,
     TimeProvider timeProvider,
-    ILogger<PasswordResetService>? logger = null) : IPasswordResetService
+    ILogger<PasswordResetService>? logger = null,
+    IRefreshTokenService? refreshTokens = null) : IPasswordResetService
 {
     private readonly ILogger _logger = logger ?? NullLogger<PasswordResetService>.Instance;
 
@@ -161,7 +162,9 @@ public sealed class PasswordResetService(
     /// confirmation matches (MSG05); 2) the stored grant must exist, be unexpired and match the token (constant-time
     /// comparison of hashes); 3) the account must exist; 4) the new password must differ from the current one;
     /// 5) remove the grant first, so two concurrent requests cannot both use the same token; 6) store the new hash,
-    /// write a ResetPassword audit row and save. Existing sessions and refresh tokens are not revoked.
+    /// clear any temporary sign-in lock and failed-login count, write a ResetPassword audit row and queue a
+    /// "password changed" email in the same save; 7) revoke every refresh token of the account so other devices
+    /// must sign in again (BR-OTP-03).
     /// </summary>
     /// <param name="request">E-mail, reset token, new password and its confirmation.</param>
     /// <param name="cancellationToken">Cancels the work when the HTTP request is aborted.</param>
@@ -208,16 +211,22 @@ public sealed class PasswordResetService(
             return Result<string>.FailureResult(s_invalidResetSession);
         }
 
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         user.PasswordHash = passwordService.Hash(user, request.NewPassword);
+        // The owner has just proved control of the email, so a temporary lock from failed sign-ins is lifted.
+        user.LockedUntil = null;
+        user.FailedLoginCount = 0;
         userRepository.AddAudit(new AuditLog
         {
             PerformedByUserId = user.UserId,
             EntityType = "User",
             EntityId = user.UserId,
             Action = "ResetPassword",
-            OccurredAt = timeProvider.GetUtcNow().UtcDateTime
+            OccurredAt = now
         });
+        userRepository.AddNotification(PasswordChangedEmail(user, now));
         await userRepository.SaveChangesAsync(cancellationToken);
+        await RevokeSessionsAsync(user.UserId, cancellationToken);
         return Result<string>.SuccessResult(
             "Đặt lại mật khẩu thành công. Vui lòng dùng mật khẩu mới cho các lần đăng nhập sau."); // MSG11
     }
@@ -228,6 +237,52 @@ public sealed class PasswordResetService(
     /// <param name="email">E-mail as typed.</param>
     /// <returns>Normalised e-mail.</returns>
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// "Password changed" email for the account owner. It is queued as Pending; the account email worker
+    /// (JOB-09) sends it and retries a failed delivery. The new password is never included.
+    /// </summary>
+    /// <param name="user">Account whose password was reset.</param>
+    /// <param name="now">Time of the reset (UTC).</param>
+    /// <returns>The notification to save with the new password.</returns>
+    private static Notification PasswordChangedEmail(User user, DateTime now) => new()
+    {
+        UserId = user.UserId,
+        Title = "Mật khẩu AgriSustain của bạn đã được thay đổi",
+        Content = $"Mật khẩu của tài khoản {user.Email} vừa được đặt lại lúc "
+            + $"{now.AddHours(7):dd/MM/yyyy HH:mm} (giờ Việt Nam). Các phiên đăng nhập trên thiết bị khác đã bị đăng xuất.\n"
+            + "Nếu bạn không thực hiện thao tác này, hãy đặt lại mật khẩu ngay và liên hệ bộ phận hỗ trợ AgriSustain.",
+        NotificationType = Administration.AdministrationService.AccountEmailType,
+        IsRead = false,
+        SentAt = now,
+        DeliveryChannel = "Email",
+        DeliveryStatus = "Pending",
+        RelatedRecordType = "User",
+        RelatedRecordId = user.UserId,
+        PayloadJson = $"account:{user.UserId}:password-reset:{now.Ticks}"
+    };
+
+    /// <summary>
+    /// Revokes every refresh token of the account after the new password is saved. A failure is logged and does not
+    /// undo the reset; the user can still sign in with the new password.
+    /// </summary>
+    /// <param name="userId">Account whose sessions end.</param>
+    /// <param name="cancellationToken">Cancels the work when the HTTP request is aborted.</param>
+    private async Task RevokeSessionsAsync(long userId, CancellationToken cancellationToken)
+    {
+        if (refreshTokens is null)
+        {
+            return;
+        }
+        try
+        {
+            await refreshTokens.RevokeAllForUserAsync(userId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogError(exception, "Password reset for user {UserId} could not revoke refresh tokens.", userId);
+        }
+    }
 
     /// <summary>
     /// MSG-OTP-04, the neutral "code sent if registered" message with the 5-minute validity.
