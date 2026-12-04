@@ -6,6 +6,47 @@ import { badge, buyerDepositText, byId, date, dateRange, detailMarkup, facts, ha
 
 const params = new URLSearchParams(location.search);
 const path = '/b2b/contracts';
+const disputeLabels = { Open: 'Chờ nông dân phản hồi', UnderReview: 'Customer Support đang xem xét',
+  WaitingEvidence: 'Chờ bổ sung bằng chứng', Resolved: 'Đã có quyết định cuối' };
+const disputeStatus = value => disputeLabels[value] ?? statusName(value);
+const partyName = value => value === 'Farmer' ? 'nông dân' : 'doanh nghiệp';
+const faultName = value => value === 'Farmer' ? 'Nông dân' : value === 'WholesaleBuyer' ? 'Doanh nghiệp mua hàng'
+  : 'Chưa đủ căn cứ quy lỗi';
+const requestStatus = value => ({ Pending: 'Đang chờ phản hồi', Answered: 'Đã phản hồi', Expired: 'Đã quá hạn',
+  Closed: 'Đã đóng' })[value] ?? value;
+
+// UC-WB-07 / UC-CS-03: the buyer adds an explanation and files to the shared ticket.
+async function submitDisputeEvidence(form) {
+  const values = new FormData(form);
+  const note = String(values.get('note') ?? '').trim();
+  const files = Array.from(form.elements.files.files ?? []);
+  if (note.length < 15 || files.length < 1 || files.length > 5) {
+    notice(pdfNotice, 'Nhập giải trình từ 15 ký tự và chọn 1–5 tệp bằng chứng.', true);
+    return;
+  }
+  const id = detailId;
+  const { signal } = pendingDetail;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const evidence = [];
+    for (const file of files) {
+      const body = new FormData();
+      body.append('file', file);
+      evidence.push((await request(path + '/' + id + '/evidence', { method: 'POST', body, signal })).url);
+    }
+    const result = await request('/offtake/disputes/' + form.dataset.disputeEvidence + '/evidence',
+      { method: 'POST', body: { note, evidence }, signal });
+    if (!signal.aborted) {
+      await openDetail(id);
+      notice(pdfNotice, result.message, false);
+    }
+  } catch (error) {
+    if (!signal.aborted) notice(pdfNotice, error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
 const filters = byId('tracking-filters');
 const statusFilter = byId('tracking-status');
 const contractStatuses = ['Draft', 'PendingApproval', 'Negotiating', 'Signed', 'AwaitingDeposit',
@@ -157,10 +198,6 @@ function renderDetail(id, data) {
   detailContent.innerHTML = detailMarkup(data, buyerDepositText(data));
   renderFulfillment(data);
   contractDetail = data;
-  if (data.canConfirmFarmerDeposit) {
-    detailContent.insertAdjacentHTML('beforeend',
-      '<p><button type="button" data-return-deposit>' + esc(workflow.returnDeposit) + '</button></p>');
-  }
   if (data.status === 'Active') void renderSchedule(id);
   if (['Terminated', 'Cancelled'].includes(data.status)) {
     const refunds = document.createElement('section');
@@ -173,7 +210,9 @@ function renderDetail(id, data) {
     detailContent.insertAdjacentHTML('beforeend', '<section><h3>Mức cọc do nông dân đề xuất</h3><dl class="offtake-facts">'
       + facts([['Phiên bản cần xác nhận', data.confirmationVersion], ['Tiền cọc', money(data.confirmationDeposit)],
         ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)]])
-      + '</dl></section>');
+      + '</dl><p>Mức cọc chính thức do nông dân đề xuất. Nếu chưa đồng ý, hãy gửi lý do để nông dân xem lại và gửi phiên bản mới.</p>'
+      + '<div class="offtake-actions"><button type="button" data-return-deposit>'
+      + esc(workflow.returnDeposit) + '</button></div></section>');
   }
   terminationLink.hidden = !data.canWithdraw && !data.termination
     && !['Active', 'AwaitingDeposit'].includes(data.status);
@@ -217,11 +256,45 @@ async function renderSchedule(id) {
   }
 }
 
-async function decideContractAction(button) {
+function openReasonForm(button) {
+  byId('contract-reason-form')?.remove();
+  const returning = button.hasAttribute('data-return-deposit');
+  const approve = button.dataset.approve === 'true';
+  const title = returning ? workflow.returnDeposit : approve ? workflow.approveSchedule : workflow.rejectSchedule;
+  const min = returning ? 20 : 1;
+  const anchor = button.closest('section, div') ?? button;
+  anchor.insertAdjacentHTML('afterend', '<form id="contract-reason-form" novalidate><h3>' + esc(title) + '</h3>'
+    + '<label>' + esc(returning ? 'Lý do đề nghị xem lại mức cọc (20–500 ký tự)' : 'Lý do quyết định lịch giao (tối đa 500 ký tự)')
+    + ' <textarea name="reason" rows="3" minlength="' + min + '" maxlength="500" required></textarea></label>'
+    + '<p class="offtake-notice" data-reason-count>0/500</p>'
+    + '<p id="contract-reason-notice" role="alert" class="offtake-notice" hidden></p><div class="offtake-actions">'
+    + '<button type="button" data-cancel-reason>Hủy</button><button type="submit" class="primary">'
+    + esc(returning ? 'Gửi đề nghị' : 'Xác nhận') + '</button></div></form>');
+  const form = byId('contract-reason-form');
+  const field = form.elements.reason;
+  field.addEventListener('input', () => {
+    form.querySelector('[data-reason-count]').textContent = field.value.trim().length + '/500';
+  });
+  form.querySelector('[data-cancel-reason]').addEventListener('click', () => form.remove());
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const reason = field.value.trim();
+    if (reason.length < min || reason.length > 500) {
+      notice(byId('contract-reason-notice'), returning
+        ? 'Lý do phải từ 20 đến 500 ký tự.' : 'Nhập lý do, tối đa 500 ký tự.', true);
+      field.focus();
+      return;
+    }
+    void decideContractAction(button, reason, form.querySelector('[type=submit]'));
+  });
+  field.focus();
+}
+
+async function decideContractAction(button, reason, submit) {
   const id = detailId;
   const returning = button.hasAttribute('data-return-deposit');
-  const reason = window.prompt(returning ? workflow.returnReason : workflow.scheduleReason)?.trim();
-  if (!reason) return;
+  if (submit.disabled) return;
+  submit.disabled = true;
   button.disabled = true;
   const suffix = returning ? '/farmer-deposit/return'
     : '/schedule-proposals/' + encodeURIComponent(button.dataset.schedule) + '/decision';
@@ -234,9 +307,11 @@ async function decideContractAction(button) {
       notice(pdfNotice, result.message);
     }
   } catch (error) {
-    if (detailId === id) notice(pdfNotice, error.message, true);
+    const formNotice = byId('contract-reason-notice');
+    if (detailId === id) notice(formNotice ?? pdfNotice, error.message, true);
   } finally {
     button.disabled = false;
+    submit.disabled = false;
   }
 }
 
@@ -314,10 +389,14 @@ function renderFulfillment(data) {
       + '</section>');
   }
   if (data.discrepancies?.length) {
-    blocks.push('<section><h3>Phản hồi chênh lệch</h3>' + data.discrepancies.map(ticket =>
-      '<h4>Hồ sơ #' + esc(ticket.id) + '</h4><dl class="offtake-facts">' + facts([
-        ['Trạng thái', statusName(ticket.status)], ['Lý do ghi nhận', ticket.description], ['Kết quả xử lý', ticket.resolution],
-      ]) + '</dl>' + ticket.replies.map(reply => '<dl class="offtake-facts">' + facts([
+    blocks.push('<section><h3>Tranh chấp giao hàng</h3>' + data.discrepancies.map(ticket =>
+      '<h4>Hồ sơ DSP-' + esc(ticket.id) + '</h4><dl class="offtake-facts">' + facts([
+        ['Trạng thái', disputeStatus(ticket.displayStatus ?? ticket.status)], ['Lý do ghi nhận', ticket.description],
+        [ticket.decidedAt ? 'Căn cứ quyết định' : 'Ghi chú xử lý', ticket.resolution],
+        ...(ticket.decidedAt ? [['Bên có lỗi', faultName(ticket.faultParty)], ['Thời điểm quyết định', localTime(ticket.decidedAt)]] : []),
+      ]) + '</dl>'
+      + (ticket.requests ?? []).map(item => '<p>' + esc('Yêu cầu bổ sung cho ' + partyName(item.party) + ': ' + (item.note ?? '')
+        + (item.dueAt ? ' · Hạn ' + localTime(item.dueAt) : '') + ' · ' + requestStatus(item.status)) + '</p>').join('') + ticket.replies.map(reply => '<dl class="offtake-facts">' + facts([
         ['Nông dân phản hồi', date(reply.at)], ['Lô số', reply.shipmentItemId], ['Giải trình', reply.reason],
         ['Phương án đề xuất', reply.resolution], ['Số lượng đề xuất', reply.quantity == null ? '—' : number(reply.quantity)],
       ]) + '</dl>').join('') + ticket.evidence.map(evidence => '<button type="button" data-evidence="'
@@ -329,6 +408,11 @@ function renderFulfillment(data) {
             + '<button type="submit" value="accept">Chốt theo phản hồi của nông dân</button>' : '')
           + '<label>Lý do chuyển xem xét <input name="reason" maxlength="500"></label>'
           + '<button type="submit" value="review">Chuyển hỗ trợ xem xét</button></form>' : '')
+      + ((ticket.displayStatus ?? ticket.status) !== 'Resolved'
+        ? '<form class="offtake-actions" data-dispute-evidence="' + esc(ticket.id) + '">'
+          + '<label>Giải trình gửi Customer Support <textarea name="note" minlength="15" maxlength="2000" required></textarea></label>'
+          + '<label>Tệp bằng chứng (1–5 tệp JPG, PNG, PDF) <input type="file" name="files" multiple required accept=".jpg,.jpeg,.png,.pdf"></label>'
+          + '<button type="submit">Gửi giải trình và bằng chứng</button></form>' : '')
     ).join('') + '</section>');
   }
   for (const invoice of (data.invoices ?? []).filter(item => item.canPay)) {
@@ -587,7 +671,7 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   detailContent.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (button?.dataset.schedule || button?.hasAttribute('data-return-deposit')) {
-      void decideContractAction(button);
+      openReasonForm(button);
       return;
     }
     if (button?.dataset.inspect) {
@@ -600,6 +684,11 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   });
   detailContent.addEventListener('submit', async event => {
     const form = event.target;
+    if (form.dataset.disputeEvidence) {
+      event.preventDefault();
+      await submitDisputeEvidence(form);
+      return;
+    }
     if (!form.dataset.discrepancy) return;
     event.preventDefault();
     const ticket = contractDetail.discrepancies.find(item => String(item.id) === form.dataset.discrepancy);

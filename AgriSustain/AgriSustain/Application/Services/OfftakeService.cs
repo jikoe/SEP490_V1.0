@@ -657,6 +657,20 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 recipients.AddRange(reviewers);
                 ticket.TicketStatus = "UnderReview";
                 ticket.ResolutionNotes = input.Reason!.Trim();
+                // UC-CS-03: the Farmer gets a first response window on the same ticket.
+                var due = now.Add(OfftakeDisputeService.FirstResponseWindow);
+                ticket.DisputeEvidenceRequests.Add(new DisputeEvidenceRequest
+                {
+                    RequestedPartyUserId = recipients[0], RequestedByUserId = actor.UserId, RequestedAt = now,
+                    DueAt = due, RequestStatus = DisputeTicket.EvidenceRequestPending,
+                    Instructions = OfftakeDisputeMessages.FirstResponse,
+                });
+                foreach (var notice in OfftakeContractNotices.Create(contract, [recipients[0]], "MSG-OC-24",
+                             $"delivery-dispute:{ticketId}:first-response", now,
+                             $"Hồ sơ DSP-{ticketId}. Hạn phản hồi: {due.AddHours(7):dd/MM/yyyy HH:mm}."))
+                {
+                    repository.AddNotification(notice);
+                }
             }
             recipients.Add(actor.UserId);
             foreach (var notice in OfftakeContractNotices.Create(contract, recipients,
@@ -743,6 +757,47 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
     }
 
+    /// <summary>
+    /// UC-WB-06 AF6: the buyer withdraws their own open termination request before it is decided.
+    /// The contract and its obligations stay unchanged.
+    /// </summary>
+    public async Task<Result> CancelTerminationAsync(long id, long? requestId, CancellationToken ct)
+    {
+        const string conflict = "Yêu cầu chấm dứt không còn ở trạng thái có thể rút.";
+        try
+        {
+            await using var transaction = await unitOfWork.BeginAsync(ct);
+            if (await repository.ApprovedBuyerAsync(actor.UserId, ct) is not long buyerId)
+                return Result.Fail(Ineligible, 403);
+            var contract = await repository.FindManagedAsync(buyerId, id, ct);
+            if (contract is null) return Result.Fail(Unavailable, 404);
+            var termination = contract.ContractTerminationRequest;
+            if (!OfftakeTermination.IsOpen(termination) || termination!.RequestedByUserId != actor.UserId
+                || requestId is { } expected && termination.ContractTerminationRequestId != expected)
+                return Result.Fail(conflict, 409);
+            var now = clock.GetUtcNow().UtcDateTime;
+            var review = termination.RequestStatus == "PendingReview"
+                || termination.RequestKind is "Violation" or "Breach";
+            termination.RequestStatus = "Cancelled";
+            termination.ResolvedAt = now;
+            termination.DecisionReason = "Doanh nghiệp đã rút yêu cầu chấm dứt.";
+            var recipients = new List<long> { contract.FarmerProfile.UserId, actor.UserId };
+            if (review) recipients.AddRange(await repository.OfftakeReviewersAsync(ct));
+            foreach (var notice in OfftakeContractNotices.Create(contract, recipients, "MSG-OC-25",
+                         $"termination:{termination.ContractTerminationRequestId}:cancel", now))
+            {
+                repository.AddNotification(notice);
+            }
+            await unitOfWork.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result.Ok(OfftakeWorkflowMessages.TerminationWithdrawn);
+        }
+        catch (Exception ex) when (errors.IsConflict(ex))
+        {
+            return Result.Fail(conflict, 409);
+        }
+    }
+
     public async Task<Result> DecideTerminationAsync(long id, OfftakeTerminationDecision input, CancellationToken ct)
     {
         if (input is null || input.Reason?.Length > 500 || (!input.Approve && !OfftakeContractRules.Text(input.Reason, 500)))
@@ -796,7 +851,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
     }
 
-    private static void FinalizeInspection(ContractMilestone milestone, decimal accepted, DateTime now,
+    internal static void FinalizeInspection(ContractMilestone milestone, decimal accepted, DateTime now,
         bool settleWithinTolerance)
     {
         milestone.AcceptedQuantity += accepted;
@@ -926,7 +981,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         var proposer = revision ? contract.FarmerProfile.UserId : actor.UserId;
         return contract.ContractVersions.SingleOrDefault(v =>
             v.VersionNo == contract.CurrentVersionNo && v.ProposedByUserId == proposer
-            && v.VersionStatus == "Pending" && v.FarmerProposedDeposit == null
+            // A Farmer amendment (FeedbackReason) may carry a deposit; a deposit-only proposal is confirmed or returned instead.
+            && v.VersionStatus == "Pending" && (v.FarmerProposedDeposit == null || v.FeedbackReason != null)
             && !OfftakeContractRules.Expired(v, clock.GetUtcNow().UtcDateTime) && (revision
                 ? !v.ContractSignatures.Any(s => (s.PartyRole is Buyer or "Buyer") && s.ConfirmationStatus == Confirmed)
                 : v.ContractSignatures.Count == 0));

@@ -114,6 +114,7 @@ const ROLE_CONFIGS = {
       { key: 'support-dash', label: 'Trung tâm hỗ trợ', icon: '📊', path: 'CustomerSupport/dashboard.html' },
       { key: 'support-complaints', label: 'Xử lý khiếu nại', icon: '⚖️', path: 'CustomerSupport/complaints.html' },
       { key: 'support-offtake', label: 'Xét chấm dứt hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-termination.html' },
+      { key: 'support-offtake-disputes', label: 'Xử lý tranh chấp giao hàng', icon: '🚚', path: 'CustomerSupport/offtake-disputes.html' },
     ],
   },
   promotion_staff: {

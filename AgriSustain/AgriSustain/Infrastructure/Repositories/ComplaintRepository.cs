@@ -42,7 +42,9 @@ public sealed class ComplaintRepository : IComplaintRepository
         DateTime now,
         CancellationToken cancellationToken)
     {
-        var tickets = _context.DisputeTickets.AsNoTracking();
+        // Offtake delivery disputes are resolved in UC-CS-03, not in the retail complaint list.
+        var tickets = _context.DisputeTickets.AsNoTracking()
+            .Where(ticket => ticket.DisputeReason != "ContractDeliveryDiscrepancy");
         if (query.Status is not null)
         {
             tickets = tickets.Where(ticket => ticket.TicketStatus == query.Status);
@@ -302,7 +304,8 @@ public sealed class ComplaintRepository : IComplaintRepository
         DateTime requestedBefore = now - responseWindow;
         return await _context.DisputeTickets.AsNoTracking()
             .Where(ticket => ticket.TicketStatus == DisputeTicket.StatusWaitingInfo
-                && ticket.SellerOrderId != null)
+                && ticket.SellerOrderId != null
+                && ticket.DisputeReason != "ContractDeliveryDiscrepancy")
             .Select(ticket => new
             {
                 ticket.DisputeTicketId,

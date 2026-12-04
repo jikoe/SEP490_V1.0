@@ -37,6 +37,8 @@ const statuses = {
   Fulfilling: ['Đang thực hiện', 'green'],
   Rejected: ['Đã từ chối', 'red'],
   Cancelled: ['Đã hủy', 'red'],
+  Withdrawn: ['Đã thay thế', 'red'],
+  Superseded: ['Đã thay thế', 'red'],
   Completed: ['Hoàn thành', 'green'],
   Terminated: ['Đã chấm dứt', 'red'],
   Confirmed: ['Đã xác nhận', 'green'],
