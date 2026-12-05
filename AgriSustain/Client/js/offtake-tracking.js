@@ -517,6 +517,39 @@ function renderFulfillment(data) {
   tabPanel('payment').insertAdjacentHTML('beforeend', pay.join(''));
 }
 
+// UC-WB-07: per-lot quantities of the shipment behind a DSP case. After the case is settled the received
+// quantity is the verified one and the accepted quantity is final.
+function disputeLots(ticket, status) {
+  const shipment = (contractDetail?.shipments ?? []).find(item => item.id === ticket.shipmentId);
+  if (!shipment?.items?.length) return '';
+  const settled = ['Resolved', 'Agreed'].includes(status);
+  return '<h4>' + esc(workflow.caseLots) + '</h4><table class="offtake-lots"><thead><tr><th>Lô</th><th>'
+    + esc(workflow.shipped) + '</th><th>' + esc(settled ? workflow.verifiedReceived : workflow.recordedReceived)
+    + '</th><th>' + esc(settled ? workflow.finalAccepted : workflow.accepted) + '</th></tr></thead><tbody>'
+    + shipment.items.map(item => '<tr><td>' + esc(item.batch + ' · ' + item.product) + '</td><td>'
+      + esc(number(item.shipped) + ' ' + item.unit) + '</td><td>'
+      + esc(item.received == null ? '—' : number(item.received) + ' ' + item.unit) + '</td><td>'
+      + esc(item.accepted == null ? '—' : number(item.accepted) + ' ' + item.unit) + '</td></tr>').join('')
+    + '</tbody></table>';
+}
+
+// UC-WB-07: evidence requests raised by Support, with the party that must answer and the deadline.
+function disputeRequests(ticket) {
+  const requests = ticket.requests ?? [];
+  if (!requests.length) return '';
+  return '<h4>' + esc(workflow.caseRequests) + '</h4><ul class="offtake-evidence">' + requests.map(item =>
+    '<li><strong>' + esc(partyName(item.party)) + '</strong> · ' + esc(workflow.requestStatus[item.status] ?? item.status)
+    + (item.dueAt ? ' · ' + esc(workflow.caseDeadline + ' ' + localTime(item.dueAt)) : '')
+    + (item.note ? '<p>' + esc(item.note) + '</p>' : '') + '</li>').join('') + '</ul>';
+}
+
+// Evidence attached to one message, opened in a new tab without showing internal ids.
+function messageEvidence(item, evidence) {
+  const ids = (item.evidenceIds ?? []).filter(id => evidence.some(file => file.id === id));
+  return ids.length ? '<p>' + ids.map(id => '<button type="button" data-evidence="' + esc(id) + '">'
+    + esc(workflow.evidenceFile + ' ' + (evidence.findIndex(file => file.id === id) + 1)) + '</button>').join(' ') + '</p>' : '';
+}
+
 // UC-WB-07: one DSP case in its own panel — replies, messages, evidence and the buyer's actions.
 function openDispute(ticketId) {
   const ticket = contractDetail?.discrepancies?.find(item => String(item.id) === String(ticketId));
@@ -532,15 +565,21 @@ function openDispute(ticketId) {
         : [['Bên cần phản hồi tiếp', ticket.awaitingParty ? partyName(ticket.awaitingParty) : '—'],
           ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]]),
     ]) + '</dl>'
-    + (status === 'Unresolved' ? '<p class="offtake-note">Hai bên chưa thống nhất sau 48 giờ. Hệ thống chỉ nhắc, không tự chốt số lượng; hóa đơn của lô giao này giữ ở trạng thái Chờ quyết toán cho đến khi hai bên thống nhất hoặc hợp đồng chấm dứt.</p>' : '')
+    + (open && ticket.referred ? '<p class="offtake-note">' + esc(workflow.referredNote) + '</p>'
+      : open ? '<p class="offtake-note">' + esc(workflow.invoiceHeldNote) + '</p>' : '')
+    + disputeLots(ticket, status)
+    + disputeRequests(ticket)
     + '<h4>Phản hồi của nông dân</h4>' + (ticket.replies.length ? ticket.replies.map(reply => '<dl class="offtake-facts">' + facts([
       ['Thời điểm', localTime(reply.at)], ['Giải trình', reply.reason], ['Phương án đề xuất', reply.resolution],
       ['Số lượng đề xuất', reply.quantity == null ? '—' : number(reply.quantity)],
     ]) + '</dl>').join('') : '<p class="muted">Nông dân chưa phản hồi.</p>')
     + '<h4>Trao đổi giữa hai bên</h4>' + (messages.length ? '<ol class="offtake-timeline">' + messages.map(item =>
-      '<li><strong>' + esc(partyName(item.fromBuyer ? 'WholesaleBuyer' : 'Farmer')) + '</strong> · ' + esc(localTime(item.at))
-      + (item.files ? ' · ' + esc(item.files) + ' tệp' : '') + '<p>' + esc(item.note ?? '') + '</p></li>').join('') + '</ol>'
-      : '<p class="muted">Chưa có trao đổi.</p>')
+      '<li><strong>' + esc(partyName(item.fromBuyer ? 'WholesaleBuyer' : 'Farmer')) + '</strong> · '
+      + esc([workflow.caseEntry[item.kind], localTime(item.at)].filter(Boolean).join(' · '))
+      + '<p>' + esc(item.note ?? '') + '</p>'
+      + (item.quantity == null ? '' : '<p class="muted">' + esc(workflow.proposedQuantity + ': ' + number(item.quantity)) + '</p>')
+      + messageEvidence(item, evidence) + '</li>').join('') + '</ol>'
+      : '<p class="muted">' + esc(workflow.noCaseMessages) + '</p>')
     + '<h4>Bằng chứng</h4>' + (evidence.length ? '<ul class="offtake-evidence">' + evidence.map((item, index) =>
       '<li><button type="button" data-evidence="' + esc(item.id) + '">Xem bằng chứng ' + (index + 1) + '</button> <span class="muted">'
       + esc([partyName(item.fromBuyer ? 'WholesaleBuyer' : 'Farmer'), shortText(item.description),

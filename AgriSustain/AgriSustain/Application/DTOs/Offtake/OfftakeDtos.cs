@@ -213,7 +213,9 @@ public sealed record OfftakeDiscrepancy(
     IReadOnlyList<OfftakeEvidence> Evidence
 )
 {
-    /// <summary>UC-WB-07 status: Open, Discussing, Unresolved (48h passed without agreement) or Resolved.</summary>
+    /// <summary>
+    /// UC-WB-07 shared DSP status: Discussing, PendingReview, UnderReview, WaitingEvidence, Resolved or Agreed.
+    /// </summary>
     public string DisplayStatus { get; init; } = Status;
     public long? ShipmentId { get; init; }
     public DateTime CreatedAt { get; init; }
@@ -225,7 +227,12 @@ public sealed record OfftakeDiscrepancy(
     public bool Referred { get; init; }
     public string? Finding { get; init; }
     public IReadOnlyList<OfftakeDisputeMessage> Messages { get; init; } = [];
+    /// <summary>Evidence requests Support raised on the case, oldest first.</summary>
+    public IReadOnlyList<OfftakeDisputeRequest> Requests { get; init; } = [];
 }
+
+/// <summary>A Support request for more evidence: who must answer, by when, and whether it was answered.</summary>
+public sealed record OfftakeDisputeRequest(string Party, string? Note, DateTime RequestedAt, DateTime? DueAt, string Status);
 
 public sealed record OfftakeDiscrepancyReply(
     long ShipmentItemId,
@@ -235,7 +242,15 @@ public sealed record OfftakeDiscrepancyReply(
     DateTime At
 );
 
-public sealed record OfftakeDisputeMessage(bool FromBuyer, DateTime At, string? Note, int Files);
+public sealed record OfftakeDisputeMessage(bool FromBuyer, DateTime At, string? Note, int Files)
+{
+    /// <summary>Quantity the sender proposed, if any.</summary>
+    public decimal? Quantity { get; init; }
+    /// <summary>Evidence rows attached to this message (ids from the case evidence list).</summary>
+    public IReadOnlyList<long> EvidenceIds { get; init; } = [];
+    /// <summary>Opening, Message or Referral.</summary>
+    public string Kind { get; init; } = "Message";
+}
 
 public sealed record OfftakeEvidence(long Id, bool FromBuyer, string? Description, DateTime? SubmittedAt = null);
 

@@ -114,10 +114,12 @@ public sealed class OfftakeContractNotificationWorker(
                         && t.SettlementAmount == null)
                     && !c.DisputeTickets.Any(t => t.DisputeReason == "ContractDeliveryDiscrepancy"
                         && t.TicketStatus != "Resolved" && t.TicketStatus != "Closed" && t.TicketStatus != "Rejected")
-                    && !c.SellerOrders.SelectMany(o => o.Shipments).Any(sh => sh.ShippedAt != null
-                        && sh.ShipmentItems.Any(i => i.ReconciliationStatus != "Accepted" && i.ReconciliationStatus != "Resolved"))
-                    && !c.ContractVersions.SelectMany(v => v.ContractMilestones).SelectMany(m => m.Invoices)
-                        .Any(i => i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid"))
+                    && (c.TerminationRequests.Any(t => t.RequestKind == "Unilateral" && t.SettlementAmount == null
+                            && t.RequestedByUserId != c.FarmerProfile.UserId)
+                        || !c.SellerOrders.SelectMany(o => o.Shipments).Any(sh => sh.ShippedAt != null
+                            && sh.ShipmentItems.Any(i => i.ReconciliationStatus != "Accepted" && i.ReconciliationStatus != "Resolved"))
+                        && !c.ContractVersions.SelectMany(v => v.ContractMilestones).SelectMany(m => m.Invoices)
+                            .Any(i => i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid")))
                 || c.ContractVersions.Any(v => v.VersionStatus == "Pending"
                     && v.ResponseDueAtUtc <= now
                     && (c.Status == "Active" && v.VersionNo > c.CurrentVersionNo
@@ -186,10 +188,15 @@ public sealed class OfftakeContractNotificationWorker(
 
                     RecordDeadline(db, contract, "DepositOverdue", contract.CurrentVersionNo, now);
                 }
+                // UC-FIN-10: resume the deposit settlement once nothing blocks it any more. A buyer termination
+                // pays the Farmer as soon as no DSP case is open (Agreed or Resolved by Support); a Farmer
+                // termination refunds the buyer only after every delivery, invoice and DSP is settled.
                 if (contract.Status == "Terminated" &&
                     contract.ContractTerminationRequest is { SettlementAmount: null } request &&
                     request.RequestKind == "Unilateral" &&
-                    !OfftakeTermination.HasOutstandingSettlement(contract))
+                    !(request.RequestedByUserId == contract.FarmerProfile.UserId
+                        ? OfftakeTermination.HasOutstandingSettlement(contract)
+                        : OfftakeTermination.HasOpenDeliveryDispute(contract)))
                 {
                     var byFarmer = request.RequestedByUserId == contract.FarmerProfile.UserId;
                     int count;
@@ -209,10 +216,11 @@ public sealed class OfftakeContractNotificationWorker(
                         var finance = await db.Users.Where(u => u.Role == "FinanceStaff" && u.Status == "Active")
                             .Select(u => u.UserId).ToListAsync(ct);
                         db.Notifications.AddRange(OfftakeContractNotices.Create(contract, finance,
-                            byFarmer ? "MSG-OC-14" : "MSG-OC-31", $"unilateral-refund:{id}", now));
+                            "MSG-OC-14", $"unilateral-refund:{id}", now));
+                        // The beneficiary confirms the receiving account: the buyer for a refund, the Farmer for a payout.
                         var recipient = byFarmer ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId;
                         db.Notifications.AddRange(OfftakeContractNotices.Create(contract,
-                            [recipient], "MSG-OC-19", $"unilateral-account:{id}", now));
+                            [recipient], byFarmer ? "MSG-OC-19" : "MSG-OC-31", $"unilateral-account:{id}", now));
                     }
                     request.SettlementAmount ??= 0;
                 }

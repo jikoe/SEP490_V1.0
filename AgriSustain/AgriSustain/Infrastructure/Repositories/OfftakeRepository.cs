@@ -335,7 +335,10 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             {
                 var replies = Replies(history, t.DisputeTicketId);
                 var messages = OfftakeDisputeConversation.Entries(history, t, farmer.UserId, buyer.UserId)
-                    .Select(x => new OfftakeDisputeMessage(x.Party == "WholesaleBuyer", x.At, x.Note, x.Files)).ToList();
+                    .Select(x => new OfftakeDisputeMessage(x.Party == "WholesaleBuyer", x.At, x.Note, x.Files)
+                    {
+                        Quantity = x.Quantity, EvidenceIds = x.EvidenceIds, Kind = x.Kind,
+                    }).ToList();
                 var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
                 var status = OfftakeDisputeService.PartyDisplayStatus(t, now);
                 var due = OfftakeDisputeService.PartyReplyDeadline(t, now);
@@ -355,6 +358,14 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                     Messages = messages,
                     Referred = t.SupportReferredAt.HasValue,
                     Finding = t.SupportReferredAt.HasValue ? t.FaultParty : null,
+                    Requests = t.DisputeEvidenceRequests.OrderBy(r => r.RequestedAt).Select(r => new OfftakeDisputeRequest(
+                        r.RequestedPartyUserId == farmer.UserId ? "Farmer" : "WholesaleBuyer", r.Instructions,
+                        DateTime.SpecifyKind(r.RequestedAt, DateTimeKind.Utc),
+                        r.DueAt is { } dueAt ? DateTime.SpecifyKind(dueAt, DateTimeKind.Utc) : null,
+                        r.RespondedAt.HasValue ? "Answered"
+                            : r.RequestStatus != DisputeTicket.EvidenceRequestPending ? "Closed"
+                            : (r.DueAt ?? r.RequestedAt.Add(OfftakeDisputeService.ReplyWindow)) <= now ? "Expired"
+                            : "Pending")).ToList(),
                 };
             }).ToList(),
             FeedbackReason = version?.FeedbackReason,

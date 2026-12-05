@@ -103,6 +103,11 @@ internal static class OfftakeTermination
         return refunds.Count;
     }
 
+    /// <summary>A DSP case of the contract is still open (Discussing, PendingReview, UnderReview or WaitingEvidence).</summary>
+    internal static bool HasOpenDeliveryDispute(B2bcontract contract) =>
+        contract.DisputeTickets.Any(x => x.DisputeReason == "ContractDeliveryDiscrepancy"
+            && OfftakeContractRules.OpenDispute(x));
+
     internal static bool HasOutstandingSettlement(B2bcontract contract) =>
         contract.DisputeTickets.Any(x => x.DisputeReason == "ContractDeliveryDiscrepancy"
             && OfftakeContractRules.OpenDispute(x))
