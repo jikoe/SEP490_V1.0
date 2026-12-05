@@ -61,6 +61,15 @@ internal sealed class TestClock : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => new(2026, 10, 27, 1, 0, 0, TimeSpan.Zero);
 }
+/// <summary>UC-FIN-10 tests never open a real transfer; QR creation is unavailable.</summary>
+internal sealed class NoPayoutGateway : AgriSustain.Application.Interfaces.IPayoutGateway
+{
+    public AgriSustain.Application.DTOs.Payouts.PayoutTransferPlan? CreateQr(FarmerPayout payout) => null;
+    public bool AuthenticateWebhook(string authorization, string alternateKey) => false;
+    public Task<AgriSustain.Application.DTOs.Payouts.PayoutGatewayLookup> GetTransferStatusAsync(
+        AgriSustain.Application.DTOs.Payouts.PayoutTransferPlan plan, CancellationToken ct) =>
+        Task.FromResult(new AgriSustain.Application.DTOs.Payouts.PayoutGatewayLookup([], false, null));
+}
 internal sealed class FailNextSave : SaveChangesInterceptor
 {
     public bool Armed;
@@ -353,6 +362,10 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<FarmerOfftakeContractService>();
         builder.Services.AddScoped<OfftakeDisputeRepository>();
         builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDisputeService>();
+        builder.Services.AddScoped<OfftakeReviewRepository>();
+        builder.Services.AddScoped<OfftakeDepositRefundRepository>();
+        builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDepositRefundService>();
+        builder.Services.AddSingleton<AgriSustain.Application.Interfaces.IPayoutGateway, NoPayoutGateway>();
         builder.Services.AddScoped<FarmerBusinessInputFilter>();
         builder.Services.AddScoped<IFarmerComplaintFiles, FarmerComplaintFileStorage>();
         builder.Services.AddSingleton<IPaymentQrProvider, AgriSustain.Infrastructure.Payments.SePayQrProvider>();

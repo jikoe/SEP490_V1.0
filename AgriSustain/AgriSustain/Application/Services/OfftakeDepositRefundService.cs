@@ -20,25 +20,38 @@ public sealed class OfftakeDepositRefundService(
     private const string OpenAction = "OpenRefundQr";
     private const string AccountAction = "ConfirmRefundAccount";
 
+    /// <summary>
+    /// UC-FIN-10 list. Finance sees every ticket; a contract party sees only the tickets it is the beneficiary of:
+    /// the WholesaleBuyer its deposit refunds, the Farmer its deposit payouts after a buyer termination.
+    /// </summary>
     public async Task<FeatureResult<object>> ListAsync(
-        bool buyer,
+        string viewer,
         string? keyword,
         string? status,
         int page,
         CancellationToken ct,
         long? contractId = null)
     {
-        if (!await AllowedAsync(buyer, ct))
+        if (viewer is not ("FinanceStaff" or "WholesaleBuyer" or "Farmer")
+            || !await repository.ActiveAsync(actor.UserId, viewer, ct))
         {
             return Fail("FORBIDDEN", OfftakeWorkflowMessages.Forbidden);
         }
 
         var query = repository.Requests().AsNoTracking();
-        if (buyer)
+        var payout = RefundTransaction.FarmerPayoutKeyPrefix;
+        if (viewer == "WholesaleBuyer")
         {
-            query = query.Where(x =>
-                x.PaymentTransaction.B2bcontract!.WholesaleBuyerProfile.UserId == actor.UserId);
+            query = query.Where(x => !x.RequestKey.StartsWith(payout)
+                && x.PaymentTransaction.B2bcontract!.WholesaleBuyerProfile.UserId == actor.UserId);
         }
+        else if (viewer == "Farmer")
+        {
+            query = query.Where(x => x.RequestKey.StartsWith(payout)
+                && x.PaymentTransaction.B2bcontract!.FarmerProfile.UserId == actor.UserId);
+        }
+
+        var finance = viewer == "FinanceStaff";
 
         if (contractId.HasValue)
         {
@@ -69,11 +82,19 @@ public sealed class OfftakeDepositRefundService(
                 contractId = x.PaymentTransaction.B2bcontractId,
                 contractNumber = x.PaymentTransaction.B2bcontract!.ContractNumber,
                 buyer = x.PaymentTransaction.B2bcontract.WholesaleBuyerProfile.CompanyName,
+                farmer = x.PaymentTransaction.B2bcontract.FarmerProfile.FarmName,
+                beneficiary = x.RequestKey.StartsWith(payout) ? "Farmer" : "WholesaleBuyer",
                 x.Amount,
                 status = x.RefundStatus,
                 accountConfirmed = x.ReceiverAccountProvidedAt != null,
             }).ToListAsync(ct);
-        return FeatureResult<object>.Ok(new { items, total, page, pageSize });
+        var rows = items.Select(x => new
+        {
+            x.id, x.code, x.contractId, x.contractNumber, x.buyer, x.farmer, x.beneficiary, x.Amount, x.status,
+            x.accountConfirmed,
+            capabilities = Capabilities(finance, x.status, x.accountConfirmed),
+        });
+        return FeatureResult<object>.Ok(new { items = rows, total, page, pageSize });
     }
 
     public async Task<FeatureResult<object>> UnappliedAsync(CancellationToken ct)
@@ -122,7 +143,7 @@ public sealed class OfftakeDepositRefundService(
         await contracts.LockContractAsync(contractId.Value, ct);
         var contract = await repository.RefundBasisAsync(contractId.Value, ct);
         var credit = contract?.PaymentTransactions.SingleOrDefault(x => x.PaymentTransactionId == id);
-        if (contract is not { Status: "Cancelled", CancellationReason: "DepositOverdue" }
+        if (contract is not { Status: "Cancelled", CancellationReason: "DepositOverdue" or "BuyerCancelled" }
             || credit is not { PaymentStatus: "Unmatched" or "AmountMismatch" }
             || credit.Amount <= 0 || decimal.Truncate(credit.Amount) != credit.Amount)
         {
@@ -165,6 +186,12 @@ public sealed class OfftakeDepositRefundService(
         var history = await repository.HistoryAsync(id, ct);
         var payment = refund.PaymentTransaction;
         var contract = payment.B2bcontract!;
+        var accountConfirmed = refund.HasReceivingAccount && refund.ReceiverAccountProvidedAt.HasValue;
+        // UC-FIN-10: reopening a ticket that waits for the bank result shows the QR saved when it was opened,
+        // with the same unique reference; a new reference is never generated here.
+        var transfer = refund.AwaitsTransferResult
+            && history.LastOrDefault(x => x.Action == OpenAction)?.NewValue is { } saved
+            ? JsonSerializer.Deserialize<PayoutTransferPlan>(saved) : null;
         return FeatureResult<object>.Ok(new
         {
             id,
@@ -172,7 +199,13 @@ public sealed class OfftakeDepositRefundService(
             status = refund.RefundStatus,
             contract.ContractNumber,
             buyer = contract.WholesaleBuyerProfile.CompanyName,
-            source = refund.ContractTerminationRequestId.HasValue ? "Termination" : "Overdue",
+            farmer = contract.FarmerProfile.FarmName,
+            beneficiary = refund.PaysFarmer ? "Farmer" : "WholesaleBuyer",
+            beneficiaryName = refund.PaysFarmer ? contract.FarmerProfile.FarmName
+                : contract.WholesaleBuyerProfile.CompanyName,
+            source = refund.PaysFarmer ? "FarmerPayout"
+                : refund.ContractTerminationRequestId.HasValue ? "Termination"
+                : contract.CancellationReason == "BuyerCancelled" ? "Cancellation" : "Overdue",
             refund.Reason,
             refund.Amount,
             captured = payment.Amount,
@@ -184,22 +217,29 @@ public sealed class OfftakeDepositRefundService(
             refund.ReceiverBankCode,
             account = RefundTransaction.Mask(refund.ReceiverAccountNumber),
             refund.ReceiverAccountHolder,
-            accountConfirmed = refund.HasReceivingAccount && refund.ReceiverAccountProvidedAt.HasValue,
+            accountConfirmed,
             refund.GatewayReference,
+            transfer,
+            capabilities = Capabilities(true, refund.RefundStatus, accountConfirmed),
             history = history.Select(x => new { x.Action, x.OccurredAt }),
         });
     }
 
     public async Task<FeatureResult<object>> ConfirmAccountAsync(long id, CancellationToken ct)
     {
-        if (!await AllowedAsync(true, ct))
+        if (!await repository.ActiveAsync(actor.UserId, "WholesaleBuyer", ct)
+            && !await repository.ActiveAsync(actor.UserId, "Farmer", ct))
         {
             return Fail("FORBIDDEN", OfftakeWorkflowMessages.Forbidden);
         }
 
         await using var tx = await work.BeginAsync(ct);
         var refund = await LockAsync(id, ct);
-        if (refund?.PaymentTransaction.B2bcontract?.WholesaleBuyerProfile.UserId != actor.UserId)
+        var contract = refund?.PaymentTransaction.B2bcontract;
+        // UC-FIN-10: only the beneficiary of the ticket can see and confirm the receiving account.
+        var beneficiary = refund is null || contract is null ? 0
+            : refund.PaysFarmer ? contract.FarmerProfile.UserId : contract.WholesaleBuyerProfile.UserId;
+        if (refund is null || beneficiary != actor.UserId)
         {
             return Fail("NOT_FOUND", OfftakeWorkflowMessages.Missing);
         }
@@ -412,6 +452,17 @@ public sealed class OfftakeDepositRefundService(
 
     private Task<bool> AllowedAsync(bool buyer, CancellationToken ct) =>
         repository.ActiveAsync(actor.UserId, buyer ? "WholesaleBuyer" : "FinanceStaff", ct);
+
+    /// <summary>UC-FIN-10: which actions the caller may take on a ticket; the UI shows buttons from this only.</summary>
+    private static object Capabilities(bool finance, string status, bool accountConfirmed) => new
+    {
+        confirmRefundAccount = !finance && status == RefundTransaction.StatusPending && !accountConfirmed,
+        openRefundQr = finance && status == RefundTransaction.StatusPending && accountConfirmed,
+        viewRefundQr = finance
+            && status is RefundTransaction.StatusProcessing or RefundTransaction.StatusNeedsReconciliation,
+        checkTransfer = finance
+            && status is RefundTransaction.StatusProcessing or RefundTransaction.StatusNeedsReconciliation,
+    };
 
     private static string OperationKey(long id) => $"OCR{id}";
 

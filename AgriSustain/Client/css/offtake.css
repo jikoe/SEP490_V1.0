@@ -197,3 +197,12 @@
   }
   .offtake-detail::backdrop { background: transparent; }
 }
+/* UC-WB-05/06/07 buyer contract detail: four tabs plus separate inspection / DSP panels. */
+.offtake-tabs { display: flex; gap: 4px; margin: 16px 0 0; border-bottom: 1px solid #dfe7e1; overflow-x: auto; }
+.offtake .offtake-tabs button { border: 0; border-radius: 6px 6px 0 0; white-space: nowrap; padding: 10px 16px; background: transparent; color: #526174; }
+.offtake .offtake-tabs [aria-selected="true"] { background: #006841; color: #fff; font-weight: 600; }
+.offtake-tab-panel, .offtake-subview { padding: 12px 0; }
+.offtake-subview fieldset { border: 1px solid #dfe7e1; border-radius: 8px; padding: 10px 14px; margin: 10px 0; display: grid; gap: 6px; }
+.offtake-dispute-row { border: 1px solid #dfe7e1; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.offtake-timeline, .offtake-evidence { padding-left: 18px; display: grid; gap: 8px; }
+.offtake-timeline p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

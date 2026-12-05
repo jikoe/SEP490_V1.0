@@ -9,108 +9,204 @@ using Xunit;
 
 namespace AgriSustain.IntegrationTests.UT1X;
 
-/// <summary>UC-CS-03 Resolve Offtake Delivery Dispute, with the buyer side of UC-WB-07 and UC-WB-06.</summary>
+/// <summary>UC-WB-07 delivery dispute (DSP) settled between the two parties, with the buyer side of UC-WB-06.</summary>
 public sealed class OfftakeDisputeSqlTests
 {
     [CommerceSqlFact]
-    public async Task SupportRequestsEvidenceThenDecidesFaultAndFinalQuantity()
+    public async Task PartiesDiscussDisputeAndMissedReplyOnlyMarksUnresolved()
     {
         await using var fixture = await CommerceDatabase.Create();
         var setup = await ArrangeShippedContract(fixture);
         var client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
         var url = $"api/b2b/contracts/{setup.ContractId}";
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
 
-        // Buyer records a shortage, then sends the ticket to Customer Support (UC-WB-07 AF5).
+        // Buyer reports a shortage: one DSP case is opened for this shipment and the Farmer owes the first reply.
         var evidence = await Upload(client, $"{url}/evidence");
         using (var inspected = await client.PostAsJsonAsync($"{url}/shipments/{setup.ShipmentId}/inspection",
-                   new OfftakeInspectionRequest([new(setup.ItemId, 10, 7, "Loại B")], "Ba kg dập hỏng khi nhận.", [evidence])))
+                   new OfftakeInspectionRequest([new(setup.ItemId, 10, 7)], "Ba kg dập hỏng khi nhận.", [evidence])))
             Assert.True(inspected.IsSuccessStatusCode, await inspected.Content.ReadAsStringAsync());
-        var ticketId = (await Detail(client, url)).Discrepancies.Single().Id;
-        using (var escalated = await client.PostAsJsonAsync(
-                   $"{url}/shipments/{setup.ShipmentId}/discrepancies/{ticketId}/decision",
-                   new OfftakeDiscrepancyDecision(false, "Nông dân chưa phản hồi, cần Support xem xét.", null)))
-            Assert.True(escalated.IsSuccessStatusCode, await escalated.Content.ReadAsStringAsync());
+        var opened = (await Detail(client, url)).Discrepancies.Single();
+        Assert.Equal("Open", opened.DisplayStatus);
+        Assert.Equal(setup.ShipmentId, opened.ShipmentId);
+        Assert.Equal("Farmer", opened.AwaitingParty);
+        Assert.Equal(now.AddHours(48), opened.ResponseDueAt);
+        var ticketId = opened.Id;
 
-        var afterEscalation = (await Detail(client, url)).Discrepancies.Single();
-        var firstRequest = Assert.Single(afterEscalation.Requests);
-        Assert.Equal("Farmer", firstRequest.Party);
-        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddHours(48), firstRequest.DueAt);
-
-        // The ticket is not part of the retail complaint list (UC-CS-01).
-        await using (var db = fixture.Open())
-        {
-            Assert.True(await db.Notifications.AnyAsync(n => n.UserId == fixture.FarmerId
-                && n.Content.Contains(OfftakeDisputeMessages.FirstResponse)));
-        }
-
+        // There is no Customer Support escalation any more (UC-CS-03 removed).
+        Assert.False((await client.PostAsJsonAsync($"{url}/shipments/{setup.ShipmentId}/discrepancies/{ticketId}/decision",
+            new OfftakeDiscrepancyDecision(false, "Chuyển hỗ trợ xem xét.", null))).IsSuccessStatusCode);
         var support = fixture.As(setup.SupportId, "CustomerSupport");
-        var list = await support.GetFromJsonAsync<JsonElement>("api/support/offtake-disputes?status=WaitingEvidence");
-        Assert.Equal(ticketId, list.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetInt64());
-        var supportUrl = $"api/support/offtake-disputes/{ticketId}";
+        Assert.Equal(HttpStatusCode.NotFound, (await support.GetAsync("api/support/offtake-disputes")).StatusCode);
 
-        // Deciding is blocked while the first response window is open.
-        var decision = new OfftakeDisputeDecisionInput("Farmer", "Ảnh giao nhận cho thấy ba kg hư hỏng do đóng gói.",
-            [new(setup.ItemId, 7)]);
-        Assert.Equal(HttpStatusCode.Conflict, (await support.PostAsJsonAsync($"{supportUrl}/decision", decision)).StatusCode);
-
-        // Support asks the buyer too; the buyer answers on the same ticket.
-        using (var asked = await support.PostAsJsonAsync($"{supportUrl}/evidence-requests",
-                   new OfftakeDisputeEvidenceRequestInput("WholesaleBuyer", "Gửi biên bản giao nhận có chữ ký.")))
-            Assert.True(asked.IsSuccessStatusCode, await asked.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Conflict, (await support.PostAsJsonAsync($"{supportUrl}/evidence-requests",
-            new OfftakeDisputeEvidenceRequestInput("WholesaleBuyer", "Gửi thêm ảnh lô hàng khi nhận."))).StatusCode);
-
+        // Only the contract parties can write on the case; a message may have no file.
         client = fixture.As(fixture.OtherBuyerId, "WholesaleBuyer");
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
-            new OfftakeDisputePartyEvidenceInput("Biên bản giao nhận có chữ ký hai bên.", [evidence]))).StatusCode);
+            new OfftakeDisputePartyEvidenceInput("Biên bản giao nhận có chữ ký hai bên.", []))).StatusCode);
         client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
-        var receipt = await Upload(client, $"{url}/evidence");
-        using (var answered = await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
-                   new OfftakeDisputePartyEvidenceInput("Biên bản giao nhận có chữ ký hai bên.", [receipt])))
-            Assert.True(answered.IsSuccessStatusCode, await answered.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
+            new OfftakeDisputePartyEvidenceInput("  ", []))).StatusCode);
+        using (var sent = await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
+                   new OfftakeDisputePartyEvidenceInput("Đề nghị nông dân giao bù 3 kg trong tuần.", null)))
+            Assert.True(sent.IsSuccessStatusCode, await sent.Content.ReadAsStringAsync());
+        var discussed = (await Detail(client, url)).Discrepancies.Single();
+        var message = Assert.Single(discussed.Messages);
+        Assert.True(message.FromBuyer);
+        Assert.Equal("Đề nghị nông dân giao bù 3 kg trong tuần.", message.Note);
+        Assert.Equal(0, message.Files);
+        Assert.Single(discussed.Evidence);
 
-        // After the farmer's window passes, Support decides with the evidence received.
+        // Accepting needs a Farmer reply; the buyer cannot settle alone.
+        Assert.False((await client.PostAsJsonAsync($"{url}/shipments/{setup.ShipmentId}/discrepancies/{ticketId}/decision",
+            new OfftakeDiscrepancyDecision(true, null, null))).IsSuccessStatusCode);
+
+        // 48 hours pass without a Farmer reply: the case is only marked unresolved, quantities stay as recorded.
         await fixture.Edit(async db =>
         {
-            var first = await db.DisputeEvidenceRequests.SingleAsync(r => r.DisputeTicketId == ticketId
-                && r.RequestedPartyUserId == fixture.FarmerId);
-            // DueAt is computed as RequestedAt + 48h.
-            first.RequestedAt = fixture.Clock.GetUtcNow().UtcDateTime.AddHours(-49);
+            var ticket = await db.DisputeTickets.Include(t => t.DisputeEvidences).SingleAsync(t => t.DisputeTicketId == ticketId);
+            ticket.CreatedAt = now.AddHours(-49);
+            foreach (var file in ticket.DisputeEvidences) file.SubmittedAt = now.AddHours(-49);
+            foreach (var audit in await db.AuditLogs.Where(a => a.EntityId == setup.ContractId).ToListAsync())
+                audit.OccurredAt = now.AddHours(-49);
         });
-        support = fixture.As(setup.SupportId, "CustomerSupport");
-        using var detailResponse = await support.GetAsync(supportUrl);
-        Assert.True(detailResponse.IsSuccessStatusCode, fixture.Errors.ToString());
-        var detail = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync()).RootElement;
-        Assert.True(detail.GetProperty("canDecide").GetBoolean(), detail.ToString());
-        Assert.Contains(detail.GetProperty("evidenceRequests").EnumerateArray(),
-            r => r.GetProperty("status").GetString() == "Expired");
-        Assert.Contains(detail.GetProperty("evidenceRequests").EnumerateArray(),
-            r => r.GetProperty("status").GetString() == "Answered");
+        var unresolved = (await Detail(client, url)).Discrepancies.Single();
+        Assert.Equal("Unresolved", unresolved.DisplayStatus);
+        Assert.Equal("Farmer", unresolved.AwaitingParty);
+        await using var db = fixture.Open();
+        Assert.NotEqual("Resolved", (await db.DisputeTickets.AsNoTracking().SingleAsync(t => t.DisputeTicketId == ticketId)).TicketStatus);
+        Assert.False(await db.DisputeEvidences.AnyAsync(e => e.DisputeTicketId == ticketId && e.FileUrl == ""));
+        Assert.False(await db.RefundTransactions.AnyAsync());
+    }
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await support.PostAsJsonAsync($"{supportUrl}/decision",
-            decision with { Items = [new(setup.ItemId, 11)] })).StatusCode);
-        using (var decided = await support.PostAsJsonAsync($"{supportUrl}/decision", decision))
-            Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync());
-        // A repeated decision keeps the first result.
-        Assert.Equal(HttpStatusCode.Conflict, (await support.PostAsJsonAsync($"{supportUrl}/decision",
-            decision with { FaultParty = "WholesaleBuyer" })).StatusCode);
+    [CommerceSqlFact]
+    public async Task BuyerTerminatesImmediatelyAndDepositIsPaidToFarmerAfterDisputeSettles()
+    {
+        await using var fixture = await CommerceDatabase.Create();
+        var setup = await ArrangeShippedContract(fixture);
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
+        await fixture.Edit(async db =>
+        {
+            var contract = await db.B2bcontracts.SingleAsync(c => c.B2bcontractId == setup.ContractId);
+            contract.DepositAmount = 50000;
+            (await db.Users.SingleAsync(u => u.UserId == fixture.BuyerId)).Role = "WholesaleBuyer";
+            contract.PaymentTransactions.Add(new PaymentTransaction { PaymentType = "BankTransfer",
+                PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded", Amount = 50000,
+                TransactionCode = "term-deposit", RequestKey = "term-deposit", GatewayProvider = "Test",
+                PaidAt = now, RequestedAt = now });
+            db.UserBankAccounts.Add(new UserBankAccount { UserId = fixture.FarmerId, BankCode = "VCB",
+                AccountNumber = "9876543210", AccountHolder = "TEST FARMER", IsDefault = true,
+                VerificationStatus = "Verified", VerifiedAt = now, CreatedAt = now });
+        });
+        var client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
+        var url = $"api/b2b/contracts/{setup.ContractId}";
 
+        // An open DSP case holds the payout until the parties agree.
+        var evidence = await Upload(client, $"{url}/evidence");
+        using (var inspected = await client.PostAsJsonAsync($"{url}/shipments/{setup.ShipmentId}/inspection",
+                   new OfftakeInspectionRequest([new(setup.ItemId, 10, 8)], "Hai kg dập hỏng.", [evidence])))
+            Assert.True(inspected.IsSuccessStatusCode, await inspected.Content.ReadAsStringAsync());
+
+        // The Farmer answers the shortage before the buyer terminates.
+        var ticketId = (await Detail(client, url)).Discrepancies.Single().Id;
+        var farmer = fixture.As(fixture.FarmerId, "Farmer");
+        var farmerUrl = $"api/farmer/offtake-contracts/{setup.ContractId}";
+        using var farmerDetail = JsonDocument.Parse(await farmer.GetStringAsync(farmerUrl));
+        using (var replied = await farmer.PostAsJsonAsync($"{farmerUrl}/discrepancy", new ContractDiscrepancyResponseRequest
+               {
+                   TicketId = ticketId, ShipmentItemId = setup.ItemId, ProposedQuantity = 8,
+                   ProposedResolution = "Chấp nhận nghiệm thu 8 kg.", Reason = "Đồng ý số lượng kiểm nhận.",
+                   ExpectedVersion = farmerDetail.RootElement.GetProperty("version").GetString()!,
+                   RequestKey = Guid.NewGuid().ToString(),
+                   Evidence = [await Upload(farmer, "api/farmer/offtake-contracts/evidence")]
+               }))
+            Assert.True(replied.IsSuccessStatusCode, await replied.Content.ReadAsStringAsync());
         client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
-        var after = await Detail(client, url);
-        var ticket = after.Discrepancies.Single();
-        Assert.Equal("Resolved", ticket.DisplayStatus);
-        Assert.Equal("Farmer", ticket.FaultParty);
-        Assert.Equal(7, after.Shipments.Single().Items.Single().Accepted);
 
+        // UC-WB-06: termination needs a reason and takes effect at once, without the Farmer's approval.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{url}/termination",
+            new OfftakeBuyerTerminationRequest("Immediate", " ", null, null, null))).StatusCode);
+        using (var terminated = await client.PostAsJsonAsync($"{url}/termination",
+                   new OfftakeBuyerTerminationRequest("Immediate", "Đổi kế hoạch thu mua.", null, null, null)))
+            Assert.True(terminated.IsSuccessStatusCode, await terminated.Content.ReadAsStringAsync());
         await using (var db = fixture.Open())
         {
-            var milestone = await db.ContractMilestones.AsNoTracking().SingleAsync(m => m.ContractMilestoneId == setup.MilestoneId);
-            Assert.Equal(7, milestone.AcceptedQuantity);
-            Assert.Equal("PartiallyShipped", milestone.FulfillmentStatus);
-            // A fault finding never creates a refund on its own.
+            Assert.Equal("Terminated", (await db.B2bcontracts.AsNoTracking()
+                .SingleAsync(c => c.B2bcontractId == setup.ContractId)).Status);
             Assert.False(await db.RefundTransactions.AnyAsync());
-            Assert.False(await db.DisputeEvidenceRequests.AnyAsync(r => r.DisputeTicketId == ticketId && r.RequestStatus == "Pending"));
         }
+
+        // The buyer accepts the reply: the last open case is settled and the payout is issued once.
+        client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
+        var reply = (await Detail(client, url)).Discrepancies.Single().Replies.First();
+        using (var decided = await client.PostAsJsonAsync(
+                   $"{url}/shipments/{setup.ShipmentId}/discrepancies/{ticketId}/decision",
+                   new OfftakeDiscrepancyDecision(true, null, reply.At)))
+            Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync());
+
+        long payoutId;
+        await using (var db = fixture.Open())
+        {
+            var payout = await db.RefundTransactions.AsNoTracking().SingleAsync();
+            Assert.StartsWith(RefundTransaction.FarmerPayoutKeyPrefix, payout.RequestKey);
+            Assert.Equal(50000, payout.Amount);
+            Assert.Equal("Pending", payout.RefundStatus);
+            payoutId = payout.RefundTransactionId;
+        }
+
+        // UC-FIN-10: only the beneficiary (the Farmer) sees and confirms the receiving account.
+        var buyerList = await client.GetFromJsonAsync<JsonElement>($"api/b2b/offtake-refunds?contractId={setup.ContractId}");
+        Assert.Empty(Data(buyerList).GetProperty("items").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PostAsync($"api/b2b/offtake-refunds/{payoutId}/confirm-account", null)).StatusCode);
+        farmer = fixture.As(fixture.FarmerId, "Farmer");
+        var farmerList = await farmer.GetFromJsonAsync<JsonElement>("api/farmer/offtake-deposit-payouts");
+        var row = Assert.Single(Data(farmerList).GetProperty("items").EnumerateArray());
+        Assert.True(row.GetProperty("capabilities").GetProperty("confirmRefundAccount").GetBoolean());
+        using (var confirmed = await farmer.PostAsync($"api/farmer/offtake-deposit-payouts/{payoutId}/confirm-account", null))
+            Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        await using (var db = fixture.Open())
+        {
+            var payout = await db.RefundTransactions.AsNoTracking().SingleAsync();
+            Assert.Equal("9876543210", payout.ReceiverAccountNumber);
+        }
+    }
+
+    [CommerceSqlFact]
+    public async Task BuyerCancelsAwaitingDepositAndPartialDepositIsRefunded()
+    {
+        await using var fixture = await CommerceDatabase.Create();
+        var setup = await ArrangeShippedContract(fixture);
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
+        await fixture.Edit(async db =>
+        {
+            var contract = await db.B2bcontracts.SingleAsync(c => c.B2bcontractId == setup.ContractId);
+            contract.Status = "AwaitingDeposit";
+            contract.DepositAmount = 50000;
+            contract.DepositDueAtUtc = now.AddDays(2);
+            contract.PaymentTransactions.Add(new PaymentTransaction { PaymentType = "BankTransfer",
+                PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded", Amount = 20000,
+                TransactionCode = "partial-deposit", RequestKey = "partial-deposit", GatewayProvider = "Test",
+                PaidAt = now, RequestedAt = now });
+        });
+        var client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
+        var url = $"api/b2b/contracts/{setup.ContractId}";
+        Assert.True((await Detail(client, url)).CanWithdraw);
+
+        // UC-WB-05: a submitted contract needs a reason; the partial deposit goes back to the buyer.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{url}/cancellation",
+            new OfftakeCancelRequest(" "))).StatusCode);
+        using (var cancelled = await client.PostAsJsonAsync($"{url}/cancellation",
+                   new OfftakeCancelRequest("Nhu cầu thu mua thay đổi.")))
+            Assert.True(cancelled.IsSuccessStatusCode, await cancelled.Content.ReadAsStringAsync());
+
+        await using var db = fixture.Open();
+        var saved = await db.B2bcontracts.AsNoTracking().SingleAsync(c => c.B2bcontractId == setup.ContractId);
+        Assert.Equal("Cancelled", saved.Status);
+        Assert.Equal("BuyerCancelled", saved.CancellationReason);
+        var refund = await db.RefundTransactions.AsNoTracking().SingleAsync();
+        Assert.Equal(20000, refund.Amount);
+        Assert.StartsWith("OFD:", refund.RequestKey);
+        Assert.False(refund.PaysFarmer);
     }
 
     [CommerceSqlFact]
@@ -139,6 +235,28 @@ public sealed class OfftakeDisputeSqlTests
 
     private sealed record Setup(long ContractId, long ShipmentId, long ItemId, long MilestoneId, long SupportId);
 
+    [CommerceSqlFact]
+    public async Task BuyerCannotInspectLotShippedAfterContractExpiry()
+    {
+        await using var fixture = await CommerceDatabase.Create();
+        var setup = await ArrangeShippedContract(fixture);
+        // The contract is valid for 60 days; this lot left the farm one day after that.
+        await fixture.Edit(async db =>
+        {
+            var shipment = await db.Shipments.SingleAsync(x => x.ShipmentId == setup.ShipmentId);
+            shipment.ShippedAt = fixture.Clock.GetUtcNow().UtcDateTime.AddDays(61);
+        });
+        var client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
+        var url = $"api/b2b/contracts/{setup.ContractId}";
+
+        Assert.False(Assert.Single((await Detail(client, url)).Shipments).CanInspect);
+        using var inspected = await client.PostAsJsonAsync($"{url}/shipments/{setup.ShipmentId}/inspection",
+            new OfftakeInspectionRequest([new(setup.ItemId, 10, 10, "Loại A")], null, null));
+        Assert.Equal(HttpStatusCode.Conflict, inspected.StatusCode);
+        await using var db = fixture.Open();
+        Assert.Null((await db.ShipmentItems.SingleAsync(x => x.ShipmentItemId == setup.ItemId)).ReceivedQuantity);
+    }
+
     private static async Task<OfftakeTrackingDetail> Detail(HttpClient client, string url)
     {
         using var response = await client.GetAsync(url);
@@ -147,6 +265,8 @@ public sealed class OfftakeDisputeSqlTests
         return JsonSerializer.Deserialize<Result<OfftakeTrackingDetail>>(body,
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Data!;
     }
+
+    private static JsonElement Data(JsonElement root) => root.TryGetProperty("data", out var data) ? data : root;
 
     private static async Task<string> Upload(HttpClient client, string endpoint)
     {

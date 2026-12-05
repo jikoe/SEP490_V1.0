@@ -6,25 +6,35 @@ import { badge, buyerDepositText, byId, date, dateRange, detailMarkup, facts, ha
 
 const params = new URLSearchParams(location.search);
 const path = '/b2b/contracts';
-const disputeLabels = { Open: 'Chờ nông dân phản hồi', UnderReview: 'Customer Support đang xem xét',
-  WaitingEvidence: 'Chờ bổ sung bằng chứng', Resolved: 'Đã có quyết định cuối' };
+// UC-WB-07: one DSP case per shipment, settled by the two parties. 48 hours without a reply only reminds and marks
+// the case "Chưa thống nhất"; it never settles quantities on its own.
+const disputeLabels = { Open: 'Chờ nông dân phản hồi', Discussing: 'Đang trao đổi',
+  Unresolved: 'Chưa thống nhất', Resolved: 'Đã thống nhất' };
 const disputeStatus = value => disputeLabels[value] ?? statusName(value);
-const partyName = value => value === 'Farmer' ? 'nông dân' : 'doanh nghiệp';
-const faultName = value => value === 'Farmer' ? 'Nông dân' : value === 'WholesaleBuyer' ? 'Doanh nghiệp mua hàng'
-  : 'Chưa đủ căn cứ quy lỗi';
-const requestStatus = value => ({ Pending: 'Đang chờ phản hồi', Answered: 'Đã phản hồi', Expired: 'Đã quá hạn',
-  Closed: 'Đã đóng' })[value] ?? value;
+const partyName = value => value === 'Farmer' ? 'Nông dân' : 'Doanh nghiệp';
+const shortText = (value, size = 80) => !value ? '' : value.length > size ? value.slice(0, size - 1) + '…' : value;
+const percent = value => value == null ? '—' : Number(value).toLocaleString('vi-VN') + '%';
+const detailTabs = [['overview', 'Tổng quan & Điều khoản'], ['delivery', 'Giao nhận & Kiểm lô'],
+  ['disputes', 'Khiếu nại giao hàng'], ['payment', 'Thanh toán & Đặt cọc']];
+let activeTab = 'overview';
+const tabPanel = name => byId('detail-tab-' + name);
 
-// UC-WB-07 / UC-CS-03: the buyer adds an explanation and files to the shared ticket.
-async function submitDisputeEvidence(form) {
+// UC-WB-07: either party adds a message (files optional) to the shared DSP case.
+async function submitDisputeMessage(form) {
   const values = new FormData(form);
   const note = String(values.get('note') ?? '').trim();
   const files = Array.from(form.elements.files.files ?? []);
-  if (!note || note.length > 500 || files.length > 5 || (form.elements.files.required && !files.length)) {
-    notice(pdfNotice, workflow.invalidCaseReply, true);
+  const output = form.querySelector('[role=alert]');
+  if (!note || note.length > 2000) {
+    notice(output, 'Nhập nội dung trao đổi, tối đa 2.000 ký tự.', true);
+    return;
+  }
+  if (files.length > 5 || files.some(file => file.size > 5 * 1024 * 1024)) {
+    notice(output, 'Đính kèm tối đa 5 tệp, mỗi tệp tối đa 5 MB.', true);
     return;
   }
   const id = detailId;
+  const ticketId = form.dataset.disputeMessage;
   const { signal } = pendingDetail;
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
@@ -35,18 +45,19 @@ async function submitDisputeEvidence(form) {
       body.append('file', file);
       evidence.push((await request(path + '/' + id + '/evidence', { method: 'POST', body, signal })).url);
     }
-    const result = await request('/offtake/disputes/' + form.dataset.disputeEvidence + '/evidence',
+    const result = await request('/offtake/disputes/' + ticketId + '/evidence',
       { method: 'POST', body: { note, evidence }, signal });
     if (!signal.aborted) {
-      await openDetail(id);
+      await openDetail(id, false, { dispute: ticketId });
       notice(pdfNotice, result.message, false);
     }
   } catch (error) {
-    if (!signal.aborted) notice(pdfNotice, error.message, true);
+    if (!signal.aborted) notice(output, error.message, true);
   } finally {
     button.disabled = false;
   }
 }
+
 const filters = byId('tracking-filters');
 const statusFilter = byId('tracking-status');
 const contractStatuses = ['Draft', 'PendingApproval', 'Negotiating', 'Signed', 'AwaitingDeposit',
@@ -128,7 +139,7 @@ function terminationUrl(id) {
 function rowActions(row) {
   const id = Number(row.id);
   const draft = row.status === 'Draft';
-  const canCancel = draft || ['PendingApproval', 'UnderNegotiation', 'Negotiating'].includes(row.status);
+  const canCancel = draft || ['PendingApproval', 'UnderNegotiation', 'Negotiating', 'AwaitingDeposit'].includes(row.status);
   const action = (type, title, icon, enabled = true) =>
     '<button type="button" data-record="' + id + '" data-action="' + type + '"'
     + (enabled ? '' : ' disabled') + '><span aria-hidden="true">' + icon + '</span>'
@@ -139,9 +150,9 @@ function rowActions(row) {
     + action('edit', 'Chỉnh sửa', '✎', draft || row.canEditRevision)
     + action('submit', 'Gửi phê duyệt', '➤', draft)
     + action('pdf', 'Tải xuống PDF', '↓')
-    + (canCancel ? action('termination', 'Rút đề xuất', '×')
-      : ['Active', 'AwaitingDeposit', 'Terminated'].includes(row.status)
-        ? action('termination', row.status === 'Terminated' ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng', '→') : '')
+    + (canCancel ? action('termination', 'Hủy hợp đồng', '×')
+      : ['Active', 'Terminated'].includes(row.status)
+        ? action('termination', row.status === 'Terminated' ? 'Xem thông tin chấm dứt' : 'Chấm dứt hợp đồng', '→') : '')
     + '</div></details>';
 }
 
@@ -194,31 +205,100 @@ async function load(target = page) {
   }
 }
 
-function renderDetail(id, data) {
-  detailContent.innerHTML = detailMarkup(data, buyerDepositText(data));
-  renderFulfillment(data);
+// UC-WB-05/06/07: the contract detail is split into four tabs. detailMarkup is shared with the Farmer screen, so its
+// sections are moved into the tabs here instead of changing the shared markup.
+function renderTabs(data) {
+  const source = document.createElement('div');
+  source.innerHTML = detailMarkup(data, buyerDepositText(data));
+  const header = document.createElement('div');
+  const panels = Object.fromEntries(detailTabs.map(([name]) => [name, []]));
+  for (const node of [...source.children]) {
+    const title = node.matches('section') ? node.querySelector('h3')?.textContent : null;
+    if (title == null) header.append(node);
+    else (['Mốc giao hàng', 'Thông tin vận chuyển'].includes(title) ? panels.delivery
+      : title === 'Hóa đơn' ? panels.payment : panels.overview).push(node);
+  }
+  if (data.goodsValue != null) {
+    header.querySelector('dl')?.insertAdjacentHTML('beforeend', facts([
+      ['Tổng giá trị hàng hóa', money(data.goodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(data.depositRate)]]));
+  }
+  const disputes = data.discrepancies?.length ?? 0;
+  detailContent.replaceChildren(header);
+  detailContent.insertAdjacentHTML('beforeend', '<div class="offtake-tabs" role="tablist" aria-label="Nội dung hợp đồng">'
+    + detailTabs.map(([name, label]) => '<button type="button" role="tab" id="detail-tab-button-' + name
+      + '" aria-controls="detail-tab-' + name + '" data-detail-tab="' + name + '">'
+      + esc(label + (name === 'disputes' && disputes ? ' (' + disputes + ')' : '')) + '</button>').join('')
+    + '</div>' + detailTabs.map(([name]) => '<div role="tabpanel" class="offtake-tab-panel" id="detail-tab-' + name
+      + '" aria-labelledby="detail-tab-button-' + name + '" tabindex="0"></div>').join('')
+    + '<section id="detail-subview" class="offtake-subview" tabindex="-1" hidden></section>');
+  for (const [name, nodes] of Object.entries(panels)) tabPanel(name).append(...nodes);
+  selectTab(activeTab);
+}
+
+function selectTab(name) {
+  closeSubview();
+  activeTab = name;
+  for (const [tab] of detailTabs) {
+    const selected = tab === name;
+    const button = byId('detail-tab-button-' + tab);
+    button?.setAttribute('aria-selected', String(selected));
+    button?.setAttribute('tabindex', selected ? '0' : '-1');
+    if (tabPanel(tab)) tabPanel(tab).hidden = !selected;
+  }
+}
+
+// Inspection and DSP detail open as their own panel in place of the tabs.
+function openSubview(html) {
+  const view = byId('detail-subview');
+  detailContent.querySelector('[role=tablist]').hidden = true;
+  detailTabs.forEach(([tab]) => { tabPanel(tab).hidden = true; });
+  const back = detailTabs.find(([tab]) => tab === activeTab)?.[1] ?? '';
+  view.innerHTML = '<button type="button" data-close-subview>‹ Quay lại ' + esc(back) + '</button>' + html;
+  view.hidden = false;
+  view.focus();
+  return view;
+}
+
+function closeSubview() {
+  const view = byId('detail-subview');
+  if (!view || view.hidden) return;
+  view.hidden = true;
+  view.replaceChildren();
+  detailContent.querySelector('[role=tablist]').hidden = false;
+  tabPanel(activeTab).hidden = false;
+}
+
+function renderDetail(id, data, focus = {}) {
   contractDetail = data;
-  if (data.status === 'Active') void renderSchedule(id);
+  if (focus.dispute) activeTab = 'disputes';
+  else if (focus.tab) activeTab = focus.tab;
+  renderTabs(data);
+  renderFulfillment(data);
+  if (data.status === 'Active') void renderSchedule(id, data);
   if (['Terminated', 'Cancelled'].includes(data.status)) {
     const refunds = document.createElement('section');
-    detailContent.append(refunds);
+    tabPanel('payment').append(refunds);
     void showBuyerRefunds(refunds, id);
   }
   confirmDepositButton.hidden = !(data.canConfirmFarmerDeposit && data.confirmationVersion > 0
     && data.confirmationDeposit != null);
   if (!confirmDepositButton.hidden) {
-    detailContent.insertAdjacentHTML('beforeend', '<section><h3>Mức cọc do nông dân đề xuất</h3><dl class="offtake-facts">'
+    const rate = data.confirmationDepositRate;
+    tabPanel('payment').insertAdjacentHTML('afterbegin', '<section><h3>Mức cọc do nông dân đề xuất</h3><dl class="offtake-facts">'
       + facts([['Phiên bản cần xác nhận', data.confirmationVersion], ['Tiền cọc', money(data.confirmationDeposit)],
+        ['Tổng giá trị hàng hóa', money(data.confirmationGoodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(rate)],
         ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)]])
-      + '</dl><p>Mức cọc chính thức do nông dân đề xuất. Nếu chưa đồng ý, hãy gửi lý do để nông dân xem lại và gửi phiên bản mới.</p>'
+      + '</dl>' + (rate != null && (rate < 10 || rate > 80)
+        ? '<p class="offtake-note">Mức cọc phải từ 10% đến 80% tổng giá trị hàng hóa. Hãy đề nghị nông dân xem lại mức cọc.</p>' : '')
+      + '<p>Mức cọc chính thức do nông dân đề xuất. Nếu chưa đồng ý, hãy gửi lý do để nông dân xem lại và gửi phiên bản mới.</p>'
       + '<div class="offtake-actions"><button type="button" data-return-deposit>'
       + esc(workflow.returnDeposit) + '</button></div></section>');
   }
   terminationLink.hidden = !data.canWithdraw && !data.termination
     && !['Active', 'AwaitingDeposit'].includes(data.status);
   terminationLink.href = terminationUrl(id);
-  terminationLink.textContent = data.canWithdraw ? 'Rút đề xuất'
-    : data.termination ? 'Xem yêu cầu chấm dứt' : 'Chấm dứt hợp đồng';
+  terminationLink.textContent = data.canWithdraw ? 'Hủy hợp đồng'
+    : data.status === 'Active' ? 'Chấm dứt hợp đồng' : 'Xem thông tin chấm dứt';
   const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
   depositButton.hidden = !awaitingDeposit || data.depositOverdue;
   byId('close-rejected-proposal').hidden = data.status !== 'Rejected';
@@ -233,24 +313,35 @@ function renderDetail(id, data) {
   downloadButton.hidden = false;
   editRevisionLink.hidden = !data.canEditRevision;
   if (data.canEditRevision) editRevisionLink.href = 'offtake-proposal.html?edit=' + id;
+  if (focus.dispute) openDispute(focus.dispute);
   return awaitingDeposit || data.invoices.some(invoice => invoice.canPay);
 }
 
-async function renderSchedule(id) {
+// UC-WB-06: each schedule-change request names the delivery round it moves, its current date and what is left to deliver.
+async function renderSchedule(id, data) {
   const panel = document.createElement('section');
-  detailContent.append(panel);
+  tabPanel('delivery').append(panel);
+  const unit = data.lines?.[0]?.unit ?? '';
   try {
     const rows = await request(path + '/' + id + '/schedule-proposals');
-    if (!rows.length) return;
-    panel.innerHTML = '<h3>Đề nghị đổi lịch giao</h3>' + rows.map(row =>
-      '<div><p>' + esc(date(row.date)) + ' · ' + esc(number(row.quantity))
-      + ' · ' + esc(row.reason) + ' · ' + esc(workflow.scheduleStatus[row.status]) + '</p>'
-      + (row.decision ? '<p>' + esc(row.decision.reason) + '</p>' : '')
-      + (row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
-        + '" data-approve="true">' + esc(workflow.approveSchedule)
-        + '</button> <button type="button" data-schedule="' + esc(row.id)
-        + '" data-approve="false">' + esc(workflow.rejectSchedule) + '</button></p>' : '')
-      + '</div>').join('');
+    if (!rows.length || !panel.isConnected) return;
+    panel.innerHTML = '<h3>Đề nghị đổi lịch giao</h3>' + rows.map(row => {
+      const milestone = data.milestones.find(item => item.id === row.milestoneId);
+      const remaining = milestone ? Math.max(0, (milestone.quantity ?? 0) - milestone.delivered) : null;
+      return '<div><h4>Đợt giao cần đổi lịch' + (milestone ? ': ' + esc(milestone.title) : '') + '</h4>'
+        + '<dl class="offtake-facts">' + facts([
+          ['Ngày giao hiện tại', milestone ? date(milestone.dueDate) : '—'],
+          ['Lượng còn phải giao', remaining == null ? '—' : number(remaining) + ' ' + unit],
+          ['Ngày đề xuất mới', date(row.date)], ['Số lượng giao theo lịch mới', number(row.quantity) + ' ' + unit],
+          ['Lý do', row.reason], ['Trạng thái', workflow.scheduleStatus[row.status] ?? statusName(row.status)],
+          ...(row.decision ? [['Lý do quyết định', row.decision.reason]] : []),
+        ]) + '</dl>'
+        + (row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
+          + '" data-approve="true">' + esc(workflow.approveSchedule)
+          + '</button> <button type="button" data-schedule="' + esc(row.id)
+          + '" data-approve="false">' + esc(workflow.rejectSchedule) + '</button></p>' : '')
+        + '</div>';
+    }).join('');
   } catch (error) {
     if (panel.isConnected) notice(pdfNotice, error.message, true);
   }
@@ -261,27 +352,21 @@ function openReasonForm(button) {
   const returning = button.hasAttribute('data-return-deposit');
   const approve = button.dataset.approve === 'true';
   const title = returning ? workflow.returnDeposit : approve ? workflow.approveSchedule : workflow.rejectSchedule;
-  const min = returning ? 20 : 1;
   const anchor = button.closest('section, div') ?? button;
   anchor.insertAdjacentHTML('afterend', '<form id="contract-reason-form" novalidate><h3>' + esc(title) + '</h3>'
-    + '<label>' + esc(returning ? 'Lý do đề nghị xem lại mức cọc (20–500 ký tự)' : 'Lý do quyết định lịch giao (tối đa 500 ký tự)')
-    + ' <textarea name="reason" rows="3" minlength="' + min + '" maxlength="500" required></textarea></label>'
-    + '<p class="offtake-notice" data-reason-count>0/500</p>'
+    + '<label>' + esc(returning ? 'Lý do đề nghị xem lại mức cọc' : 'Lý do quyết định lịch giao')
+    + ' <textarea name="reason" rows="3" maxlength="500" required></textarea></label>'
     + '<p id="contract-reason-notice" role="alert" class="offtake-notice" hidden></p><div class="offtake-actions">'
     + '<button type="button" data-cancel-reason>Hủy</button><button type="submit" class="primary">'
     + esc(returning ? 'Gửi đề nghị' : 'Xác nhận') + '</button></div></form>');
   const form = byId('contract-reason-form');
   const field = form.elements.reason;
-  field.addEventListener('input', () => {
-    form.querySelector('[data-reason-count]').textContent = field.value.trim().length + '/500';
-  });
   form.querySelector('[data-cancel-reason]').addEventListener('click', () => form.remove());
   form.addEventListener('submit', event => {
     event.preventDefault();
     const reason = field.value.trim();
-    if (reason.length < min || reason.length > 500) {
-      notice(byId('contract-reason-notice'), returning
-        ? 'Lý do phải từ 20 đến 500 ký tự.' : 'Nhập lý do, tối đa 500 ký tự.', true);
+    if (!reason || reason.length > 500) {
+      notice(byId('contract-reason-notice'), 'Vui lòng nhập lý do, tối đa 500 ký tự.', true);
       field.focus();
       return;
     }
@@ -315,13 +400,14 @@ async function decideContractAction(button, reason, submit) {
   }
 }
 
-async function openDetail(id, download = false) {
+async function openDetail(id, download = false, focus = {}) {
   pendingDetail?.abort();
   clearTimeout(paymentTimer);
   stopTransfer();
   const controller = new AbortController();
   pendingDetail = controller;
   contractDetail = null;
+  if (String(detailId) !== String(id)) activeTab = 'overview';
   detailId = id;
   terminationLink.hidden = true;
   depositButton.hidden = true;
@@ -340,7 +426,7 @@ async function openDetail(id, download = false) {
   try {
     const data = await request(path + '/' + id, { signal: controller.signal });
     if (controller.signal.aborted) return;
-    if (renderDetail(id, data)) watchPayments(id, controller.signal);
+    if (renderDetail(id, data, focus)) watchPayments(id, controller.signal);
     if (download) await downloadPdf();
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -352,20 +438,20 @@ async function openDetail(id, download = false) {
     }
     detailContent.innerHTML = '<p role="alert">Không thể tải chi tiết. Vui lòng thử lại.</p>'
       + '<button type="button" id="detail-retry">Thử lại</button>';
-    byId('detail-retry').addEventListener('click', () => openDetail(id, download));
+    byId('detail-retry').addEventListener('click', () => openDetail(id, download, focus));
   }
 }
 
 function renderFulfillment(data) {
-  const blocks = [];
+  const delivery = [];
   if (data.status === 'Active') {
     for (const milestone of data.milestones.filter(m => m.delivered > 0 && m.accepted < m.quantity && m.status !== 'Delivered')) {
-      blocks.push('<p class="offtake-note">' + esc(milestone.title
+      delivery.push('<p class="offtake-note">' + esc(milestone.title
         + ' · Còn thiếu theo nghiệm thu: ' + number(milestone.quantity - milestone.accepted)) + '</p>');
     }
   }
   if (data.production?.length || data.deliveryEvents?.length) {
-    blocks.push('<section><h3>Tiến độ sản xuất</h3>' + (data.production ?? []).map(season =>
+    delivery.push('<section><h3>Tiến độ sản xuất</h3>' + (data.production ?? []).map(season =>
       '<h4>' + esc(season.product + ' · ' + season.season) + '</h4><dl class="offtake-facts">' + facts([
         ['Trạng thái', statusName(season.status)], ['Dự kiến thu hoạch', date(season.estimatedHarvest)],
         ['Thu hoạch thực tế', date(season.actualHarvest)], ['Sản lượng đã thu hoạch', number(season.harvested) + ' ' + season.unit],
@@ -378,68 +464,107 @@ function renderFulfillment(data) {
   }
   for (const shipment of data.shipments ?? []) {
     if (!shipment.items?.length) continue;
-    blocks.push('<section><h3>Lô giao #' + esc(shipment.id) + '</h3>'
+    const ticket = (data.discrepancies ?? []).find(item => item.shipmentId === shipment.id
+      || (item.shipmentId == null && item.sellerOrderId === shipment.sellerOrderId));
+    delivery.push('<section><h3>Lô giao #' + esc(shipment.id) + '</h3>'
       + shipment.items.map(item => '<dl class="offtake-facts">' + facts([
         ['Sản phẩm', item.product], ['Mã lô', item.batch], ['Đã giao', number(item.shipped) + ' ' + item.unit],
         ['Thực nhận', item.received == null ? '—' : number(item.received) + ' ' + item.unit],
         ['Chấp nhận', item.accepted == null ? '—' : number(item.accepted) + ' ' + item.unit],
-        ['Phẩm cấp', item.grade], ['Kiểm nhận', statusName(item.status)],
+        ['Phẩm cấp', item.grade || '—'], ['Kiểm nhận', statusName(item.status)],
       ]) + '</dl>').join('')
-      + (shipment.canInspect ? '<button type="button" data-inspect="' + esc(shipment.id) + '">Kiểm nhận lô giao</button>' : '')
-      + '</section>');
+      + '<div class="offtake-actions">'
+      + (shipment.canInspect ? '<button type="button" class="primary" data-inspect="' + esc(shipment.id) + '">Kiểm nhận lô giao</button>' : '')
+      + (ticket ? '<button type="button" data-dispute="' + esc(ticket.id) + '">Xem khiếu nại DSP-' + esc(ticket.id)
+        + ' · ' + esc(disputeStatus(ticket.displayStatus ?? ticket.status)) + '</button>' : '')
+      + '</div></section>');
   }
-  if (data.discrepancies?.length) {
-    blocks.push('<section><h3>Tranh chấp giao hàng</h3>' + data.discrepancies.map(ticket =>
-      '<h4>Hồ sơ DSP-' + esc(ticket.id) + '</h4><dl class="offtake-facts">' + facts([
-        ['Trạng thái', disputeStatus(ticket.displayStatus ?? ticket.status)], ['Lý do ghi nhận', ticket.description],
-        [ticket.decidedAt ? 'Căn cứ quyết định' : 'Ghi chú xử lý', ticket.resolution],
-        ...(ticket.decidedAt ? [['Bên có lỗi', faultName(ticket.faultParty)], ['Thời điểm quyết định', localTime(ticket.decidedAt)]] : []),
-      ]) + '</dl>'
-      + (ticket.requests ?? []).map(item => '<p>' + esc('Yêu cầu bổ sung cho ' + partyName(item.party) + ': ' + (item.note ?? '')
-        + (item.dueAt ? ' · Hạn ' + localTime(item.dueAt) : '') + ' · ' + requestStatus(item.status)) + '</p>').join('') + ticket.replies.map(reply => '<dl class="offtake-facts">' + facts([
-        ['Nông dân phản hồi', date(reply.at)], ['Lô số', reply.shipmentItemId], ['Giải trình', reply.reason],
-        ['Phương án đề xuất', reply.resolution], ['Số lượng đề xuất', reply.quantity == null ? '—' : number(reply.quantity)],
-      ]) + '</dl>').join('') + ticket.evidence.map(evidence => '<button type="button" data-evidence="'
-        + esc(evidence.id) + '">Xem bằng chứng #' + esc(evidence.id)
-        + (evidence.fromBuyer ? ' của bên mua' : ' của nông dân') + '</button>').join(' ')
-      + (ticket.status === 'Open' && ticket.replies.length && ['Active', 'Terminated'].includes(data.status)
-        ? '<form class="offtake-actions" data-discrepancy="' + esc(ticket.id) + '">'
-          + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
-          + '<button type="submit">' + workflow.acceptFarmerReply + '</button></form>' : '')
-      + (['Open', 'UnderReview', 'WaitingEvidence'].includes(ticket.status)
-        ? '<form class="offtake-actions" data-dispute-evidence="' + esc(ticket.id) + '">'
-          + '<label>' + workflow.caseDescription + ' <textarea name="note" maxlength="500" required></textarea></label>'
-          + '<label>' + workflow.evidence + ' <input type="file" name="files" multiple'
-          + ((ticket.evidenceRequests ?? []).some(item => item.status === 'Pending' && item.party === 'WholesaleBuyer') ? ' required' : '')
-          + ' accept=".jpg,.jpeg,.png,.pdf"></label>'
-          + '<button type="submit">' + workflow.replyCase + '</button></form>' : '')
-    ).join('') + '</section>');
-  }
-  for (const invoice of (data.invoices ?? []).filter(item => item.canPay)) {
-    blocks.push('<p><button type="button" data-pay-invoice="' + esc(invoice.milestoneId)
-      + '">Thanh toán hóa đơn ' + esc(invoice.number) + '</button></p>');
-  }
-  detailContent.insertAdjacentHTML('beforeend', blocks.join(''));
+  tabPanel('delivery').insertAdjacentHTML('beforeend', delivery.join('')
+    || '<p class="muted">Chưa có lô giao nào cần kiểm nhận.</p>');
+
+  const tickets = data.discrepancies ?? [];
+  tabPanel('disputes').innerHTML = '<section><h3>Khiếu nại giao hàng</h3>'
+    + '<p class="muted">Mỗi lô giao có tối đa một hồ sơ DSP. Hai bên trao đổi và tự thống nhất; quá 48 giờ chưa phản hồi chỉ nhắc và đánh dấu "Chưa thống nhất", hóa đơn của lô giữ ở trạng thái Chờ quyết toán.</p>'
+    + (tickets.length ? tickets.map(ticket => {
+      const status = ticket.displayStatus ?? ticket.status;
+      return '<article class="offtake-dispute-row"><h4>DSP-' + esc(ticket.id)
+        + (ticket.shipmentId ? ' · Lô giao #' + esc(ticket.shipmentId) : '') + '</h4><dl class="offtake-facts">' + facts([
+          ['Trạng thái', disputeStatus(status)], ['Mở lúc', localTime(ticket.createdAt)],
+          ...(status === 'Resolved' ? [] : [['Bên cần phản hồi tiếp', ticket.awaitingParty ? partyName(ticket.awaitingParty) : '—'],
+            ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]]),
+        ]) + '</dl><button type="button" data-dispute="' + esc(ticket.id) + '">Xem hồ sơ</button></article>';
+    }).join('') : '<p class="muted">Chưa có khiếu nại giao hàng.</p>') + '</section>';
+
+  const pay = (data.invoices ?? []).filter(item => item.canPay).map(invoice => '<p><button type="button" data-pay-invoice="'
+    + esc(invoice.milestoneId) + '">Thanh toán hóa đơn ' + esc(invoice.number) + '</button></p>');
+  tabPanel('payment').insertAdjacentHTML('beforeend', pay.join(''));
 }
 
+// UC-WB-07: one DSP case in its own panel — replies, messages, evidence and the buyer's actions.
+function openDispute(ticketId) {
+  const ticket = contractDetail?.discrepancies?.find(item => String(item.id) === String(ticketId));
+  if (!ticket) return;
+  const status = ticket.displayStatus ?? ticket.status;
+  const open = status !== 'Resolved' && ['Active', 'Terminated'].includes(contractDetail.status);
+  const evidence = ticket.evidence.filter(item => item.id > 0);
+  const messages = ticket.messages ?? [];
+  openSubview('<h3>Hồ sơ DSP-' + esc(ticket.id) + (ticket.shipmentId ? ' · Lô giao #' + esc(ticket.shipmentId) : '') + '</h3>'
+    + '<dl class="offtake-facts">' + facts([
+      ['Trạng thái', disputeStatus(status)], ['Lý do ghi nhận', ticket.description], ['Mở lúc', localTime(ticket.createdAt)],
+      ...(status === 'Resolved' ? [['Kết quả thống nhất', ticket.resolution]]
+        : [['Bên cần phản hồi tiếp', ticket.awaitingParty ? partyName(ticket.awaitingParty) : '—'],
+          ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]]),
+    ]) + '</dl>'
+    + (status === 'Unresolved' ? '<p class="offtake-note">Hai bên chưa thống nhất sau 48 giờ. Hệ thống chỉ nhắc, không tự chốt số lượng; hóa đơn của lô giao này giữ ở trạng thái Chờ quyết toán cho đến khi hai bên thống nhất hoặc hợp đồng chấm dứt.</p>' : '')
+    + '<h4>Phản hồi của nông dân</h4>' + (ticket.replies.length ? ticket.replies.map(reply => '<dl class="offtake-facts">' + facts([
+      ['Thời điểm', localTime(reply.at)], ['Giải trình', reply.reason], ['Phương án đề xuất', reply.resolution],
+      ['Số lượng đề xuất', reply.quantity == null ? '—' : number(reply.quantity)],
+    ]) + '</dl>').join('') : '<p class="muted">Nông dân chưa phản hồi.</p>')
+    + '<h4>Trao đổi giữa hai bên</h4>' + (messages.length ? '<ol class="offtake-timeline">' + messages.map(item =>
+      '<li><strong>' + esc(partyName(item.fromBuyer ? 'WholesaleBuyer' : 'Farmer')) + '</strong> · ' + esc(localTime(item.at))
+      + (item.files ? ' · ' + esc(item.files) + ' tệp' : '') + '<p>' + esc(item.note ?? '') + '</p></li>').join('') + '</ol>'
+      : '<p class="muted">Chưa có trao đổi.</p>')
+    + '<h4>Bằng chứng</h4>' + (evidence.length ? '<ul class="offtake-evidence">' + evidence.map((item, index) =>
+      '<li><button type="button" data-evidence="' + esc(item.id) + '">Xem bằng chứng ' + (index + 1) + '</button> <span class="muted">'
+      + esc([partyName(item.fromBuyer ? 'WholesaleBuyer' : 'Farmer'), shortText(item.description),
+        item.submittedAt ? localTime(item.submittedAt) : ''].filter(Boolean).join(' · ')) + '</span></li>').join('') + '</ul>'
+      : '<p class="muted">Chưa có bằng chứng.</p>')
+    + (open && ticket.replies.length ? '<form class="offtake-actions" data-discrepancy="' + esc(ticket.id) + '">'
+      + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
+      + '<button type="submit" class="primary">Chấp nhận phản hồi của nông dân</button></form>' : '')
+    + (open ? '<form data-dispute-message="' + esc(ticket.id) + '"><h4>Gửi trao đổi</h4>'
+      + '<label>Nội dung trao đổi <textarea name="note" rows="3" maxlength="2000" required></textarea></label>'
+      + '<label>Tệp bằng chứng (không bắt buộc, tối đa 5 tệp JPG, PNG, PDF) <input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
+      + '<p role="alert" class="offtake-notice" hidden></p><div class="offtake-actions"><button type="submit">Gửi trao đổi</button></div></form>' : ''));
+}
+
+// UC-WB-07: inspection defaults to "Kiểm nhận đạt"; reporting a discrepancy is a separate mode. Grade is optional.
 function openInspection(shipment) {
-  const previous = byId('delivery-inspection');
-  previous?.remove();
-  detailContent.insertAdjacentHTML('beforeend', '<form id="delivery-inspection">'
+  const view = openSubview('<form id="delivery-inspection" novalidate>'
     + '<h3>Kiểm nhận lô giao #' + esc(shipment.id) + '</h3>'
+    + '<fieldset><legend>Kết quả kiểm nhận</legend>'
+    + '<label><input type="radio" name="mode" value="pass" checked> Kiểm nhận đạt — nhận đủ và chấp nhận toàn bộ lô</label>'
+    + '<label><input type="radio" name="mode" value="issue"> Báo chênh lệch / Khiếu nại lô giao</label></fieldset>'
     + shipment.items.map(item => '<fieldset class="offtake-article-input"><legend>' + esc(item.batch + ' · ' + item.product)
-      + '</legend><div class="offtake-fields"><label>Thực nhận (' + esc(item.unit) + ') <input name="received" type="number" min="0" max="'
-      + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '" required></label>'
-      + '<label>Chấp nhận (' + esc(item.unit) + ') <input name="accepted" type="number" min="0" max="'
-      + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '" required></label>'
-      + '<label>Phẩm cấp thực tế <input name="grade" maxlength="255" required></label></div></fieldset>').join('')
-    + '<label>Lý do chênh lệch <textarea name="reason" rows="3" maxlength="500"></textarea></label>'
-    + '<label>Bằng chứng chênh lệch (JPG, PNG, PDF) <input name="evidence" type="file" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
-    + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
+      + '</legend><p>Đã giao: ' + esc(number(item.shipped) + ' ' + item.unit) + '</p><div class="offtake-fields">'
+      + '<label data-issue hidden>Thực nhận (' + esc(item.unit) + ') <input name="received" type="number" min="0" max="'
+      + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '"></label>'
+      + '<label data-issue hidden>Chấp nhận (' + esc(item.unit) + ') <input name="accepted" type="number" min="0" max="'
+      + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '"></label>'
+      + '<label>Phẩm cấp thực tế (không bắt buộc) <input name="grade" maxlength="255"></label></div></fieldset>').join('')
+    + '<div data-issue hidden><label>Lý do chênh lệch <textarea name="reason" rows="3" maxlength="500"></textarea></label>'
+    + '<label>Bằng chứng chênh lệch (1–5 tệp JPG, PNG, PDF) <input name="evidence" type="file" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
+    + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label></div>'
     + '<p id="delivery-inspection-notice" role="status" class="offtake-notice" hidden></p><div class="offtake-actions">'
-    + '<button type="button" data-cancel-inspection>Quay lại</button><button type="submit" class="primary">Lưu kiểm nhận</button></div></form>');
-  const form = byId('delivery-inspection');
-  form.querySelector('input').focus();
+    + '<button type="button" data-close-subview>Quay lại</button>'
+    + '<button type="submit" class="primary">Xác nhận kiểm nhận đạt</button></div></form>');
+  const form = view.querySelector('form');
+  form.addEventListener('change', event => {
+    if (event.target.name !== 'mode') return;
+    const issue = event.target.value === 'issue';
+    form.querySelectorAll('[data-issue]').forEach(node => { node.hidden = !issue; });
+    form.querySelector('[type=submit]').textContent = issue ? 'Gửi chênh lệch cho nông dân' : 'Xác nhận kiểm nhận đạt';
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     saveInspection(form, shipment);
@@ -450,26 +575,37 @@ async function saveInspection(form, shipment) {
   const submit = form.querySelector('[type=submit]');
   if (submit.disabled) return;
   const values = new FormData(form);
+  const issue = values.get('mode') === 'issue';
   const received = values.getAll('received');
   const accepted = values.getAll('accepted');
   const grades = values.getAll('grade');
   const items = shipment.items.map((item, i) => ({
-    itemId: item.id, received: Number(received[i]), accepted: Number(accepted[i]), grade: grades[i].trim(),
+    itemId: item.id,
+    received: issue ? Number(received[i]) : item.shipped,
+    accepted: issue ? Number(accepted[i]) : item.shipped,
+    grade: grades[i].trim() || null,
   }));
-  const reason = values.get('reason').trim();
-  const files = [...form.elements.namedItem('evidence').files];
+  const reason = issue ? values.get('reason').trim() : '';
+  const files = issue ? [...form.elements.namedItem('evidence').files] : [];
   const output = byId('delivery-inspection-notice');
-  if (items.some(item => item.accepted > item.received || !item.grade)) {
-    notice(output, 'Nhập phẩm cấp và số lượng chấp nhận không vượt quá số lượng thực nhận.', true);
-    return;
-  }
-  if ((reason || items.some((item, i) => item.accepted < shipment.items[i].shipped)) && (!reason || !files.length)) {
-    notice(output, 'Vui lòng nhập lý do và đính kèm bằng chứng chênh lệch.', true);
-    return;
-  }
-  if (files.length > 5 || files.some(file => file.size > 5 * 1024 * 1024)) {
-    notice(output, 'Chọn tối đa 5 tệp, mỗi tệp tối đa 5 MB.', true);
-    return;
+  if (issue) {
+    if (items.some((item, i) => !Number.isFinite(item.received) || !Number.isFinite(item.accepted) || item.received < 0
+      || item.accepted < 0 || item.received > shipment.items[i].shipped || item.accepted > item.received)) {
+      notice(output, 'Số lượng chấp nhận không vượt quá số lượng thực nhận, và thực nhận không vượt quá số đã giao.', true);
+      return;
+    }
+    if (!items.some((item, i) => item.accepted < shipment.items[i].shipped)) {
+      notice(output, 'Số lượng không có chênh lệch. Hãy chọn "Kiểm nhận đạt".', true);
+      return;
+    }
+    if (!reason || !files.length) {
+      notice(output, 'Vui lòng nhập lý do và đính kèm bằng chứng chênh lệch.', true);
+      return;
+    }
+    if (files.length > 5 || files.some(file => file.size > 5 * 1024 * 1024)) {
+      notice(output, 'Chọn tối đa 5 tệp, mỗi tệp tối đa 5 MB.', true);
+      return;
+    }
   }
   const id = detailId;
   const { signal } = pendingDetail;
@@ -483,10 +619,10 @@ async function saveInspection(form, shipment) {
       evidence.push((await request(path + '/' + id + '/evidence', { method: 'POST', body, signal })).url);
     }
     const result = await request(path + '/' + id + '/shipments/' + shipment.id + '/inspection', {
-      method: 'POST', body: { items, reason, evidence, settleWithinTolerance: values.has('settleWithinTolerance') }, signal,
+      method: 'POST', body: { items, reason, evidence, settleWithinTolerance: issue && values.has('settleWithinTolerance') }, signal,
     });
     if (signal.aborted) return;
-    await openDetail(id);
+    await openDetail(id, false, result.ticketId ? { dispute: result.ticketId } : { tab: 'delivery' });
     if (detailId === id && dialog.open) notice(pdfNotice, result.ticketId
       ? 'Đã gửi chênh lệch cho nông dân phản hồi.' : 'Đã lưu kết quả kiểm nhận.');
     load();
@@ -497,20 +633,20 @@ async function saveInspection(form, shipment) {
   }
 }
 
+// Evidence opens inline in a new tab instead of being downloaded.
 async function viewEvidence(id) {
+  const viewer = window.open('', '_blank');
   try {
     const response = await fetch(CONFIG.API_BASE_URL + path + '/' + detailId + '/evidence/' + id, {
       headers: { Authorization: 'Bearer ' + Auth.getAccessToken() }, signal: pendingDetail.signal,
     });
     if (!response.ok) throw new Error('Không thể mở bằng chứng.');
-    const file = await response.blob();
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'bang-chung-' + id + ({ 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg' }[file.type] ?? '');
-    link.click();
+    const url = URL.createObjectURL(await response.blob());
+    if (viewer) viewer.location.href = url;
+    else window.open(url, '_blank');
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) {
+    viewer?.close();
     if (error.name !== 'AbortError') notice(pdfNotice, error.message, true);
   }
 }
@@ -674,37 +810,57 @@ if (Auth.requireAuth('WholesaleBuyer')) {
       openReasonForm(button);
       return;
     }
+    if (button?.dataset.detailTab) selectTab(button.dataset.detailTab);
+    if (button?.hasAttribute('data-close-subview')) closeSubview();
+    if (button?.dataset.dispute) openDispute(button.dataset.dispute);
     if (button?.dataset.inspect) {
       const shipment = contractDetail?.shipments.find(item => String(item.id) === button.dataset.inspect && item.canInspect);
       if (shipment) openInspection(shipment);
     }
     if (button?.dataset.evidence) viewEvidence(button.dataset.evidence);
     if (button?.dataset.payInvoice) showTransfer(button, '/milestones/' + button.dataset.payInvoice + '/payment', false);
-    if (button?.hasAttribute('data-cancel-inspection')) byId('delivery-inspection')?.remove();
+  });
+  detailContent.addEventListener('keydown', event => {
+    const tab = event.target.closest('[role=tab]');
+    if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const names = detailTabs.map(([name]) => name);
+    const index = names.indexOf(tab.dataset.detailTab);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? names.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + names.length) % names.length;
+    selectTab(names[next]);
+    byId('detail-tab-button-' + names[next]).focus();
   });
   detailContent.addEventListener('submit', async event => {
     const form = event.target;
-    if (form.dataset.disputeEvidence) {
+    if (form.dataset.disputeMessage) {
       event.preventDefault();
-      await submitDisputeEvidence(form);
+      await submitDisputeMessage(form);
       return;
     }
     if (!form.dataset.discrepancy) return;
     event.preventDefault();
+    // UC-WB-07: the buyer settles the case by accepting the Farmer's latest reply; there is no escalation.
     const ticket = contractDetail.discrepancies.find(item => String(item.id) === form.dataset.discrepancy);
-    const shipment = contractDetail.shipments.find(item => item.sellerOrderId === ticket?.sellerOrderId
-      && item.items.some(line => line.status === 'Disputed'));
-    if (!shipment) return;
+    const shipment = contractDetail.shipments.find(item => ticket?.shipmentId != null ? item.id === ticket.shipmentId
+      : item.sellerOrderId === ticket?.sellerOrderId && item.items.some(line => line.status === 'Disputed'));
+    if (!shipment || !ticket.replies.length) {
+      notice(pdfNotice, 'Chọn phản hồi của nông dân để xác nhận thỏa thuận.', true);
+      return;
+    }
     const buttons = form.querySelectorAll('button');
     buttons.forEach(button => { button.disabled = true; });
     const id = detailId;
     const { signal } = pendingDetail;
     try {
-      await request(path + '/' + id + '/shipments/' + shipment.id + '/discrepancies/' + ticket.id + '/decision', {
-        method: 'POST', body: { accept: true, replyAt: ticket.replies[0]?.at,
+      const result = await request(path + '/' + id + '/shipments/' + shipment.id + '/discrepancies/' + ticket.id + '/decision', {
+        method: 'POST', body: { accept: true, reason: null, replyAt: ticket.replies[0].at,
           settleWithinTolerance: form.elements.settleWithinTolerance?.checked === true }, signal,
       });
-      if (!signal.aborted) await openDetail(id);
+      if (!signal.aborted) {
+        await openDetail(id, false, { dispute: ticket.id });
+        notice(pdfNotice, result?.message ?? 'Đã thống nhất theo phản hồi của nông dân.');
+      }
     } catch (error) {
       if (!signal.aborted) notice(pdfNotice, error.message, true);
     } finally {

@@ -40,6 +40,10 @@ public sealed class OfftakeContractRules
     public static bool OpenDispute(DisputeTicket ticket) =>
         ticket.TicketStatus is not ("Resolved" or "Closed" or "Rejected");
 
+    /// <summary>UC-WB-07: a lot can be inspected only if it was dispatched on or before ValidUntil (Vietnam date).</summary>
+    public static bool ShippedWithinValidity(Shipment shipment, DateOnly validUntil) =>
+        shipment.ShippedAt is { } shipped && DateOnly.FromDateTime(shipped.AddHours(7)) <= validUntil;
+
     public static bool CanInspect(Shipment shipment) =>
         shipment.ShippedAt.HasValue
         && !shipment.ReceivedAt.HasValue
@@ -71,6 +75,22 @@ public sealed class OfftakeContractRules
         Current(context).ContractMilestones;
 
     public static bool Feedback(string? text) => text?.Trim().Length is >= 20 and <= 500;
+
+    /// <summary>UC-WB-05: the deposit must be 10–80% of the goods value (quantity × unit price).</summary>
+    public const int MinDepositRate = 10;
+    public const int MaxDepositRate = 80;
+
+    public static decimal GoodsValue(IEnumerable<ContractLine> lines) =>
+        decimal.Round(lines.Sum(l => l.CommittedQuantity * (l.AgreedPrice ?? 0)), 0, MidpointRounding.AwayFromZero);
+
+    public static decimal? DepositRate(decimal? deposit, decimal goodsValue) =>
+        deposit is { } amount && goodsValue > 0
+            ? decimal.Round(amount * 100 / goodsValue, 2, MidpointRounding.AwayFromZero) : null;
+
+    public static bool DepositRateAllowed(decimal deposit, decimal goodsValue) =>
+        goodsValue > 0
+        && deposit >= decimal.Round(goodsValue * MinDepositRate / 100, 0, MidpointRounding.AwayFromZero)
+        && deposit <= decimal.Round(goodsValue * MaxDepositRate / 100, 0, MidpointRounding.AwayFromZero);
 
     public static bool Text(string? text, int max = 1000) =>
         !string.IsNullOrWhiteSpace(text) && text.Trim().Length <= max;

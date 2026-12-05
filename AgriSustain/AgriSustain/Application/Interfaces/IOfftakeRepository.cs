@@ -19,6 +19,10 @@ public interface IOfftakeRepository
     Task<IReadOnlyList<long>> OfftakeFinanceUsersAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<long>>([]);
     Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false);
+
+    /// <summary>UC-WB-07: whether the contract still has an unsettled DSP case (optionally ignoring one ticket).</summary>
+    Task<bool> HasOpenDeliveryDisputeAsync(long contractId, long? exceptTicketId, CancellationToken ct) =>
+        Task.FromResult(false);
     Task<long> FarmerUserIdAsync(long farmerId, CancellationToken ct);
     void AddNotification(Notification notification);
     void Add(B2bcontract contract);

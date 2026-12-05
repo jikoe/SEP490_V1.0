@@ -162,6 +162,11 @@ public sealed record OfftakeTrackingDetail(
     public bool CanConfirmFarmerDeposit { get; init; }
     public int? ConfirmationVersion { get; init; }
     public decimal? ConfirmationDeposit { get; init; }
+    /// <summary>UC-WB-05: goods value (quantity × unit price) and deposit rate (%) of the version to confirm.</summary>
+    public decimal? ConfirmationGoodsValue { get; init; }
+    public decimal? ConfirmationDepositRate { get; init; }
+    public decimal? GoodsValue { get; init; }
+    public decimal? DepositRate { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? ConfirmationDueAtUtc { get; init; }
     public DateTime? ResponseDueAtUtc { get; init; }
@@ -206,11 +211,16 @@ public sealed record OfftakeDiscrepancy(
     IReadOnlyList<OfftakeEvidence> Evidence
 )
 {
-    /// <summary>UC-CS-03 shared status: Open, UnderReview, WaitingEvidence or Resolved.</summary>
+    /// <summary>UC-WB-07 status: Open, Discussing, Unresolved (48h passed without agreement) or Resolved.</summary>
     public string DisplayStatus { get; init; } = Status;
-    public string? FaultParty { get; init; }
-    public DateTime? DecidedAt { get; init; }
-    public IReadOnlyList<OfftakeDisputeRequestView> Requests { get; init; } = [];
+    public long? ShipmentId { get; init; }
+    public DateTime CreatedAt { get; init; }
+    /// <summary>48-hour reminder deadline; passing it never settles the case.</summary>
+    public DateTime? ResponseDueAt { get; init; }
+    /// <summary>Farmer or WholesaleBuyer that owes the next reply, if any.</summary>
+    public string? AwaitingParty { get; init; }
+    /// <summary>Messages the parties exchanged on the case, oldest first.</summary>
+    public IReadOnlyList<OfftakeDisputeMessage> Messages { get; init; } = [];
 }
 
 public sealed record OfftakeDiscrepancyReply(
@@ -221,13 +231,15 @@ public sealed record OfftakeDiscrepancyReply(
     DateTime At
 );
 
-public sealed record OfftakeEvidence(long Id, bool FromBuyer, string? Description);
+public sealed record OfftakeDisputeMessage(bool FromBuyer, DateTime At, string? Note, int Files);
+
+public sealed record OfftakeEvidence(long Id, bool FromBuyer, string? Description, DateTime? SubmittedAt = null);
 
 public sealed record OfftakeInspectionLine(
     long ItemId,
     decimal Received,
     decimal Accepted,
-    string Grade
+    string? Grade = null
 );
 
 public sealed record OfftakeInspectionRequest(
@@ -259,6 +271,9 @@ public sealed record OfftakeTerminationRequest(
 
 public sealed record OfftakeBuyerTerminationRequest(string? RequestKind, string? Reason,
     string? SettlementProposal, decimal? RefundAmount, IReadOnlyList<string>? Evidence);
+
+/// <summary>UC-WB-05: reason for cancelling a submitted contract before activation (not needed for a draft).</summary>
+public sealed record OfftakeCancelRequest(string? Reason);
 
 public sealed record OfftakeTerminationDecision(bool Approve, string? Reason = null, long? RequestId = null);
 
@@ -295,7 +310,10 @@ public sealed record OfftakeDelivery(
     decimal Accepted,
     string Status,
     string PaymentStatus
-);
+)
+{
+    public long Id { get; init; }
+}
 
 public sealed record OfftakeShipment(
     string? TrackingNumber,

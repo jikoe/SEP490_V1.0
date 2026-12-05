@@ -11,7 +11,7 @@ public sealed class OfftakeDepositRefundController(OfftakeDepositRefundService s
     [Authorize(Roles = "FinanceStaff")]
     public async Task<IActionResult> FinanceList(string? keyword, string? status, int page = 1,
         CancellationToken ct = default) =>
-        Respond(await service.ListAsync(false, keyword, status, page, ct));
+        Respond(await service.ListAsync("FinanceStaff", keyword, status, page, ct));
 
     [HttpGet("api/finance/offtake-refunds/unapplied")]
     [Authorize(Roles = "FinanceStaff")]
@@ -43,7 +43,19 @@ public sealed class OfftakeDepositRefundController(OfftakeDepositRefundService s
     [Authorize(Roles = "WholesaleBuyer")]
     public async Task<IActionResult> BuyerList(string? keyword, long? contractId, int page = 1,
         CancellationToken ct = default) =>
-        Respond(await service.ListAsync(true, keyword, null, page, ct, contractId));
+        Respond(await service.ListAsync("WholesaleBuyer", keyword, null, page, ct, contractId));
+
+    /// <summary>UC-FIN-10: deposit payouts the Farmer receives after the buyer terminated an Active contract.</summary>
+    [HttpGet("api/farmer/offtake-deposit-payouts")]
+    [Authorize(Roles = "Farmer")]
+    public async Task<IActionResult> FarmerList(string? keyword, long? contractId, int page = 1,
+        CancellationToken ct = default) =>
+        Respond(await service.ListAsync("Farmer", keyword, null, page, ct, contractId));
+
+    [HttpPost("api/farmer/offtake-deposit-payouts/{id:long}/confirm-account")]
+    [Authorize(Roles = "Farmer")]
+    public async Task<IActionResult> FarmerConfirmAccount(long id, CancellationToken ct) =>
+        Respond(await service.ConfirmAccountAsync(id, ct));
 
     [HttpPost("api/b2b/offtake-refunds/{id:long}/confirm-account")]
     [Authorize(Roles = "WholesaleBuyer")]

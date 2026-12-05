@@ -282,8 +282,8 @@ public sealed class FarmerBuyerContractFlowTests
     {
         var store = new FlowStore();
         await store.Submit();
-        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
-        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, "Đổi kế hoạch thu mua.", default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, "Đổi kế hoạch thu mua.", default)).Success);
         Assert.Single(store.Notices, n => n.NotificationType == "OfftakeWithdrawal");
         var amend = await store.Farmer.RequestAmendmentAsync(7, 10, new AmendContractRequest {
             ExpectedVersion = store.Version, RequestKey = Guid.NewGuid().ToString(),

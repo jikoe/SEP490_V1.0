@@ -15,6 +15,15 @@ public partial class RefundTransaction
     public const string StatusFailed = "Failed";
     public const string StatusNeedsReconciliation = "NeedsReconciliation";
 
+    /// <summary>
+    /// UC-WB-06 / UC-FIN-10: RequestKey prefix of a deposit payout to the Farmer after the buyer terminates an
+    /// Active contract. Such a ticket pays the Farmer, not the depositor, and is kept out of order payouts.
+    /// </summary>
+    public const string FarmerPayoutKeyPrefix = "OFP:";
+
+    /// <summary>True when the beneficiary is the Farmer (deposit payout) instead of the WholesaleBuyer (refund).</summary>
+    public bool PaysFarmer => RequestKey.StartsWith(FarmerPayoutKeyPrefix, StringComparison.Ordinal);
+
     /// <summary>How Finance paid the refund (database/20261027_refund_method.sql); null until it succeeds.</summary>
     public string? RefundMethod { get; set; }
 

@@ -7,6 +7,7 @@ public static class OfftakeWorkflowMessages
     public const string Invalid = "Vui lòng kiểm tra thông tin đã nhập.";
     public const string Changed = "Hồ sơ đã thay đổi. Vui lòng tải lại.";
     public const string DepositReturned = "Doanh nghiệp đề nghị xem lại mức cọc.";
+    public const string DepositReturnReason = "Vui lòng nhập lý do, tối đa 500 ký tự.";
     public const string ScheduleDecision = "Đã ghi nhận quyết định về lịch giao.";
     public const string EvidenceRequested = "Đã gửi yêu cầu bổ sung bằng chứng.";
     public const string EvidenceReceived = "Đã nhận bằng chứng bổ sung.";
@@ -33,5 +34,10 @@ public static class OfftakeWorkflowMessages
     public const string TerminationActiveOnly = "Chỉ được chấm dứt hợp đồng đang thực hiện. Trước khi kích hoạt, chỉ doanh nghiệp được hủy.";
     public const string LegacyCasesOnly = "Chỉ xử lý hồ sơ vi phạm đã mở trước khi áp dụng chấm dứt đơn phương.";
     public const string ChangeEntireRemainder = "Chỉ có thể đổi lịch toàn bộ phần giao còn lại của đợt.";
+    public const string BuyerCancelled = "Doanh nghiệp đã hủy hợp đồng trước khi kích hoạt.";
+    public const string CancelRefund = "Hoàn phần tiền cọc đã xác minh do doanh nghiệp hủy hợp đồng trước khi kích hoạt.";
+    public const string CancelReason = "Vui lòng nhập lý do hủy, tối đa 500 ký tự.";
+    public const string FarmerPayoutReady = "Đã tạo phiếu chi tiền cọc cho nông dân. Nông dân cần xác nhận tài khoản nhận tiền.";
+    public const string FarmerPayoutReason = "Chi tiền cọc cho nông dân do doanh nghiệp chấm dứt hợp đồng.";
     public const string ContractExpired = "Hợp đồng đã hết hiệu lực giao hàng.";
 }

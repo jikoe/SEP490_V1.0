@@ -12,7 +12,7 @@ public interface IOfftakeService
     Task<Result<OfftakeDraft>> DraftAsync(long id, CancellationToken ct);
     Task<Result<OfftakeProposalReceipt>> UpdateDraftAsync(long id, int version,
         OfftakeProposalRequest request, bool submit, CancellationToken ct);
-    Task<Result<OfftakeProposalReceipt>> CancelAsync(long id, CancellationToken ct);
+    Task<Result<OfftakeProposalReceipt>> CancelAsync(long id, string? reason, CancellationToken ct);
     Task<Result> ConfirmFarmerDepositAsync(long id, int versionNo, CancellationToken ct);
     Task<Result> RequestTerminationAsync(long id, OfftakeBuyerTerminationRequest input,
         IFarmerComplaintFiles files, CancellationToken ct);

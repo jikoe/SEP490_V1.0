@@ -114,6 +114,42 @@ internal static class OfftakeTermination
         return Refundable(contract) > 0 || HasOutstandingSettlement(contract) ? "WaitingSettlement" : "NoRefund";
     }
 
+    /// <summary>
+    /// UC-WB-06 / UC-FIN-10: when the buyer terminates an Active contract the available deposit is paid out to the
+    /// Farmer. Available = verified deposit − amount applied to recorded obligations − amount reserved by other
+    /// tickets. One ticket per deposit payment; the RequestKey keeps every portion from being processed twice.
+    /// </summary>
+    public static IReadOnlyList<RefundTransaction> QueueFarmerPayout(
+        B2bcontract contract, ContractTerminationRequest request, long actor, string reason)
+    {
+        var payouts = new List<RefundTransaction>();
+        foreach (var source in RefundSources(contract).ToList())
+        {
+            var key = RefundTransaction.FarmerPayoutKeyPrefix
+                + contract.B2bcontractId + ":" + source.Payment.PaymentTransactionId;
+            if (source.Amount <= 0 || source.Payment.RefundTransactions.Any(r => r.RequestKey == key))
+            {
+                continue;
+            }
+
+            var payout = new RefundTransaction
+            {
+                PaymentTransaction = source.Payment,
+                ContractDepositAllocation = source.Allocation,
+                ProcessedByUserId = actor,
+                RefundCode = $"OFP-{contract.B2bcontractId}-{source.Payment.PaymentTransactionId}",
+                RequestKey = key,
+                Amount = source.Amount,
+                Reason = reason,
+                RefundStatus = RefundTransaction.StatusPending,
+            };
+            request.RefundTransactions.Add(payout);
+            payouts.Add(payout);
+        }
+
+        return payouts;
+    }
+
     public static decimal Refundable(B2bcontract contract) => RefundSources(contract).Sum(x => x.Amount);
 
     public static bool Decide(B2bcontract contract, ContractTerminationRequest request,
