@@ -220,6 +220,8 @@ public sealed record OfftakeDiscrepancy(
     /// <summary>Farmer or WholesaleBuyer that owes the next reply, if any.</summary>
     public string? AwaitingParty { get; init; }
     /// <summary>Messages the parties exchanged on the case, oldest first.</summary>
+    public bool Referred { get; init; }
+    public string? Finding { get; init; }
     public IReadOnlyList<OfftakeDisputeMessage> Messages { get; init; } = [];
 }
 

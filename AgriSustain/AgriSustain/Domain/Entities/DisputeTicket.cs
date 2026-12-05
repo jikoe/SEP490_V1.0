@@ -13,6 +13,14 @@ public partial class DisputeTicket
 
     public long? SellerOrderId { get; set; }
 
+    public long? ShipmentId { get; set; }
+
+    public DateTime? SupportReferredAt { get; set; }
+
+    public long? SupportReferredByUserId { get; set; }
+
+    public DateTime? SupportResponseAt { get; set; }
+
     public long? B2bcontractId { get; set; }
 
     public string DisputeReason { get; set; } = null!;

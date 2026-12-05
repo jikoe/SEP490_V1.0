@@ -10,6 +10,10 @@ namespace AgriSustain.Api.Controllers;
 [Route("api/offtake/disputes")]
 public sealed class OfftakeDisputePartyController(OfftakeDisputeService service) : FeatureControllerBase
 {
+    [HttpPost("referrals")]
+    public async Task<IActionResult> Refer(OfftakeDisputeReferral request, CancellationToken ct) =>
+        Respond(await service.ReferAsync(request, ct));
+
     [HttpPost("{id:long}/evidence")]
     public async Task<IActionResult> Submit(long id, OfftakeDisputePartyEvidenceInput request, CancellationToken ct) =>
         Respond(await service.SubmitPartyEvidenceAsync(id, request, ct));

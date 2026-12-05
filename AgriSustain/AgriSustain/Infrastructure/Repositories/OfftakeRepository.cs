@@ -77,7 +77,9 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
     public Task<Shipment?> FindShipmentForInspectionAsync(long buyerId, long contractId, long shipmentId,
         CancellationToken ct) =>
         db.Shipments.Include(s => s.SellerOrder).ThenInclude(o => o.Order)
+            .Include(s => s.SellerOrder).ThenInclude(o => o.Shipments)
             .Include(s => s.SellerOrder).ThenInclude(o => o.DisputeTickets).ThenInclude(t => t.DisputeEvidences)
+            .Include(s => s.ShipmentItems).ThenInclude(i => i.OrderItemBatchAllocation).ThenInclude(a => a.HarvestBatch)
             .Include(s => s.ShipmentItems).ThenInclude(i => i.OrderItemBatchAllocation).ThenInclude(a => a.OrderItem)
             .Include(s => s.ContractMilestone).ThenInclude(m => m!.ContractVersion).ThenInclude(v => v.B2bcontract)
             .Include(s => s.ContractMilestone).ThenInclude(m => m!.ContractVersion).ThenInclude(v => v.ContractLines)
@@ -258,12 +260,13 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         var history = forFarmer ? [] : await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
                 && (a.Action == "Reject" || a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"
-                    || a.Action == OfftakeDisputeService.MessageAction))
+                    || a.Action == OfftakeDisputeService.MessageAction || a.Action == OfftakeDisputeConversation.ReferralAction))
             .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
         var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
                 t.DisputeReason == "ContractDeliveryDiscrepancy"
                 && t.B2bcontractId == id && t.SellerOrder!.Order.BuyerUserId == userId)
             .Include(t => t.DisputeEvidences)
+            .Include(t => t.DisputeEvidenceRequests)
             .OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
         var depositDue = orderedMilestones.FirstOrDefault(m => m.ContractVersionId == version?.ContractVersionId
             && ContractPaymentRules.IsDeposit(m.MilestoneType))?.DueDate;
@@ -289,10 +292,12 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             Discrepancies = relatedTickets.Select(t =>
             {
                 var replies = Replies(history, t.DisputeTicketId);
-                var messages = DisputeMessages(history, t.DisputeTicketId, farmer.UserId);
-                var (status, due, awaiting) = OfftakeDisputeService.Describe(t, farmer.UserId,
-                    replies.Select(r => r.At), messages.Select(m => (m.FromBuyer, m.At)),
-                    (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+                var messages = OfftakeDisputeConversation.Entries(history, t, farmer.UserId, buyer.UserId)
+                    .Select(x => new OfftakeDisputeMessage(x.Party == "WholesaleBuyer", x.At, x.Note, x.Files)).ToList();
+                var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+                var status = OfftakeDisputeService.PartyDisplayStatus(t, now);
+                var due = OfftakeDisputeService.PartyReplyDeadline(t, now);
+                var awaiting = OfftakeDisputeService.WaitingParty(t, farmer.UserId, now);
                 return new OfftakeDiscrepancy(t.DisputeTicketId, t.SellerOrderId,
                     t.TicketStatus, t.Description, t.ResolutionNotes, replies,
                     t.DisputeEvidences.OrderBy(e => e.SubmittedAt).Select(e => new OfftakeEvidence(
@@ -300,12 +305,14 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                         e.Description, DateTime.SpecifyKind(e.SubmittedAt, DateTimeKind.Utc))).ToList())
                 {
                     DisplayStatus = status,
-                    ShipmentId = contract.SellerOrders.FirstOrDefault(o => o.SellerOrderId == t.SellerOrderId)
-                        ?.Shipments.Select(s => (long?)s.ShipmentId).FirstOrDefault(),
+                    ShipmentId = t.ShipmentId ?? (contract.SellerOrders.SingleOrDefault(o => o.SellerOrderId == t.SellerOrderId)
+                        ?.Shipments is { Count: 1 } shipments ? shipments.Single().ShipmentId : null),
                     CreatedAt = DateTime.SpecifyKind(t.CreatedAt, DateTimeKind.Utc),
                     ResponseDueAt = due,
                     AwaitingParty = awaiting,
                     Messages = messages,
+                    Referred = t.SupportReferredAt.HasValue,
+                    Finding = t.SupportReferredAt.HasValue ? t.FaultParty : null,
                 };
             }).ToList(),
             FeedbackReason = version?.FeedbackReason,
@@ -346,17 +353,6 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                 version?.CreatedAt ?? contract.CreatedAt)
         };
     }
-
-    private static List<OfftakeDisputeMessage> DisputeMessages(IEnumerable<AuditLog> history, long ticketId,
-        long farmerUserId) =>
-        history.Where(a => a.Action == OfftakeDisputeService.MessageAction)
-            .Select(a => (Log: a, Input: ReadAction<DisputeMessageAudit>(a)))
-            .Where(x => x.Input?.TicketId == ticketId)
-            .OrderBy(x => x.Log.OccurredAt)
-            .Select(x => new OfftakeDisputeMessage(x.Log.PerformedByUserId != farmerUserId,
-                DateTime.SpecifyKind(x.Log.OccurredAt, DateTimeKind.Utc), x.Log.Reason, x.Input!.Files)).ToList();
-
-    private sealed record DisputeMessageAudit(long TicketId, int Files);
 
     private static List<OfftakeDiscrepancyReply> Replies(IEnumerable<AuditLog> history, long ticketId) =>
         history.Where(a => a.Action == "Discrepancy").Select(a => (Log: a, Input: ReadAction<ContractDiscrepancyResponseRequest>(a)))
