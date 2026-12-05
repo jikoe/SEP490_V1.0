@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Danh sách cần duyệt: 11 UC</title>
+<style>
+  :root { --text:#1f2328; --muted:#59636e; --line:#d1d9e0; --head:#f3f5f8; --accent:#0b5cad; --bg:#fff; --zebra:#fafbfc;
+          --ok:#1a7f37; --ok-bg:#dafbe1; --no:#cf222e; --no-bg:#ffebe9; --other:#9a6700; --other-bg:#fff8c5; --panel:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --text:#e6e8eb; --muted:#9aa4af; --line:#3a4149; --head:#22272e; --accent:#6cb6ff; --bg:#16191d; --zebra:#1b1f24;
+            --ok:#57d364; --ok-bg:#12351d; --no:#ff7b72; --no-bg:#3d1214; --other:#e3b341; --other-bg:#3a2c06; --panel:#1c2026; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .layout { display:grid; grid-template-columns: 290px minmax(0,1fr); max-width: 1500px; margin: 0 auto; }
+  nav { position:sticky; top:0; height:100vh; overflow:auto; padding:20px 14px 24px 22px; border-right:1px solid var(--line); font-size:13.5px; }
+  nav h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; border:0; padding:0; }
+  nav ul { list-style:none; margin:0; padding:0; }
+  nav li.l3 { padding-left:14px; font-size:13px; }
+  nav a { color:var(--text); text-decoration:none; display:block; padding:3px 6px; border-radius:4px; }
+  nav a:hover { background:var(--head); color:var(--accent); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .progress-num { font-size:22px; font-weight:650; }
+  .bar { height:8px; background:var(--head); border-radius:4px; overflow:hidden; margin:8px 0 10px; display:flex; }
+  .bar span { display:block; height:100%; }
+  .bar .s-ok { background:var(--ok); } .bar .s-no { background:var(--no); } .bar .s-other { background:var(--other); }
+  .legend { display:grid; grid-template-columns: 1fr 1fr; gap:2px 10px; font-size:12.5px; color:var(--muted); }
+  .legend b { color:var(--text); }
+  .tools { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+  .tools button, .tools label { font:inherit; font-size:13px; padding:7px 10px; border-radius:6px; border:1px solid var(--line);
+    background:var(--head); color:var(--text); cursor:pointer; text-align:left; }
+  .tools button:hover { border-color:var(--accent); }
+  .tools label { display:flex; align-items:center; gap:8px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--bg);
+    padding:8px 14px; border-radius:6px; font-size:13.5px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+  main { padding:28px 40px 80px; min-width:0; }
+  h1 { font-size:27px; line-height:1.25; margin:0 0 18px; }
+  h2 { font-size:21px; margin:38px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--line); }
+  h3 { font-size:17.5px; margin:28px 0 10px; color:var(--accent); }
+  h2, h3 { scroll-margin-top:16px; }
+  p, ul, ol { margin:8px 0 12px; }
+  li { margin:3px 0; }
+  a { color:var(--accent); word-break:break-word; }
+  code { font-family:Consolas, "Cascadia Mono", monospace; font-size:.87em; background:var(--head); padding:1px 5px; border-radius:4px; }
+  .table-wrap { overflow-x:auto; margin:12px 0 20px; border:1px solid var(--line); border-radius:6px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th:last-child, td:last-child { border-right:0; }
+  tbody tr:last-child td { border-bottom:0; }
+  thead th { background:var(--head); font-weight:650; }
+  tbody tr:nth-child(even) td { background:var(--zebra); }
+  td.item-id { font-weight:650; white-space:nowrap; }
+  th.col-decision, td.decision { width:210px; min-width:210px; }
+  .btns { display:flex; gap:4px; }
+  .btns button { flex:1; font:inherit; font-size:12.5px; font-weight:600; padding:6px 4px; border-radius:6px; cursor:pointer;
+    background:transparent; border:1px solid var(--line); color:var(--muted); transition:background .12s, color .12s, border-color .12s; }
+  .btns .b-ok:hover { border-color:var(--ok); color:var(--ok); }
+  .btns .b-no:hover { border-color:var(--no); color:var(--no); }
+  .btns .b-other:hover { border-color:var(--other); color:var(--other); }
+  .btns .b-ok.on { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .btns .b-no.on { background:var(--no); border-color:var(--no); color:#fff; }
+  .btns .b-other.on { background:var(--other); border-color:var(--other); color:#fff; }
+  .note { width:100%; margin-top:6px; font:inherit; font-size:13px; padding:6px 8px; border-radius:6px; border:1px solid var(--line);
+    background:var(--bg); color:var(--text); resize:vertical; }
+  .note.need { border-color:var(--other); }
+  tr.st-approve td { background:var(--ok-bg) !important; }
+  tr.st-reject td { background:var(--no-bg) !important; }
+  tr.st-other td { background:var(--other-bg) !important; }
+  body.only-pending table.approval tr[class*="st-"] { display:none; }
+  @media (max-width: 900px) { .layout { display:block; } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } main { padding:18px; } }
+  @media print { nav, .btns, .toast { display:none; } .layout { display:block; } main { padding:0; } .note { border:0; } .table-wrap { overflow:visible; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="panel">
+    <div><span class="progress-num" id="p-done">0</span> / <span id="p-total">0</span> đã quyết định</div>
+    <div class="bar"><span class="s-ok" id="bar-ok"></span><span class="s-no" id="bar-no"></span><span class="s-other" id="bar-other"></span></div>
+    <div class="legend">
+      <span>Duyệt: <b id="c-approve">0</b></span><span>Từ chối: <b id="c-reject">0</b></span>
+      <span>Khác: <b id="c-other">0</b></span><span>Chưa: <b id="c-pending">0</b></span>
+    </div>
+    <div class="tools">
+      <label><input type="checkbox" id="only-pending"> Chỉ hiện việc chưa quyết định</label>
+      <button type="button" id="copy">Sao chép kết quả (để gửi lại cho Claude)</button>
+      <button type="button" id="download">Tải kết quả (.md)</button>
+      <button type="button" id="reset">Xóa mọi lựa chọn</button>
+    </div>
+  </div>
+  <h2>Mục lục</h2>
+  <ul><li class="l2"><a href="#1-tom-tat-theo-uc">1. Tóm tắt theo UC</a></li>
+<li class="l2"><a href="#2-danh-sach-can-duyet">2. Danh sách cần duyệt</a></li>
+<li class="l3"><a href="#2-0-chung-cho-nhieu-uc">2.0 Chung cho nhiều UC</a></li>
+<li class="l3"><a href="#2-1-uc-adm-03-manage-user-account-status">2.1 UC-ADM-03 Manage User Account Status</a></li>
+<li class="l3"><a href="#2-2-uc-adm-05-manage-product-categories">2.2 UC-ADM-05 Manage Product Categories</a></li>
+<li class="l3"><a href="#2-3-uc-rc-02-checkout-and-place-retail-order-co-trong-nhan-xet">2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)</a></li>
+<li class="l3"><a href="#2-4-uc-auth-07-reset-password">2.4 UC-AUTH-07 Reset Password</a></li>
+<li class="l3"><a href="#2-5-uc-auth-08-verify-email-otp">2.5 UC-AUTH-08 Verify Email OTP</a></li>
+<li class="l3"><a href="#2-6-uc-cs-01-resolve-complaint-co-trong-nhan-xet">2.6 UC-CS-01 Resolve Complaint (có trong nhận xét)</a></li>
+<li class="l3"><a href="#2-7-uc-fin-03-process-refund-co-trong-nhan-xet">2.7 UC-FIN-03 Process Refund (có trong nhận xét)</a></li>
+<li class="l3"><a href="#2-8-uc-ps-01-manage-platform-vouchers">2.8 UC-PS-01 Manage Platform Vouchers</a></li>
+<li class="l3"><a href="#2-9-uc-adm-01-view-platform-dashboard-and-pending-work">2.9 UC-ADM-01 View Platform Dashboard and Pending Work</a></li>
+<li class="l3"><a href="#2-10-uc-adm-09-manage-subscription-tiers">2.10 UC-ADM-09 Manage Subscription Tiers</a></li>
+<li class="l3"><a href="#2-11-uc-fin-05-manage-platform-fees">2.11 UC-FIN-05 Manage Platform Fees</a></li>
+<li class="l2"><a href="#3-ket-qua-chay-test-trong-code-03-12-2026">3. Kết quả chạy test trong code (03/12/2026)</a></li>
+<li class="l2"><a href="#4-doi-chieu-report-5-tai-lieu-test">4. Đối chiếu Report 5 (tài liệu test)</a></li>
+<li class="l2"><a href="#5-nguon-tham-khao-ben-ngoai">5. Nguồn tham khảo bên ngoài</a></li>
+<li class="l2"><a href="#6-nhung-gi-chua-lam-va-ly-do">6. Những gì chưa làm và lý do</a></li></ul>
+</nav>
+<main><h1 id="danh-sach-can-duyet-11-uc">Danh sách cần duyệt: 11 UC</h1><p><strong>Cách dùng file này</strong></p>
+<ul>
+<li>Mỗi dòng là một việc <strong>chưa làm</strong>, chờ bạn quyết định.</li>
+<li>Ghi quyết định vào cột <strong>&quot;Duyệt&quot;</strong>: <code>OK</code> (làm theo đề xuất), <code>Không</code>, hoặc ghi lựa chọn khác.</li>
+<li>Sau khi bạn duyệt, mình mới sửa Report 3, Report 5, code hoặc cấu hình.</li>
+</ul>
+<p><strong>Nguồn đối chiếu</strong></p>
+<ul>
+<li>Report 3: bản Drive sửa lần cuối 02/12/2026.</li>
+<li>Report 5.1, 5.2: bản 29/11. Report 5.3: bản 27/11. Report 5.4: bản 25/11.</li>
+<li>Code: nhánh <code>main</code>, commit <code>c5d22b7</code>. Dùng một bản checkout riêng trong scratchpad; nhánh đang làm việc của bạn (<code>Huy</code>) không bị đổi.</li>
+<li>Nguồn ngoài: liệt kê ở mục 5.</li>
+</ul>
+<p><strong>Lưu ý về nhánh:</strong> lúc 21:58 ngày 03/12, thư mục dự án được chuyển từ <code>main</code> sang <code>Huy</code> (<code>b7b7018</code>, cũ hơn <code>main</code>). GitHub Desktop đã tự cất các file chưa commit vào stash:</p>
+<ul>
+<li>stash &quot;On Huy&quot;: <code>Tong-hop-UC-theo-nhan-xet-hoi-dong.md/.html/.docx</code>, <code>Hoan-hang-va-dong-kiem.md</code>.</li>
+<li>stash &quot;On main&quot;: <code>Kiem-tra-11-UC/00-Tong-quan.md</code>, <code>01-UC-ADM-03.md</code>.</li>
+</ul>
+<p>Các file này <strong>không mất</strong>. Chuyển lại nhánh tương ứng trong GitHub Desktop thì sẽ được khôi phục. File <code>00-Tong-quan.md</code> đang có trên nhánh <code>Huy</code> là file rỗng.</p>
+<p>Ký hiệu loại việc: <strong>TL</strong> = sửa tài liệu (Report 3), <strong>TEST</strong> = sửa Report 5 hoặc thêm test, <strong>CODE</strong> = sửa code, <strong>CFG</strong> = cấu hình, <strong>QĐ</strong> = quyết định nghiệp vụ.</p>
+<h2 id="1-tom-tat-theo-uc">1. Tóm tắt theo UC</h2><div class="table-wrap"><table><thead><tr><th>UC</th><th>Có trong nhận xét?</th><th>Code so với đặc tả</th><th>Test trong code (chạy 03/12)</th><th>Số việc cần duyệt</th></tr></thead><tbody><tr><td>UC-ADM-03 Manage User Account Status</td><td>Không</td><td>Khớp; 1 lệch nhỏ (BR-UM-06)</td><td>Unit + Integration pass</td><td>6</td></tr><tr><td>UC-ADM-05 Manage Product Categories</td><td>Không</td><td>Khớp</td><td>Unit + Integration pass</td><td>4</td></tr><tr><td>UC-RC-02 Checkout and Place Retail Order</td><td><strong>Có</strong> (ý 10; ý 8 gián tiếp)</td><td>Các lỗi code trước đây đã sửa trên <code>main</code>; tài liệu còn 5 điểm</td><td>Unit + Integration pass</td><td>7</td></tr><tr><td>UC-AUTH-07 Reset Password</td><td>Không</td><td>Khớp đặc tả; thiếu 2 biện pháp an toàn mà OWASP khuyến nghị</td><td>Pass trên <code>main</code> (lỗi trên <code>Huy</code>, G7)</td><td>4</td></tr><tr><td>UC-AUTH-08 Verify Email OTP</td><td>Không</td><td>Khớp; OTP chỉ lưu trong bộ nhớ</td><td>Pass trên <code>main</code> (lỗi trên <code>Huy</code>, G7)</td><td>2</td></tr><tr><td>UC-CS-01 Resolve Complaint</td><td><strong>Có</strong> (ý 1, ý 6)</td><td>Ý 6 đã làm (UC-CS-02 mới); ý 1 chưa làm</td><td>Unit + Integration pass</td><td>3</td></tr><tr><td>UC-FIN-03 Process Refund</td><td><strong>Có</strong> (ý 1, 6, 8)</td><td>Code đã nhận hoàn tiền từ chấm dứt hợp đồng; đặc tả chưa ghi</td><td>Unit + Integration pass</td><td>4</td></tr><tr><td>UC-PS-01 Manage Platform Vouchers</td><td>Không</td><td>Khớp; 2 quy tắc chỉ có trong code</td><td>Unit pass; 1 integration lỗi, nghi do môi trường (X1)</td><td>3</td></tr><tr><td>UC-ADM-01 View Platform Dashboard</td><td>Không</td><td>Khớp; 2 điểm lệch nhỏ; thiếu hàng đợi việc của chính Administrator</td><td>Unit + Integration pass</td><td>4</td></tr><tr><td>UC-ADM-09 Manage Subscription Tiers</td><td>Không</td><td>Khớp; 3 giới hạn chỉ có trong code</td><td>Unit + Integration pass</td><td>2</td></tr><tr><td>UC-FIN-05 Manage Platform Fees</td><td>Không</td><td>Khớp; 1 message chỉ có trong code</td><td>Unit pass; 1 integration lỗi do hỏng mã hóa dữ liệu test (G6)</td><td>3</td></tr></tbody></table></div><p><strong>Tổng cộng: 50 việc cần duyệt.</strong> Gồm 42 việc theo UC ở trên, 7 việc chung (G1–G7) và 1 việc về test môi trường (X1, mục 3).</p>
+<p><strong>Áp dụng cho cả 11 UC (ý 10 của Hội đồng):</strong> Primary Actor viết lúc &quot;System Administrator&quot;, lúc &quot;Administrator&quot; (ADM-01, 03, 05, 09). Nhiều Postconditions chỉ mô tả luồng chính.</p>
+<h2 id="2-danh-sach-can-duyet">2. Danh sách cần duyệt</h2><h3 id="2-0-chung-cho-nhieu-uc">2.0 Chung cho nhiều UC</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="G1"><td class="item-id">G1</td><td>TL</td><td>Primary Actor của UC-ADM-01, 03, 05, 09 và §III.4.1.1 ghi &quot;System Administrator&quot;; §4.2, BR và các màn hình khác ghi &quot;Administrator&quot;</td><td>Thống nhất thành &quot;Administrator&quot;</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="G2"><td class="item-id">G2</td><td>TL</td><td>Postconditions của UC-ADM-03 và UC-ADM-05 chỉ mô tả trường hợp Suspend / Create</td><td>Viết đủ các kết quả (Suspend, Reactivate, Unlock; Create, Edit, Activate/Deactivate, Delete/Archive) và trường hợp thất bại</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="G3"><td class="item-id">G3</td><td>TEST</td><td>Round 2 và Round 3 của Report 5.1 và 5.2 đều để Pending cho mọi UC</td><td>Xác nhận nhóm có chạy Round 2/3 không. Nếu không thì ghi &quot;N/A&quot; và lý do để Hội đồng không hỏi</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="G4"><td class="item-id">G4</td><td>TEST</td><td>Report 5.2 không ghi biến <code>AGRISUSTAIN_TEST_SQL_SERVER</code>. Không đặt biến này thì các integration test SQL/HTTP bị <strong>Skip</strong> chứ không báo lỗi</td><td>Thêm vào phần môi trường test của Report 5.2 và README test</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="G5"><td class="item-id">G5</td><td>CFG</td><td><code>appsettings.Development.json</code> trỏ tới <code>Server=localhost</code>, <code>sa</code>/<code>123</code>, nhưng máy này chỉ có LocalDB. API không chạy được để test màn hình</td><td>Đổi chuỗi kết nối local sang <code>(localdb)\MSSQLLocalDB</code> (chỉ máy này, không commit), hoặc cài SQL Server</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G5">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="G6"><td class="item-id">G6</td><td>CODE</td><td>Trên <code>main</code>, file <code>tests/Integration/UseCaseApi/ApiHost.cs</code> bị lỗi mã hóa tiếng Việt từ lần merge gần nhất (ví dụ &quot;Hà Nội&quot; thành &quot;HĂ  Ná»™i&quot;, &quot;Cải bó xôi&quot; thành &quot;Cáº£i bĂ³ xĂ´i&quot;). Đây là file duy nhất bị lỗi trong repo</td><td>Khôi phục các chuỗi tiếng Việt về UTF-8 đúng (lấy lại từ bản trên nhánh <code>Huy</code>)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G6">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="G7"><td class="item-id">G7</td><td>TEST</td><td>Trên nhánh <code>Huy</code>, toàn bộ integration test HTTP của UC-AUTH-07/08 (và test MSG-UM-11 của UC-ADM-03) trả lỗi 500, vì test host thiếu đăng ký <code>IRefreshTokenService</code>. <code>main</code> đã sửa</td><td>Không cần sửa nếu nhóm lấy <code>main</code> làm bản chính; nếu tiếp tục làm trên <code>Huy</code> thì cần merge <code>main</code> vào</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho G7">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-1-uc-adm-03-manage-user-account-status">2.1 UC-ADM-03 Manage User Account Status</h3><p>Chi tiết trong <code>01-UC-ADM-03.md</code>, đang nằm ở stash &quot;On main&quot;.</p>
+<div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="A1"><td class="item-id">A1</td><td>TL</td><td>BR-UM-06 ghi tạm ngưng chặn phiên &quot;immediately&quot;, nhưng access token chỉ bị chặn sau tối đa <strong>10 giây</strong> (cache, <code>Program.cs:335-345</code>)</td><td>Sửa BR-UM-06 thành &quot;trong vòng 10 giây&quot; (hoặc sửa code xóa cache khi tạm ngưng)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho A1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="A2"><td class="item-id">A2</td><td>TL</td><td>Màn hình có 2 thông báo không nằm trong danh sách message: tài khoản của chính mình; tài khoản staff/Admin chỉ xem</td><td>Thêm MSG-UM-15, MSG-UM-16 vào Report 3; sửa câu cho staff để nói rõ vẫn Mở khóa được khi đang bị khóa</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho A2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="A3"><td class="item-id">A3</td><td>CFG/TEST</td><td>TC-SEC-004 ghi địa chỉ hỗ trợ <code>support@agrisustain.vn</code>, nhưng <code>Support__Email</code> trong <code>.env</code> để trống, nên hệ thống dùng địa chỉ gửi Gmail</td><td>Bạn cho biết địa chỉ thật, mình điền cấu hình hoặc sửa TC</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho A3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="A4"><td class="item-id">A4</td><td>TEST</td><td>Report 5.3 không có system test cho UC-ADM-03</td><td>Thêm workflow khoảng 6 TC: tạm ngưng → đăng nhập bị chặn → phiên cũ bị từ chối → kích hoạt lại → khóa 5 lần sai → Admin mở khóa</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho A4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="A5"><td class="item-id">A5</td><td>CODE</td><td>BR-UM-04 tính độ dài 500 ký tự <strong>sau khi trim</strong>, nhưng validator tính trước khi trim</td><td>Sửa 1 dòng trong <code>AccountActionValidator</code> và thêm 1 unit test</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho A5">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="A6"><td class="item-id">A6</td><td>TEST</td><td>Report 5.1: UTC-ADM03-48 đến 51 vẫn ghi Pending, dù test đã có trong code và pass</td><td>Cập nhật Round 1 = Passed, ngày 03/12/2026</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho A6">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-2-uc-adm-05-manage-product-categories">2.2 UC-ADM-05 Manage Product Categories</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="C1"><td class="item-id">C1</td><td>TL</td><td>Luồng của UC không nhắc BR-CAT-05: lưu trữ danh mục thì kết thúc chính sách phí theo danh mục đó (code đã làm: <code>EndCategoryFeePoliciesAsync</code>)</td><td>Thêm tham chiếu BR-CAT-05 vào AF Delete</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho C1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="C2"><td class="item-id">C2</td><td>TEST</td><td>Report 5.1: phần thống kê ghi Round 1 = 25 Passed / 0 Pending, nhưng 3 dòng UTC-ADM05-26 đến 28 ghi Pending. #26 đã có unit test; #27, #28 đã có trong integration test (<code>SqlUseCaseTests</code>) và đều pass</td><td>Cập nhật 3 dòng thành Passed (ghi #27, #28 là kiểm tra mức SQL) và sửa ô thống kê</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho C2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="C3"><td class="item-id">C3</td><td>QĐ/CODE</td><td>BR-CAT-01 yêu cầu sắp xếp tên theo bảng chữ cái, nhưng cột <code>CategoryName</code> dùng collation <code>SQL_Latin1_General_CP1_CI_AS</code>, không đúng thứ tự tiếng Việt (ví dụ chữ &quot;Đ&quot; có thể bị xếp sai chỗ)</td><td>(a) Đổi collation cột sang <code>Vietnamese_CI_AS</code>; (b) giữ nguyên và ghi là hạn chế. Đề xuất <strong>(b)</strong> vì danh mục ít, rủi ro thấp</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho C3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="C4"><td class="item-id">C4</td><td>TEST</td><td>Report 5.3 không có system test cho UC-ADM-05</td><td>(a) Thêm 3–4 TC: tạo → Farmer chọn được → ngừng hoạt động → Farmer không chọn được; (b) giữ nguyên</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho C4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-3-uc-rc-02-checkout-and-place-retail-order-co-trong-nhan-xet">2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)</h3><p><strong>Vấn đề theo nhận xét Hội đồng</strong></p>
+<ul>
+<li>Ý 10: UC có hai tên khác nhau trong cùng tài liệu.</li>
+<li>Ý 8 (pre-order): checkout đang chủ động loại dòng pre-order (<code>CheckoutService.cs:375</code>). Điều này chỉ cần sửa nếu nhóm mở pre-order cho khách lẻ; đề xuất trước đây là chỉ cho WholesaleBuyer.</li>
+</ul>
+<p><strong>Đã sửa trên <code>main</code>:</strong> đóng hộp xác nhận khi báo giá hết hạn hoặc giá/phí thay đổi; đưa khách về giỏ hàng khi gặp MSG88 (<code>checkout.html:1296-1304</code>). Đây là nguyên nhân hai case Failed ST-PUR-021 và ST-PUR-049 trong Report 5.3.</p>
+<div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="R1"><td class="item-id">R1</td><td>TL</td><td>§4.2 ghi &quot;Place Retail Order&quot;; §II.6.2 và Screen List ghi &quot;Checkout and Place Retail Order&quot;</td><td>Thống nhất thành &quot;Checkout and Place Retail Order&quot;</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="R2"><td class="item-id">R2</td><td>TL</td><td>Bước 7 dẫn &quot;(GBR-17)&quot; cho thời hạn của bảng tóm tắt, nhưng GBR-17 là quy tắc voucher. Không có BR nào ghi thời hạn 5 phút mà code đang dùng</td><td>Thêm BR mới &quot;báo giá có hiệu lực 5 phút&quot; và sửa tham chiếu</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="R3"><td class="item-id">R3</td><td>TL</td><td>§6.1.1 ghi phương thức thanh toán &quot;SePay (default) and VietQR&quot;; code và UC-RC-03 chỉ có SePay (VietQR chỉ là định dạng mã QR)</td><td>Sửa thành &quot;Chuyển khoản ngân hàng qua SePay (mã VietQR)&quot;</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="R4"><td class="item-id">R4</td><td>TL</td><td>GBR-16 và Postconditions không ghi thời hạn giữ hàng 15 phút (chỉ UC-RC-03 nhắc tới)</td><td>Ghi &quot;15 phút sau khi đặt&quot; vào GBR-16</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="R5"><td class="item-id">R5</td><td>TL</td><td>AF bước 11 (MSG-CO-04) không ghi hộp xác nhận có đóng hay không; code <code>main</code> đã đóng</td><td>Thêm &quot;đóng hộp xác nhận, hiện MSG-CO-04, tính lại bước 4–7&quot;</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R5">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="R6"><td class="item-id">R6</td><td>TL</td><td>Code có 4 hành vi chưa có trong đặc tả: lấy hàng theo FEFO; giá bán phải &gt; 0 và ≤ giá gốc; lỗi <code>POINT_POLICY_UNAVAILABLE</code>; cùng báo giá nhưng key mới vẫn trả đơn cũ (chi tiết trong <code>PurchaseFlow/Doi-chieu-UC-RC-02-dac-ta-va-code.md</code>)</td><td>Bổ sung vào GBR-13, DBR-23, DBR-32 và danh sách message</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R6">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="R7"><td class="item-id">R7</td><td>TEST</td><td>Report 5.3: ST-PUR-021 và ST-PUR-049 vẫn ghi Failed dù code <code>main</code> đã sửa</td><td>Chạy lại 2 case trên <code>main</code> rồi cập nhật kết quả. Cần làm G5 trước để chạy được giao diện</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho R7">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-4-uc-auth-07-reset-password">2.4 UC-AUTH-07 Reset Password</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="P1"><td class="item-id">P1</td><td>QĐ/CODE</td><td>Đặt lại mật khẩu xong, các phiên đăng nhập cũ (refresh token) <strong>không bị thu hồi</strong> (<code>PasswordResetService.cs:205-222</code>). OWASP khuyến nghị buộc đăng nhập lại sau khi đổi mật khẩu. Report 3 không nói gì</td><td>Thu hồi mọi refresh token của tài khoản sau khi đặt lại; thêm vào BR-OTP-03 và một test</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho P1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="P2"><td class="item-id">P2</td><td>QĐ/CODE</td><td>Không gửi email báo &quot;mật khẩu đã được thay đổi&quot;. OWASP khuyến nghị gửi thông báo này (không kèm mật khẩu)</td><td>Thêm email thông báo; ghi vào UC-AUTH-07 bước 7</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho P2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="P3"><td class="item-id">P3</td><td>QĐ</td><td>Đặt lại mật khẩu không xóa khóa tạm thời do đăng nhập sai (BR-UM-09). Người dùng vừa đặt lại vẫn phải chờ hết 15 phút</td><td>(a) Xóa khóa tạm sau khi đặt lại thành công; (b) giữ nguyên và ghi rõ vào UC. Đề xuất <strong>(a)</strong></td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho P3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="P4"><td class="item-id">P4</td><td>TEST</td><td>Report 5.2 có 13 TC cho UC-AUTH-07 nhưng chưa có TC nào cho P1–P3 (nếu P1–P3 được duyệt)</td><td>Thêm TC tương ứng khi làm P1–P3. Integration test hiện có pass trên <code>main</code> (lỗi trên <code>Huy</code> xem G7)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho P4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-5-uc-auth-08-verify-email-otp">2.5 UC-AUTH-08 Verify Email OTP</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="O1"><td class="item-id">O1</td><td>QĐ/TL</td><td>Mã OTP và phiên đặt lại mật khẩu chỉ lưu <strong>trong bộ nhớ</strong> (<code>InMemoryOtpChallengeStore</code>, đăng ký trong <code>Program.cs:184</code>). Khởi động lại API là mất hết mã đang chờ, và không chạy được nhiều instance. Report 3 không ghi</td><td>(a) Ghi vào Report 3 như một hạn chế đã biết (đủ cho đồ án); (b) chuyển sang lưu trong DB. Đề xuất <strong>(a)</strong></td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho O1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="O2"><td class="item-id">O2</td><td>TL</td><td>NIST SP 800-63B không coi email là kênh xác thực ngoài băng (out-of-band). AgriSustain chỉ dùng OTP email để <strong>xác minh quyền sở hữu email</strong>, không dùng làm yếu tố đăng nhập</td><td>Thêm một câu vào UC-AUTH-08 để phân biệt, tránh bị hỏi</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho O2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-6-uc-cs-01-resolve-complaint-co-trong-nhan-xet">2.6 UC-CS-01 Resolve Complaint (có trong nhận xét)</h3><p><strong>Đã làm sau nhận xét:</strong> Report 3 đã có UC-WB-06 Terminate Offtake Contract và UC-CS-02 Resolve Contract Termination Request. Code <code>main</code> có <code>OfftakeTerminationService</code>, <code>OfftakeReviewService</code> và bảng <code>ContractTerminationReview</code> (ý 6).</p>
+<p><strong>Chưa làm:</strong> ý 1, khách từ chối nhận hàng lỗi ngay khi giao. Report 3 và code đều không có trạng thái hay luồng &quot;từ chối nhận&quot;.</p>
+<div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="S1"><td class="item-id">S1</td><td>QĐ</td><td>Ý 1 chưa được xử lý ở đâu cả</td><td>Làm theo phương án đã đề xuất trong báo cáo nhận xét: UC-RC-08 Confirm or Refuse Delivery; khiếu nại loại &quot;Refused at delivery&quot; vào UC-CS-01 không cần chờ Delivered; hoàn 100% khi lỗi người bán, trừ phí ship hai chiều khi lý do của khách; không tự cộng lại tồn kho</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho S1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="S2"><td class="item-id">S2</td><td>TL</td><td>UC-CS-01 và UC-CS-02 cùng actor Customer Support, nhưng UC-CS-01 không nói rõ ranh giới với UC-CS-02</td><td>Thêm một câu vào Preconditions của UC-CS-01: yêu cầu chấm dứt hợp đồng B2B được xử lý ở UC-CS-02</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho S2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="S3"><td class="item-id">S3</td><td>TEST</td><td>Report 5.3 sheet Order_Refund 75/75 Passed, nhưng là bản 27/11, trước khi <code>main</code> thay đổi <code>ComplaintResolutionService</code> và thêm <code>CustomerComplaintService</code></td><td>Chạy lại Order_Refund trên <code>main</code> (cần G5)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho S3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-7-uc-fin-03-process-refund-co-trong-nhan-xet">2.7 UC-FIN-03 Process Refund (có trong nhận xét)</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="F1"><td class="item-id">F1</td><td>TL</td><td>Description và Normal Flow chỉ nói &quot;complaint refund to the RetailCustomer&quot;. Trên <code>main</code>, Refund Processing còn nhận hoàn tiền từ chấm dứt hợp đồng B2B (cọc/tạm ứng cho WholesaleBuyer, <code>RefundRepository.cs</code>, <code>OfftakeTermination.cs</code>). AF bước 3 lại nhắc WholesaleBuyer và &quot;rejected seller order&quot; (thuộc UC-FIN-09)</td><td>Viết lại Description và bước 4: nguồn hoàn tiền gồm (1) quyết định khiếu nại UC-CS-01, (2) quyết định chấm dứt UC-CS-02 hoặc chấm dứt theo thỏa thuận UC-WB-06; bỏ &quot;rejected seller order&quot; vì thuộc UC-FIN-09</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho F1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="F2"><td class="item-id">F2</td><td>QĐ</td><td>Ý 1 (từ chối nhận) và ý 8 (hoàn cọc pre-order) sẽ tạo thêm nguồn hoàn tiền mới cho UC này</td><td>Chờ quyết định S1 và quyết định pre-order (UC-FAR-12, UC-WB-04)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho F2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="F3"><td class="item-id">F3</td><td>TL</td><td>Bước 9 đóng &quot;linked complaint&quot; nhưng không nói gì với yêu cầu chấm dứt hợp đồng khi hoàn tiền xong</td><td>Thêm: hoàn tiền chấm dứt thành công thì cập nhật trạng thái quyết toán của yêu cầu chấm dứt (<code>FinanceStatus</code>)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho F3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="F4"><td class="item-id">F4</td><td>TEST</td><td>5.1 (20 TC) và 5.2 (15 TC) chưa có TC nào cho hoàn tiền từ chấm dứt hợp đồng</td><td>Thêm TC cho nguồn hoàn tiền B2B</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho F4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-8-uc-ps-01-manage-platform-vouchers">2.8 UC-PS-01 Manage Platform Vouchers</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="V1"><td class="item-id">V1</td><td>TL</td><td>Code giới hạn tên voucher ≤ 150 ký tự, mô tả ≤ 500 ký tự (<code>SaveVoucherRequestValidator</code>); BR-PV không ghi</td><td>Bổ sung vào BR-PV-01 hoặc §III màn hình voucher</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho V1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="V2"><td class="item-id">V2</td><td>TL</td><td>BR-PV-04 cấm ngày bắt đầu trong quá khứ; code cho phép lệch <strong>1 phút</strong> (tránh lỗi do thời gian gửi request). BR-PV-06 ghi Expired/Exhausted &quot;set by the system, scheduled&quot;, nhưng code tính trạng thái khi đọc dữ liệu, không có job</td><td>Ghi rõ dung sai 1 phút; sửa BR-PV-06 thành &quot;trạng thái được tính theo thời gian và số lượt khi hiển thị&quot;</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho V2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="V3"><td class="item-id">V3</td><td>TEST</td><td>UTC-PS01-24 (mã voucher đã xóa không được dùng lại) vẫn Pending, chưa có test tự động. Code đã xử lý bằng cách tìm mã cũ trong lịch sử audit (<code>VoucherRepository.cs:108-128</code>)</td><td>Viết thêm 1 unit test cho #24</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho V3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-9-uc-adm-01-view-platform-dashboard-and-pending-work">2.9 UC-ADM-01 View Platform Dashboard and Pending Work</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="D1"><td class="item-id">D1</td><td>TL</td><td>BR-DB-02 định nghĩa tỷ lệ hủy là seller order &quot;Cancelled&quot;; code tính cả &quot;Rejected&quot; (Farmer từ chối) (<code>PlatformDashboardRepository.cs:16</code>)</td><td>Sửa BR-DB-02: Cancelled hoặc Rejected</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho D1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="D2"><td class="item-id">D2</td><td>TL</td><td>Bước 3 ghi &quot;without pagination&quot;; code chỉ trả tối đa <strong>200</strong> dòng việc chờ, phần tóm tắt vẫn đếm đủ</td><td>Ghi giới hạn 200 dòng vào bước 3</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho D2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="D3"><td class="item-id">D3</td><td>QĐ/CODE</td><td>BR-DB-03 chỉ có 4 hàng đợi (KYC, sản phẩm, khiếu nại, hoàn tiền). Không có hàng đợi của <strong>chính Administrator</strong> (duyệt chính sách phí, UC-FIN-05 bước 8, màn <code>fee-approvals.html</code>), cũng không có yêu cầu chấm dứt hợp đồng chờ Customer Support (UC-CS-02) và hoàn tiền bị từ chối đơn chờ Finance (UC-FIN-09)</td><td>Thêm 3 hàng đợi này vào dashboard và BR-DB-03</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho D3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="D4"><td class="item-id">D4</td><td>TEST</td><td>Report 5.3 không có system test cho UC-ADM-01; 5.1 chỉ có 9 TC, 5.2 có 5 TC</td><td>(a) Thêm TC cho công thức KPI có số liệu mẫu; (b) giữ nguyên</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho D4">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-10-uc-adm-09-manage-subscription-tiers">2.10 UC-ADM-09 Manage Subscription Tiers</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="T1"><td class="item-id">T1</td><td>TL</td><td>Code có 3 giới hạn mà BR-ST-01 không ghi: thời hạn ≤ <strong>3650 ngày</strong>; giá &lt; <strong>10 tỷ đồng</strong>; giá phải là <strong>số nguyên VNĐ</strong> (<code>SubscriptionTierValidator</code>)</td><td>Bổ sung 3 giới hạn này vào BR-ST-01</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho T1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="T2"><td class="item-id">T2</td><td>TEST</td><td>Report 5.2 chỉ có 4 TC; chưa có TC kiểm tra &quot;gói đang có người mua giữ nguyên điều khoản khi sửa gói&quot; (BR-ST-03) ở mức SQL</td><td>Thêm 1 integration test cho BR-ST-03</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho T2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h3 id="2-11-uc-fin-05-manage-platform-fees">2.11 UC-FIN-05 Manage Platform Fees</h3><div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="E1"><td class="item-id">E1</td><td>TL</td><td>Code dùng message <code>MSG-FEE-01</code> khi &quot;Lưu nháp&quot;; Report 3 không có message này</td><td>Thêm MSG-FEE-01 vào danh sách message</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho E1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="E2"><td class="item-id">E2</td><td>TL</td><td>Bước 9 ghi hệ thống &quot;tự động chuyển&quot; Scheduled → Active và bản cũ → Expired; code tính trạng thái theo ngày hiệu lực khi đọc (<code>PlatformFees.cs:105-116</code>), không có job</td><td>Sửa câu chữ bước 9 cho đúng cách làm</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho E2">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr><tr data-id="E3"><td class="item-id">E3</td><td>TL/QĐ</td><td>BR-FEE-06 ghi thuế khấu trừ &quot;VAT 1% + PIT 0.5%, Decree 117/2025/ND-CP&quot;. Nghị định 117/2025 có hiệu lực từ 01/07/2025 và quy định sàn có chức năng thanh toán phải khấu trừ thuế theo tỷ lệ trên doanh thu (Điều 5 khoản 2). Mình <strong>chưa xác nhận được</strong> con số 1% / 0,5% từ văn bản gốc, và có nguồn nói đã có văn bản sửa đổi năm 2026</td><td>Nhóm đối chiếu Điều 5 khoản 2 trên Thư viện Pháp luật trước khi bảo vệ; giữ nguyên nếu đúng</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho E3">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h2 id="3-ket-qua-chay-test-trong-code-03-12-2026">3. Kết quả chạy test trong code (03/12/2026)</h2><p>Chạy trên bản checkout <code>main</code> (<code>c5d22b7</code>), với <code>AGRISUSTAIN_TEST_SQL_SERVER=(localdb)\MSSQLLocalDB</code>. Integration test tự tạo database riêng, không động vào DB <code>AgriSustain</code>.</p>
+<div class="table-wrap"><table><thead><tr><th>Bộ test</th><th>Tổng</th><th>Pass</th><th>Lỗi</th><th>Lỗi thuộc 11 UC</th></tr></thead><tbody><tr><td>Unit (<code>tests/Unit</code>)</td><td>1307</td><td>1281</td><td>26</td><td><strong>0</strong>. 26 lỗi thuộc hợp đồng bao tiêu (UC-FAR-08, UC-WB-05/06), đơn sỉ (UC-WB-03) và mùa vụ (UC-FAR-01)</td></tr><tr><td>Integration (<code>tests/Integration</code>)</td><td>495</td><td>472</td><td>23</td><td>2 test, cả hai nhiều khả năng <strong>không phải lỗi nghiệp vụ</strong> (bảng dưới)</td></tr></tbody></table></div><p>Đếm unit test theo tên trên <code>main</code>, tất cả đều pass: ADM-03 40, ADM-05 39, RC-02 56, AUTH-07 14, AUTH-08 40, CS-01 27, FIN-03 20, PS-01 35, ADM-01 9, ADM-09 16, FIN-05 35.</p>
+<p><strong>Integration test lỗi liên quan 11 UC</strong></p>
+<div class="table-wrap"><table><thead><tr><th>Test</th><th>UC</th><th>Nguyên nhân</th><th>Việc cần duyệt</th></tr></thead><tbody><tr><td>IT-FIN05-03 &quot;A completed partial refund reverses the refunded share of the fees&quot;</td><td>FIN-05, FIN-03</td><td>Test tìm sản phẩm <code>&quot;Cà chua&quot;</code>, nhưng dữ liệu mẫu trong <code>ApiHost.cs</code> đã bị hỏng mã hóa thành <code>&quot;CĂ  chua&quot;</code>, nên <code>Single(...)</code> không tìm thấy. <strong>Do lỗi G6, không phải lỗi nghiệp vụ</strong></td><td>Sửa G6 rồi chạy lại</td></tr><tr><td>IT-PS01-15 &quot;A voucher deactivated while the order awaits payment keeps its discount&quot;</td><td>PS-01 (phụ thuộc thanh toán SePay)</td><td>Đơn vẫn ở PendingPayment sau webhook SePay. Cùng lúc có 4 test webhook SePay khác cũng lỗi, có test trả 401 Unauthorized. File <code>.env</code> trên máy có <code>Payment__SePay__WebhookApiKey</code> và số tài khoản thật, và <code>Program.cs:38</code> nạp <code>.env</code>; nhiều khả năng các giá trị này ghi đè khóa test <code>sepay-test-key</code>. <strong>Chưa xác nhận</strong></td><td>X1 bên dưới</td></tr><tr><td>IT UC-AUTH-03 #02 (ngoài 11 UC)</td><td>AUTH-03</td><td>Cũng do lỗi mã hóa G6 (địa chỉ &quot;Hà Nội&quot;)</td><td>Sửa G6</td></tr></tbody></table></div><p>Integration test của UC-AUTH-07 và UC-AUTH-08 <strong>pass trên <code>main</code></strong>. Lỗi 500 ở lần chạy trước chỉ xảy ra trên nhánh <code>Huy</code> (G7).</p>
+<div class="table-wrap"><table class="approval"><thead><tr><th>#</th><th>Loại</th><th>Vấn đề</th><th>Đề xuất</th><th class="col-decision">Duyệt</th></tr></thead><tbody><tr data-id="X1"><td class="item-id">X1</td><td>TEST</td><td>5 integration test webhook SePay (gồm IT-PS01-15) lỗi trên máy này, nghi do <code>.env</code> cục bộ ghi đè cấu hình test</td><td>Chạy lại các test này ở môi trường không có <code>.env</code> (hoặc tạm đổi tên <code>.env</code>) để xác nhận. Nếu vẫn lỗi thì là lỗi thật trong thay đổi SePay trên <code>main</code> (6 file, khoảng 690 dòng)</td><td class="decision">
+              <div class="btns" role="group" aria-label="Quyết định cho X1">
+                <button type="button" class="b-ok" data-v="approve">Duyệt</button>
+                <button type="button" class="b-no" data-v="reject">Từ chối</button>
+                <button type="button" class="b-other" data-v="other">Khác</button>
+              </div>
+              <textarea class="note" rows="2" placeholder="Ghi lựa chọn hoặc ghi chú…" hidden></textarea>
+            </td></tr></tbody></table></div><h2 id="4-doi-chieu-report-5-tai-lieu-test">4. Đối chiếu Report 5 (tài liệu test)</h2><div class="table-wrap"><table><thead><tr><th>UC</th><th>5.1 Unit (TC / Round 1)</th><th>5.2 Integration (TC / Round 1)</th><th>5.3 System</th><th>5.4 NFR</th></tr></thead><tbody><tr><td>UC-ADM-03</td><td>51 / 47 Passed, 4 Pending (#48–51, đã có test và pass)</td><td>17 / 17 Passed</td><td>Không có</td><td>TC-SEC-003, TC-SEC-004</td></tr><tr><td>UC-ADM-05</td><td>28 / 25 Passed, 3 Pending (#26–28, đã có test)</td><td>17 / 17 Passed</td><td>Không có</td><td>Không</td></tr><tr><td>UC-RC-02</td><td>52 / 52 Passed</td><td>25 / 25 Passed</td><td>WF-Retail-Purchase: 55 Passed, 3 Failed (ST-PUR-021, 049 thuộc RC-02, đã sửa code; ST-PUR-035 thuộc RC-01)</td><td>TC-SEC-016 (SePay)</td></tr><tr><td>UC-AUTH-07</td><td>20 / 20 Passed</td><td>13 / 13 Passed</td><td>Không có workflow riêng</td><td>TC-SEC-017, TC-SEC-018 (mật khẩu)</td></tr><tr><td>UC-AUTH-08</td><td>22 / 22 Passed</td><td>11 / 11 Passed</td><td>Farmer_B2B_KYC: ST-FR-KYC-003</td><td>TC-SEC-014, TC-SEC-015</td></tr><tr><td>UC-CS-01</td><td>26 / 26 Passed</td><td>11 / 11 Passed</td><td>Order_Refund: 75 / 75 Passed (bản 27/11)</td><td>Không</td></tr><tr><td>UC-FIN-03</td><td>20 / 20 Passed</td><td>15 / 15 Passed</td><td>Order_Refund</td><td>TC-SEC-019 (che số tài khoản)</td></tr><tr><td>UC-PS-01</td><td>24 / 23 Passed, 1 Pending (#24, chưa có test)</td><td>16 / 16 Passed</td><td>Không có</td><td>Không</td></tr><tr><td>UC-ADM-01</td><td>9 / 9 Passed</td><td>5 / 5 Passed</td><td>Không có</td><td>Không</td></tr><tr><td>UC-ADM-09</td><td>16 / 16 Passed</td><td>4 / 4 Passed</td><td>Không có</td><td>Không</td></tr><tr><td>UC-FIN-05</td><td>27 / 27 Passed</td><td>4 / 4 Passed</td><td>Không có</td><td>Không</td></tr></tbody></table></div><h2 id="5-nguon-tham-khao-ben-ngoai">5. Nguồn tham khảo bên ngoài</h2><div class="table-wrap"><table><thead><tr><th>UC</th><th>Nguồn</th><th>Điểm dùng để đối chiếu</th></tr></thead><tbody><tr><td>ADM-03</td><td>OWASP WSTG, Testing for Weak Lock Out Mechanism</td><td>Ngưỡng khóa 5–10 lần; Administrator mở khóa thủ công là cách an toàn nhất</td></tr><tr><td>ADM-03</td><td>Microsoft security baseline; TechTarget</td><td>10 lần / 15 phút; ngưỡng 3–10 lần, khóa 15–30 phút là thông dụng</td></tr><tr><td>ADM-03, AUTH-07</td><td>NIST SP 800-63B-4 (07/2025)</td><td>Bắt buộc giới hạn số lần xác thực sai; nên có cách chống khóa ác ý</td></tr><tr><td>ADM-03</td><td>Shopee Blog, tài khoản bị khóa</td><td>Thông báo khi đăng nhập; có kênh kháng nghị</td></tr><tr><td>AUTH-07</td><td>OWASP Forgot Password Cheat Sheet</td><td>Token dùng một lần; thông báo cho chủ tài khoản khi mật khẩu đổi; buộc xác thực lại sau khi đổi mật khẩu</td></tr><tr><td>AUTH-08</td><td>NIST SP 800-63B (thảo luận OWASP ASVS #1046)</td><td>Email không được dùng làm kênh xác thực ngoài băng; chỉ dùng để xác minh email</td></tr><tr><td>ADM-09</td><td>Stripe docs; Ghost; Heights</td><td>Đổi giá gói chỉ áp dụng cho người đăng ký mới; người cũ giữ giá cũ (khớp BR-ST-03)</td></tr><tr><td>PS-01</td><td>Shopee (hướng dẫn tạo mã giảm giá cho người bán)</td><td>Các trường: loại giảm, mức giảm, đơn tối thiểu, tổng lượt, lượt mỗi người mua (khớp BR-PV-02/03)</td></tr><tr><td>FIN-05</td><td>Nghị định 117/2025/NĐ-CP (MISA, EY, VCCI)</td><td>Sàn có chức năng thanh toán khấu trừ thuế thay hộ kinh doanh từ 01/07/2025, theo tỷ lệ trên doanh thu mỗi giao dịch</td></tr><tr><td>CS-01, FIN-03</td><td>Shopee Đồng kiểm; Luật BVQLNTD 2023</td><td>Dùng cho phương án ý 1 (đã dẫn trong báo cáo nhận xét)</td></tr></tbody></table></div><p>Đường dẫn:</p>
+<ul>
+<li><a href="https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/04-Authentication_Testing/03-Testing_for_Weak_Lock_Out_Mechanism">https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/04-Authentication_Testing/03-Testing_for_Weak_Lock_Out_Mechanism</a></li>
+<li><a href="https://techcommunity.microsoft.com/blog/microsoft-security-baselines/configuring-account-lockout/701040">https://techcommunity.microsoft.com/blog/microsoft-security-baselines/configuring-account-lockout/701040</a></li>
+<li><a href="https://www.techtarget.com/searchsecurity/tip/Account-lockout-policy-Setup-and-best-practices-explained">https://www.techtarget.com/searchsecurity/tip/Account-lockout-policy-Setup-and-best-practices-explained</a></li>
+<li><a href="https://pages.nist.gov/800-63-4/sp800-63b/authenticators">https://pages.nist.gov/800-63-4/sp800-63b/authenticators</a></li>
+<li><a href="https://github.com/OWASP/ASVS/issues/1046">https://github.com/OWASP/ASVS/issues/1046</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html">https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html</a></li>
+<li><a href="https://shopee.vn/blog/tai-khoan-shopee-bi-khoa/">https://shopee.vn/blog/tai-khoan-shopee-bi-khoa/</a></li>
+<li><a href="https://docs.stripe.com/billing/subscriptions/change-price">https://docs.stripe.com/billing/subscriptions/change-price</a></li>
+<li><a href="https://forum.ghost.org/t/grandfathered-pricing-strategy-looking-for-experience-advice/59739">https://forum.ghost.org/t/grandfathered-pricing-strategy-looking-for-experience-advice/59739</a></li>
+<li><a href="https://ghn.vn/blogs/tip-ban-hang/bat-mi-cach-tao-ma-giam-gia-tren-shopee-tang-ty-le-chot-don">https://ghn.vn/blogs/tip-ban-hang/bat-mi-cach-tao-ma-giam-gia-tren-shopee-tang-ty-le-chot-don</a></li>
+<li><a href="https://amis.misa.vn/228691/moi-nghi-dinh-117-2025/">https://amis.misa.vn/228691/moi-nghi-dinh-117-2025/</a></li>
+<li><a href="https://www.ey.com/vi_vn/technical/tax/tax-and-law-updates/tin-nhanh-tu-van-thue-nhan-su-thang-6-nam-2025-nghi-dinh-117-ve-quan-ly-thue-doi-voi-hoat-dong-kinh-doanh-tren-nen-tang-thuong-mai-dien-tu-nen-tang-so">https://www.ey.com/vi_vn/technical/tax/tax-and-law-updates/tin-nhanh-tu-van-thue-nhan-su-thang-6-nam-2025-nghi-dinh-117-ve-quan-ly-thue-doi-voi-hoat-dong-kinh-doanh-tren-nen-tang-thuong-mai-dien-tu-nen-tang-so</a></li>
+<li><a href="https://vcci.com.vn/tin-tuc/san-giao-dich-thuong-mai-dien-tu-nop-thue-thay-cho-ho-kinh-doanh-tu-ngay-1-7">https://vcci.com.vn/tin-tuc/san-giao-dich-thuong-mai-dien-tu-nop-thue-thay-cho-ho-kinh-doanh-tu-ngay-1-7</a></li>
+</ul>
+<h2 id="6-nhung-gi-chua-lam-va-ly-do">6. Những gì chưa làm và lý do</h2><div class="table-wrap"><table><thead><tr><th>Việc</th><th>Lý do</th></tr></thead><tbody><tr><td>Chưa sửa Report 3, Report 5, code hay cấu hình</td><td>Mọi thay đổi chờ bạn duyệt</td></tr><tr><td>Chưa chạy lại system test (Report 5.3) trên giao diện</td><td>API không kết nối được DB trên máy này (G5)</td></tr><tr><td>Chưa đọc Report 4 (thiết kế)</td><td>Không nằm trong yêu cầu; file 36 MB</td></tr><tr><td>Chưa khôi phục các file trong stash GitHub Desktop</td><td>Khôi phục trên nhánh <code>Huy</code> có thể xung đột khi bạn chuyển nhánh trong GitHub Desktop; nên để bạn tự chuyển nhánh</td></tr></tbody></table></div></main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const ITEMS = [{"id":"G1","type":"TL","section":"2.0 Chung cho nhiều UC","issue":"Primary Actor của UC-ADM-01, 03, 05, 09 và §III.4.1.1 ghi \"System Administrator\"; §4.2, BR và các màn hình khác ghi \"Administrator\"","proposal":"Thống nhất thành \"Administrator\""},{"id":"G2","type":"TL","section":"2.0 Chung cho nhiều UC","issue":"Postconditions của UC-ADM-03 và UC-ADM-05 chỉ mô tả trường hợp Suspend / Create","proposal":"Viết đủ các kết quả (Suspend, Reactivate, Unlock; Create, Edit, Activate/Deactivate, Delete/Archive) và trường hợp thất bại"},{"id":"G3","type":"TEST","section":"2.0 Chung cho nhiều UC","issue":"Round 2 và Round 3 của Report 5.1 và 5.2 đều để Pending cho mọi UC","proposal":"Xác nhận nhóm có chạy Round 2/3 không. Nếu không thì ghi \"N/A\" và lý do để Hội đồng không hỏi"},{"id":"G4","type":"TEST","section":"2.0 Chung cho nhiều UC","issue":"Report 5.2 không ghi biến AGRISUSTAIN_TEST_SQL_SERVER. Không đặt biến này thì các integration test SQL/HTTP bị **Skip** chứ không báo lỗi","proposal":"Thêm vào phần môi trường test của Report 5.2 và README test"},{"id":"G5","type":"CFG","section":"2.0 Chung cho nhiều UC","issue":"appsettings.Development.json trỏ tới Server=localhost, sa/123, nhưng máy này chỉ có LocalDB. API không chạy được để test màn hình","proposal":"Đổi chuỗi kết nối local sang (localdb)\\MSSQLLocalDB (chỉ máy này, không commit), hoặc cài SQL Server"},{"id":"G6","type":"CODE","section":"2.0 Chung cho nhiều UC","issue":"Trên main, file tests/Integration/UseCaseApi/ApiHost.cs bị lỗi mã hóa tiếng Việt từ lần merge gần nhất (ví dụ \"Hà Nội\" thành \"HĂ  Ná»™i\", \"Cải bó xôi\" thành \"Cáº£i bĂ³ xĂ´i\"). Đây là file duy nhất bị lỗi trong repo","proposal":"Khôi phục các chuỗi tiếng Việt về UTF-8 đúng (lấy lại từ bản trên nhánh Huy)"},{"id":"G7","type":"TEST","section":"2.0 Chung cho nhiều UC","issue":"Trên nhánh Huy, toàn bộ integration test HTTP của UC-AUTH-07/08 (và test MSG-UM-11 của UC-ADM-03) trả lỗi 500, vì test host thiếu đăng ký IRefreshTokenService. main đã sửa","proposal":"Không cần sửa nếu nhóm lấy main làm bản chính; nếu tiếp tục làm trên Huy thì cần merge main vào"},{"id":"A1","type":"TL","section":"2.1 UC-ADM-03 Manage User Account Status","issue":"BR-UM-06 ghi tạm ngưng chặn phiên \"immediately\", nhưng access token chỉ bị chặn sau tối đa **10 giây** (cache, Program.cs:335-345)","proposal":"Sửa BR-UM-06 thành \"trong vòng 10 giây\" (hoặc sửa code xóa cache khi tạm ngưng)"},{"id":"A2","type":"TL","section":"2.1 UC-ADM-03 Manage User Account Status","issue":"Màn hình có 2 thông báo không nằm trong danh sách message: tài khoản của chính mình; tài khoản staff/Admin chỉ xem","proposal":"Thêm MSG-UM-15, MSG-UM-16 vào Report 3; sửa câu cho staff để nói rõ vẫn Mở khóa được khi đang bị khóa"},{"id":"A3","type":"CFG/TEST","section":"2.1 UC-ADM-03 Manage User Account Status","issue":"TC-SEC-004 ghi địa chỉ hỗ trợ support@agrisustain.vn, nhưng Support__Email trong .env để trống, nên hệ thống dùng địa chỉ gửi Gmail","proposal":"Bạn cho biết địa chỉ thật, mình điền cấu hình hoặc sửa TC"},{"id":"A4","type":"TEST","section":"2.1 UC-ADM-03 Manage User Account Status","issue":"Report 5.3 không có system test cho UC-ADM-03","proposal":"Thêm workflow khoảng 6 TC: tạm ngưng → đăng nhập bị chặn → phiên cũ bị từ chối → kích hoạt lại → khóa 5 lần sai → Admin mở khóa"},{"id":"A5","type":"CODE","section":"2.1 UC-ADM-03 Manage User Account Status","issue":"BR-UM-04 tính độ dài 500 ký tự **sau khi trim**, nhưng validator tính trước khi trim","proposal":"Sửa 1 dòng trong AccountActionValidator và thêm 1 unit test"},{"id":"A6","type":"TEST","section":"2.1 UC-ADM-03 Manage User Account Status","issue":"Report 5.1: UTC-ADM03-48 đến 51 vẫn ghi Pending, dù test đã có trong code và pass","proposal":"Cập nhật Round 1 = Passed, ngày 03/12/2026"},{"id":"C1","type":"TL","section":"2.2 UC-ADM-05 Manage Product Categories","issue":"Luồng của UC không nhắc BR-CAT-05: lưu trữ danh mục thì kết thúc chính sách phí theo danh mục đó (code đã làm: EndCategoryFeePoliciesAsync)","proposal":"Thêm tham chiếu BR-CAT-05 vào AF Delete"},{"id":"C2","type":"TEST","section":"2.2 UC-ADM-05 Manage Product Categories","issue":"Report 5.1: phần thống kê ghi Round 1 = 25 Passed / 0 Pending, nhưng 3 dòng UTC-ADM05-26 đến 28 ghi Pending. #26 đã có unit test; #27, #28 đã có trong integration test (SqlUseCaseTests) và đều pass","proposal":"Cập nhật 3 dòng thành Passed (ghi #27, #28 là kiểm tra mức SQL) và sửa ô thống kê"},{"id":"C3","type":"QĐ/CODE","section":"2.2 UC-ADM-05 Manage Product Categories","issue":"BR-CAT-01 yêu cầu sắp xếp tên theo bảng chữ cái, nhưng cột CategoryName dùng collation SQL_Latin1_General_CP1_CI_AS, không đúng thứ tự tiếng Việt (ví dụ chữ \"Đ\" có thể bị xếp sai chỗ)","proposal":"(a) Đổi collation cột sang Vietnamese_CI_AS; (b) giữ nguyên và ghi là hạn chế. Đề xuất **(b)** vì danh mục ít, rủi ro thấp"},{"id":"C4","type":"TEST","section":"2.2 UC-ADM-05 Manage Product Categories","issue":"Report 5.3 không có system test cho UC-ADM-05","proposal":"(a) Thêm 3–4 TC: tạo → Farmer chọn được → ngừng hoạt động → Farmer không chọn được; (b) giữ nguyên"},{"id":"R1","type":"TL","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"§4.2 ghi \"Place Retail Order\"; §II.6.2 và Screen List ghi \"Checkout and Place Retail Order\"","proposal":"Thống nhất thành \"Checkout and Place Retail Order\""},{"id":"R2","type":"TL","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"Bước 7 dẫn \"(GBR-17)\" cho thời hạn của bảng tóm tắt, nhưng GBR-17 là quy tắc voucher. Không có BR nào ghi thời hạn 5 phút mà code đang dùng","proposal":"Thêm BR mới \"báo giá có hiệu lực 5 phút\" và sửa tham chiếu"},{"id":"R3","type":"TL","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"§6.1.1 ghi phương thức thanh toán \"SePay (default) and VietQR\"; code và UC-RC-03 chỉ có SePay (VietQR chỉ là định dạng mã QR)","proposal":"Sửa thành \"Chuyển khoản ngân hàng qua SePay (mã VietQR)\""},{"id":"R4","type":"TL","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"GBR-16 và Postconditions không ghi thời hạn giữ hàng 15 phút (chỉ UC-RC-03 nhắc tới)","proposal":"Ghi \"15 phút sau khi đặt\" vào GBR-16"},{"id":"R5","type":"TL","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"AF bước 11 (MSG-CO-04) không ghi hộp xác nhận có đóng hay không; code main đã đóng","proposal":"Thêm \"đóng hộp xác nhận, hiện MSG-CO-04, tính lại bước 4–7\""},{"id":"R6","type":"TL","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"Code có 4 hành vi chưa có trong đặc tả: lấy hàng theo FEFO; giá bán phải > 0 và ≤ giá gốc; lỗi POINT_POLICY_UNAVAILABLE; cùng báo giá nhưng key mới vẫn trả đơn cũ (chi tiết trong PurchaseFlow/Doi-chieu-UC-RC-02-dac-ta-va-code.md)","proposal":"Bổ sung vào GBR-13, DBR-23, DBR-32 và danh sách message"},{"id":"R7","type":"TEST","section":"2.3 UC-RC-02 Checkout and Place Retail Order (có trong nhận xét)","issue":"Report 5.3: ST-PUR-021 và ST-PUR-049 vẫn ghi Failed dù code main đã sửa","proposal":"Chạy lại 2 case trên main rồi cập nhật kết quả. Cần làm G5 trước để chạy được giao diện"},{"id":"P1","type":"QĐ/CODE","section":"2.4 UC-AUTH-07 Reset Password","issue":"Đặt lại mật khẩu xong, các phiên đăng nhập cũ (refresh token) **không bị thu hồi** (PasswordResetService.cs:205-222). OWASP khuyến nghị buộc đăng nhập lại sau khi đổi mật khẩu. Report 3 không nói gì","proposal":"Thu hồi mọi refresh token của tài khoản sau khi đặt lại; thêm vào BR-OTP-03 và một test"},{"id":"P2","type":"QĐ/CODE","section":"2.4 UC-AUTH-07 Reset Password","issue":"Không gửi email báo \"mật khẩu đã được thay đổi\". OWASP khuyến nghị gửi thông báo này (không kèm mật khẩu)","proposal":"Thêm email thông báo; ghi vào UC-AUTH-07 bước 7"},{"id":"P3","type":"QĐ","section":"2.4 UC-AUTH-07 Reset Password","issue":"Đặt lại mật khẩu không xóa khóa tạm thời do đăng nhập sai (BR-UM-09). Người dùng vừa đặt lại vẫn phải chờ hết 15 phút","proposal":"(a) Xóa khóa tạm sau khi đặt lại thành công; (b) giữ nguyên và ghi rõ vào UC. Đề xuất **(a)**"},{"id":"P4","type":"TEST","section":"2.4 UC-AUTH-07 Reset Password","issue":"Report 5.2 có 13 TC cho UC-AUTH-07 nhưng chưa có TC nào cho P1–P3 (nếu P1–P3 được duyệt)","proposal":"Thêm TC tương ứng khi làm P1–P3. Integration test hiện có pass trên main (lỗi trên Huy xem G7)"},{"id":"O1","type":"QĐ/TL","section":"2.5 UC-AUTH-08 Verify Email OTP","issue":"Mã OTP và phiên đặt lại mật khẩu chỉ lưu **trong bộ nhớ** (InMemoryOtpChallengeStore, đăng ký trong Program.cs:184). Khởi động lại API là mất hết mã đang chờ, và không chạy được nhiều instance. Report 3 không ghi","proposal":"(a) Ghi vào Report 3 như một hạn chế đã biết (đủ cho đồ án); (b) chuyển sang lưu trong DB. Đề xuất **(a)**"},{"id":"O2","type":"TL","section":"2.5 UC-AUTH-08 Verify Email OTP","issue":"NIST SP 800-63B không coi email là kênh xác thực ngoài băng (out-of-band). AgriSustain chỉ dùng OTP email để **xác minh quyền sở hữu email**, không dùng làm yếu tố đăng nhập","proposal":"Thêm một câu vào UC-AUTH-08 để phân biệt, tránh bị hỏi"},{"id":"S1","type":"QĐ","section":"2.6 UC-CS-01 Resolve Complaint (có trong nhận xét)","issue":"Ý 1 chưa được xử lý ở đâu cả","proposal":"Làm theo phương án đã đề xuất trong báo cáo nhận xét: UC-RC-08 Confirm or Refuse Delivery; khiếu nại loại \"Refused at delivery\" vào UC-CS-01 không cần chờ Delivered; hoàn 100% khi lỗi người bán, trừ phí ship hai chiều khi lý do của khách; không tự cộng lại tồn kho"},{"id":"S2","type":"TL","section":"2.6 UC-CS-01 Resolve Complaint (có trong nhận xét)","issue":"UC-CS-01 và UC-CS-02 cùng actor Customer Support, nhưng UC-CS-01 không nói rõ ranh giới với UC-CS-02","proposal":"Thêm một câu vào Preconditions của UC-CS-01: yêu cầu chấm dứt hợp đồng B2B được xử lý ở UC-CS-02"},{"id":"S3","type":"TEST","section":"2.6 UC-CS-01 Resolve Complaint (có trong nhận xét)","issue":"Report 5.3 sheet Order_Refund 75/75 Passed, nhưng là bản 27/11, trước khi main thay đổi ComplaintResolutionService và thêm CustomerComplaintService","proposal":"Chạy lại Order_Refund trên main (cần G5)"},{"id":"F1","type":"TL","section":"2.7 UC-FIN-03 Process Refund (có trong nhận xét)","issue":"Description và Normal Flow chỉ nói \"complaint refund to the RetailCustomer\". Trên main, Refund Processing còn nhận hoàn tiền từ chấm dứt hợp đồng B2B (cọc/tạm ứng cho WholesaleBuyer, RefundRepository.cs, OfftakeTermination.cs). AF bước 3 lại nhắc WholesaleBuyer và \"rejected seller order\" (thuộc UC-FIN-09)","proposal":"Viết lại Description và bước 4: nguồn hoàn tiền gồm (1) quyết định khiếu nại UC-CS-01, (2) quyết định chấm dứt UC-CS-02 hoặc chấm dứt theo thỏa thuận UC-WB-06; bỏ \"rejected seller order\" vì thuộc UC-FIN-09"},{"id":"F2","type":"QĐ","section":"2.7 UC-FIN-03 Process Refund (có trong nhận xét)","issue":"Ý 1 (từ chối nhận) và ý 8 (hoàn cọc pre-order) sẽ tạo thêm nguồn hoàn tiền mới cho UC này","proposal":"Chờ quyết định S1 và quyết định pre-order (UC-FAR-12, UC-WB-04)"},{"id":"F3","type":"TL","section":"2.7 UC-FIN-03 Process Refund (có trong nhận xét)","issue":"Bước 9 đóng \"linked complaint\" nhưng không nói gì với yêu cầu chấm dứt hợp đồng khi hoàn tiền xong","proposal":"Thêm: hoàn tiền chấm dứt thành công thì cập nhật trạng thái quyết toán của yêu cầu chấm dứt (FinanceStatus)"},{"id":"F4","type":"TEST","section":"2.7 UC-FIN-03 Process Refund (có trong nhận xét)","issue":"5.1 (20 TC) và 5.2 (15 TC) chưa có TC nào cho hoàn tiền từ chấm dứt hợp đồng","proposal":"Thêm TC cho nguồn hoàn tiền B2B"},{"id":"V1","type":"TL","section":"2.8 UC-PS-01 Manage Platform Vouchers","issue":"Code giới hạn tên voucher ≤ 150 ký tự, mô tả ≤ 500 ký tự (SaveVoucherRequestValidator); BR-PV không ghi","proposal":"Bổ sung vào BR-PV-01 hoặc §III màn hình voucher"},{"id":"V2","type":"TL","section":"2.8 UC-PS-01 Manage Platform Vouchers","issue":"BR-PV-04 cấm ngày bắt đầu trong quá khứ; code cho phép lệch **1 phút** (tránh lỗi do thời gian gửi request). BR-PV-06 ghi Expired/Exhausted \"set by the system, scheduled\", nhưng code tính trạng thái khi đọc dữ liệu, không có job","proposal":"Ghi rõ dung sai 1 phút; sửa BR-PV-06 thành \"trạng thái được tính theo thời gian và số lượt khi hiển thị\""},{"id":"V3","type":"TEST","section":"2.8 UC-PS-01 Manage Platform Vouchers","issue":"UTC-PS01-24 (mã voucher đã xóa không được dùng lại) vẫn Pending, chưa có test tự động. Code đã xử lý bằng cách tìm mã cũ trong lịch sử audit (VoucherRepository.cs:108-128)","proposal":"Viết thêm 1 unit test cho #24"},{"id":"D1","type":"TL","section":"2.9 UC-ADM-01 View Platform Dashboard and Pending Work","issue":"BR-DB-02 định nghĩa tỷ lệ hủy là seller order \"Cancelled\"; code tính cả \"Rejected\" (Farmer từ chối) (PlatformDashboardRepository.cs:16)","proposal":"Sửa BR-DB-02: Cancelled hoặc Rejected"},{"id":"D2","type":"TL","section":"2.9 UC-ADM-01 View Platform Dashboard and Pending Work","issue":"Bước 3 ghi \"without pagination\"; code chỉ trả tối đa **200** dòng việc chờ, phần tóm tắt vẫn đếm đủ","proposal":"Ghi giới hạn 200 dòng vào bước 3"},{"id":"D3","type":"QĐ/CODE","section":"2.9 UC-ADM-01 View Platform Dashboard and Pending Work","issue":"BR-DB-03 chỉ có 4 hàng đợi (KYC, sản phẩm, khiếu nại, hoàn tiền). Không có hàng đợi của **chính Administrator** (duyệt chính sách phí, UC-FIN-05 bước 8, màn fee-approvals.html), cũng không có yêu cầu chấm dứt hợp đồng chờ Customer Support (UC-CS-02) và hoàn tiền bị từ chối đơn chờ Finance (UC-FIN-09)","proposal":"Thêm 3 hàng đợi này vào dashboard và BR-DB-03"},{"id":"D4","type":"TEST","section":"2.9 UC-ADM-01 View Platform Dashboard and Pending Work","issue":"Report 5.3 không có system test cho UC-ADM-01; 5.1 chỉ có 9 TC, 5.2 có 5 TC","proposal":"(a) Thêm TC cho công thức KPI có số liệu mẫu; (b) giữ nguyên"},{"id":"T1","type":"TL","section":"2.10 UC-ADM-09 Manage Subscription Tiers","issue":"Code có 3 giới hạn mà BR-ST-01 không ghi: thời hạn ≤ **3650 ngày**; giá < **10 tỷ đồng**; giá phải là **số nguyên VNĐ** (SubscriptionTierValidator)","proposal":"Bổ sung 3 giới hạn này vào BR-ST-01"},{"id":"T2","type":"TEST","section":"2.10 UC-ADM-09 Manage Subscription Tiers","issue":"Report 5.2 chỉ có 4 TC; chưa có TC kiểm tra \"gói đang có người mua giữ nguyên điều khoản khi sửa gói\" (BR-ST-03) ở mức SQL","proposal":"Thêm 1 integration test cho BR-ST-03"},{"id":"E1","type":"TL","section":"2.11 UC-FIN-05 Manage Platform Fees","issue":"Code dùng message MSG-FEE-01 khi \"Lưu nháp\"; Report 3 không có message này","proposal":"Thêm MSG-FEE-01 vào danh sách message"},{"id":"E2","type":"TL","section":"2.11 UC-FIN-05 Manage Platform Fees","issue":"Bước 9 ghi hệ thống \"tự động chuyển\" Scheduled → Active và bản cũ → Expired; code tính trạng thái theo ngày hiệu lực khi đọc (PlatformFees.cs:105-116), không có job","proposal":"Sửa câu chữ bước 9 cho đúng cách làm"},{"id":"E3","type":"TL/QĐ","section":"2.11 UC-FIN-05 Manage Platform Fees","issue":"BR-FEE-06 ghi thuế khấu trừ \"VAT 1% + PIT 0.5%, Decree 117/2025/ND-CP\". Nghị định 117/2025 có hiệu lực từ 01/07/2025 và quy định sàn có chức năng thanh toán phải khấu trừ thuế theo tỷ lệ trên doanh thu (Điều 5 khoản 2). Mình **chưa xác nhận được** con số 1% / 0,5% từ văn bản gốc, và có nguồn nói đã có văn bản sửa đổi năm 2026","proposal":"Nhóm đối chiếu Điều 5 khoản 2 trên Thư viện Pháp luật trước khi bảo vệ; giữ nguyên nếu đúng"},{"id":"X1","type":"TEST","section":"2.11 UC-FIN-05 Manage Platform Fees","issue":"5 integration test webhook SePay (gồm IT-PS01-15) lỗi trên máy này, nghi do .env cục bộ ghi đè cấu hình test","proposal":"Chạy lại các test này ở môi trường không có .env (hoặc tạm đổi tên .env) để xác nhận. Nếu vẫn lỗi thì là lỗi thật trong thay đổi SePay trên main (6 file, khoảng 690 dòng)"}];
+const KEY = "agrisustain-approval:Danh sách cần duyệt: 11 UC";
+const LABEL = { approve: 'Duyệt', reject: 'Từ chối', other: 'Khác' };
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+
+function paint(row) {
+  const id = row.dataset.id, s = state[id] || {};
+  row.classList.remove('st-approve', 'st-reject', 'st-other');
+  if (s.v) row.classList.add('st-' + s.v);
+  row.querySelectorAll('.btns button').forEach(b => {
+    const on = b.dataset.v === s.v;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  const note = row.querySelector('.note');
+  note.hidden = !s.v;
+  note.placeholder = s.v === 'other' ? 'Ghi lựa chọn khác (bắt buộc)…' : 'Ghi chú (không bắt buộc)…';
+  note.classList.toggle('need', s.v === 'other' && !(s.note || '').trim());
+  if (document.activeElement !== note) note.value = s.note || '';
+}
+
+function counts() {
+  const c = { approve: 0, reject: 0, other: 0 };
+  ITEMS.forEach(i => { const v = state[i.id]?.v; if (v) c[v]++; });
+  const done = c.approve + c.reject + c.other, total = ITEMS.length;
+  document.getElementById('p-done').textContent = done;
+  document.getElementById('p-total').textContent = total;
+  for (const k of ['approve', 'reject', 'other']) document.getElementById('c-' + k).textContent = c[k];
+  document.getElementById('c-pending').textContent = total - done;
+  document.getElementById('bar-ok').style.width = (100 * c.approve / total) + '%';
+  document.getElementById('bar-no').style.width = (100 * c.reject / total) + '%';
+  document.getElementById('bar-other').style.width = (100 * c.other / total) + '%';
+}
+
+document.querySelectorAll('table.approval tbody tr').forEach(row => {
+  const id = row.dataset.id;
+  row.querySelectorAll('.btns button').forEach(b => b.addEventListener('click', () => {
+    const cur = state[id] || {};
+    if (cur.v === b.dataset.v) { delete cur.v; } else { cur.v = b.dataset.v; }
+    if (!cur.v && !cur.note) delete state[id]; else state[id] = cur;
+    save(); paint(row); counts();
+    if (cur.v === 'other') row.querySelector('.note').focus();
+  }));
+  row.querySelector('.note').addEventListener('input', e => {
+    state[id] = { ...(state[id] || {}), note: e.target.value };
+    save(); paint(row);
+  });
+  paint(row);
+});
+counts();
+
+function resultText() {
+  const lines = ['# Kết quả duyệt: ' + document.title, '', 'Ngày: ' + new Date().toLocaleString('vi-VN'), ''];
+  const groups = { approve: [], reject: [], other: [], pending: [] };
+  ITEMS.forEach(i => {
+    const s = state[i.id] || {};
+    groups[s.v || 'pending'].push('- **' + i.id + '** (' + i.section + '): ' + i.issue.slice(0, 140)
+      + (s.note && s.note.trim() ? '\n  - Ghi chú: ' + s.note.trim() : ''));
+  });
+  const head = { approve: 'Duyệt (làm theo đề xuất)', reject: 'Từ chối', other: 'Khác', pending: 'Chưa quyết định' };
+  for (const k of ['approve', 'other', 'reject', 'pending']) {
+    lines.push('## ' + head[k] + ' (' + groups[k].length + ')', '');
+    lines.push(...(groups[k].length ? groups[k] : ['- (không có)']), '');
+  }
+  return lines.join('\n');
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1800); }
+
+document.getElementById('copy').addEventListener('click', async () => {
+  const text = resultText();
+  try { await navigator.clipboard.writeText(text); toast('Đã sao chép kết quả'); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Đã sao chép kết quả'); }
+});
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([resultText()], { type: 'text/markdown;charset=utf-8' }));
+  a.download = 'Ket-qua-duyet-11-UC.md'; a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Xóa mọi lựa chọn đã chọn trong file này?')) return;
+  state = {}; save();
+  document.querySelectorAll('table.approval tbody tr').forEach(paint); counts();
+});
+document.getElementById('only-pending').addEventListener('change', e => document.body.classList.toggle('only-pending', e.target.checked));
+</script>
+</body>
+</html>
