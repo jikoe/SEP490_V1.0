@@ -30,28 +30,42 @@ internal static class OfftakeTermination
             });
     }
 
-    public static IReadOnlyList<RefundTransaction> QueueOverdueRefunds(B2bcontract contract, string reason)
+    public static IReadOnlyList<RefundTransaction> QueueOverdueRefunds(B2bcontract contract, string reason) =>
+        QueueBuyerRefunds(contract, contract.WholesaleBuyerProfile.UserId, "OFD", "OFR", reason);
+
+    /// <summary>
+    /// UC-WB-07 / UC-FIN-10: when the buyer agrees to settle a short delivery at the actual accepted quantity,
+    /// any deposit remaining after covering the accepted invoice is refunded back to the WholesaleBuyer.
+    /// </summary>
+    public static IReadOnlyList<RefundTransaction> QueueBuyerSurplusRefunds(
+        B2bcontract contract, long actor, string reason) =>
+        QueueBuyerRefunds(contract, actor, "OFS", "OFS", reason);
+
+    private static IReadOnlyList<RefundTransaction> QueueBuyerRefunds(
+        B2bcontract contract, long actor, string keyPrefix, string codePrefix, string reason)
     {
         var refunds = new List<RefundTransaction>();
         foreach (var source in RefundSources(contract))
         {
-            var key = $"OFD:{contract.B2bcontractId}:{source.Payment.PaymentTransactionId}";
+            var key = $"{keyPrefix}:{contract.B2bcontractId}:{source.Payment.PaymentTransactionId}";
             if (source.Amount <= 0 || source.Payment.RefundTransactions.Any(r => r.RequestKey == key))
             {
                 continue;
             }
 
-            refunds.Add(new RefundTransaction
+            var refund = new RefundTransaction
             {
                 PaymentTransaction = source.Payment,
                 ContractDepositAllocation = source.Allocation,
-                ProcessedByUserId = contract.WholesaleBuyerProfile.UserId,
-                RefundCode = $"OFR-{contract.B2bcontractId}-{source.Payment.PaymentTransactionId}",
+                ProcessedByUserId = actor,
+                RefundCode = $"{codePrefix}-{contract.B2bcontractId}-{source.Payment.PaymentTransactionId}",
                 RequestKey = key,
                 Amount = source.Amount,
                 Reason = reason,
                 RefundStatus = RefundTransaction.StatusPending,
-            });
+            };
+            source.Payment.RefundTransactions.Add(refund);
+            refunds.Add(refund);
         }
 
         return refunds;

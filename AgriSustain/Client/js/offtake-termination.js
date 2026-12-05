@@ -3,7 +3,7 @@ import { facts, number, statusName } from './offtake-ui.js';
 
 const kinds = { Unilateral: 'Chấm dứt đơn phương', Immediate: 'Chấm dứt đơn phương', Agreement: 'Theo thỏa thuận', Mutual: 'Theo thỏa thuận' };
 
-// UC-WB-06: what has and has not been done, shown before the buyer confirms the termination.
+// UC-WB-07: what has and has not been done, shown before the buyer confirms the termination.
 function obligations(contract) {
   const unit = contract.lines?.[0]?.unit ?? '';
   const sum = key => (contract.milestones ?? []).reduce((total, item) => total + (item[key] ?? 0), 0);
@@ -75,7 +75,7 @@ export function showTermination(panel, contract, endpoint, refresh) {
   });
   panel.querySelector('[data-termination-cancel]')?.addEventListener('click', async event => {
     const cancel = event.currentTarget;
-    // UC-WB-06: withdraw the buyer's own open request; the contract stays in effect.
+    // UC-WB-07: withdraw the buyer's own open request; the contract stays in effect.
     if (!window.confirm('Rút yêu cầu chấm dứt? Hợp đồng tiếp tục theo điều khoản hiện hành.')) return;
     cancel.disabled = true;
     try {

@@ -205,7 +205,7 @@ async function load(target = page) {
   }
 }
 
-// UC-WB-05/06/07: the contract detail is split into four tabs. detailMarkup is shared with the Farmer screen, so its
+// UC-WB-05/07: the contract detail is split into four tabs. detailMarkup is shared with the Farmer screen, so its
 // sections are moved into the tabs here instead of changing the shared markup.
 function renderTabs(data) {
   const source = document.createElement('div');
@@ -218,9 +218,11 @@ function renderTabs(data) {
     else (['Mốc giao hàng', 'Thông tin vận chuyển'].includes(title) ? panels.delivery
       : title === 'Hóa đơn' ? panels.payment : panels.overview).push(node);
   }
-  if (data.goodsValue != null) {
+  if (data.goodsValue != null || data.depositRevisionReason) {
     header.querySelector('dl')?.insertAdjacentHTML('beforeend', facts([
-      ['Tổng giá trị hàng hóa', money(data.goodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(data.depositRate)]]));
+      ...(data.goodsValue != null ? [['Tổng giá trị hàng hóa', money(data.goodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(data.depositRate)]] : []),
+      ...(data.depositRevisionReason ? [['Lý do phản hồi cọc của nông dân', data.depositRevisionReason]] : []),
+    ]));
   }
   const disputes = data.discrepancies?.length ?? 0;
   detailContent.replaceChildren(header);
@@ -275,7 +277,7 @@ function renderDetail(id, data, focus = {}) {
   renderTabs(data);
   renderFulfillment(data);
   if (data.status === 'Active') void renderSchedule(id, data);
-  if (['Terminated', 'Cancelled'].includes(data.status)) {
+  if (['Active', 'Completed', 'Terminated', 'Cancelled'].includes(data.status)) {
     const refunds = document.createElement('section');
     tabPanel('payment').append(refunds);
     void showBuyerRefunds(refunds, id);
@@ -287,6 +289,7 @@ function renderDetail(id, data, focus = {}) {
     tabPanel('payment').insertAdjacentHTML('afterbegin', '<section><h3>Mức cọc do nông dân đề xuất</h3><dl class="offtake-facts">'
       + facts([['Phiên bản cần xác nhận', data.confirmationVersion], ['Tiền cọc', money(data.confirmationDeposit)],
         ['Tổng giá trị hàng hóa', money(data.confirmationGoodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(rate)],
+        ...(data.confirmationDepositReason ? [['Lý do phản hồi của nông dân', data.confirmationDepositReason]] : []),
         ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)]])
       + '</dl>' + (rate != null && (rate < 10 || rate > 80)
         ? '<p class="offtake-note">Mức cọc phải từ 10% đến 80% tổng giá trị hàng hóa. Hãy đề nghị nông dân xem lại mức cọc.</p>' : '')
@@ -448,7 +451,16 @@ function renderFulfillment(data) {
     for (const milestone of data.milestones.filter(m => m.delivered > 0 && m.accepted < m.quantity && m.status !== 'Delivered')) {
       delivery.push('<p class="offtake-note">' + esc(milestone.title
         + ' · Còn thiếu theo nghiệm thu: ' + number(milestone.quantity - milestone.accepted)) + '</p>');
+      if (milestone.canSettleShortage) {
+        delivery.push('<div class="offtake-actions"><button type="button" data-settle-shortage="' + esc(milestone.id)
+          + '">Chốt đợt giao theo thực tế (' + esc(number(milestone.accepted) + '/' + number(milestone.quantity)) + ')</button></div>');
+      }
     }
+  }
+  for (const milestone of data.milestones.filter(m => m.shortageSettled)) {
+    delivery.push('<p class="offtake-note">' + esc(milestone.title
+      + ' · Đã chốt theo thực tế ' + number(milestone.accepted) + '/' + number(milestone.quantity)
+      + ' (không giao bổ sung phần thiếu).') + '</p>');
   }
   if (data.production?.length || data.deliveryEvents?.length) {
     delivery.push('<section><h3>Tiến độ sản xuất</h3>' + (data.production ?? []).map(season =>
@@ -471,7 +483,7 @@ function renderFulfillment(data) {
         ['Sản phẩm', item.product], ['Mã lô', item.batch], ['Đã giao', number(item.shipped) + ' ' + item.unit],
         ['Thực nhận', item.received == null ? '—' : number(item.received) + ' ' + item.unit],
         ['Chấp nhận', item.accepted == null ? '—' : number(item.accepted) + ' ' + item.unit],
-        ['Phẩm cấp', item.grade || '—'], ['Kiểm nhận', statusName(item.status)],
+        ['Kiểm nhận', statusName(item.status)],
       ]) + '</dl>').join('')
       + '<div class="offtake-actions">'
       + (shipment.canInspect ? '<button type="button" class="primary" data-inspect="' + esc(shipment.id) + '">Kiểm nhận lô giao</button>' : '')
@@ -538,20 +550,26 @@ function openDispute(ticketId) {
       + '<p role="alert" class="offtake-notice" hidden></p><div class="offtake-actions"><button type="submit">Gửi trao đổi</button></div></form>' : ''));
 }
 
-// UC-WB-07: inspection defaults to "Kiểm nhận đạt"; reporting a discrepancy is a separate mode. Grade is optional.
+// UC-WB-07: inspection defaults to "Kiểm nhận đạt"; reporting a discrepancy is a separate mode.
 function openInspection(shipment) {
+  const milestoneQty = (contractDetail?.milestones ?? []).reduce((total, m) => total + (m.quantity ?? 0), 0);
   const view = openSubview('<form id="delivery-inspection" novalidate>'
     + '<h3>Kiểm nhận lô giao #' + esc(shipment.id) + '</h3>'
-    + '<fieldset><legend>Kết quả kiểm nhận</legend>'
-    + '<label><input type="radio" name="mode" value="pass" checked> Kiểm nhận đạt — nhận đủ và chấp nhận toàn bộ lô</label>'
-    + '<label><input type="radio" name="mode" value="issue"> Báo chênh lệch / Khiếu nại lô giao</label></fieldset>'
+    + '<input type="hidden" name="mode" value="pass">'
+    + '<div class="offtake-mode-switch" role="group" aria-label="Kết quả kiểm nhận">'
+    + '<button type="button" class="offtake-mode-btn" data-inspect-mode="pass" aria-pressed="true">'
+    + '<strong>Kiểm nhận đạt</strong><small>Nhận đủ và chấp nhận toàn bộ lô giao</small></button>'
+    + '<button type="button" class="offtake-mode-btn" data-inspect-mode="issue" aria-pressed="false">'
+    + '<strong>Báo chênh lệch / Khiếu nại lô giao</strong><small>Khi thực nhận, chất lượng hoặc số giao không đúng hợp đồng</small></button>'
+    + '</div>'
     + shipment.items.map(item => '<fieldset class="offtake-article-input"><legend>' + esc(item.batch + ' · ' + item.product)
-      + '</legend><p>Đã giao: ' + esc(number(item.shipped) + ' ' + item.unit) + '</p><div class="offtake-fields">'
+      + '</legend><p>Đã giao: ' + esc(number(item.shipped) + ' ' + item.unit)
+      + (milestoneQty > 0 ? ' · Cam kết hợp đồng: ' + esc(number(milestoneQty) + ' ' + item.unit) : '')
+      + '</p><div class="offtake-fields">'
       + '<label data-issue hidden>Thực nhận (' + esc(item.unit) + ') <input name="received" type="number" min="0" max="'
       + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '"></label>'
       + '<label data-issue hidden>Chấp nhận (' + esc(item.unit) + ') <input name="accepted" type="number" min="0" max="'
-      + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '"></label>'
-      + '<label>Phẩm cấp thực tế (không bắt buộc) <input name="grade" maxlength="255"></label></div></fieldset>').join('')
+      + esc(item.shipped) + '" step="0.001" value="' + esc(item.shipped) + '"></label></div></fieldset>').join('')
     + '<div data-issue hidden><label>Lý do chênh lệch <textarea name="reason" rows="3" maxlength="500"></textarea></label>'
     + '<label>Bằng chứng chênh lệch (1–5 tệp JPG, PNG, PDF) <input name="evidence" type="file" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
     + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label></div>'
@@ -559,11 +577,21 @@ function openInspection(shipment) {
     + '<button type="button" data-close-subview>Quay lại</button>'
     + '<button type="submit" class="primary">Xác nhận kiểm nhận đạt</button></div></form>');
   const form = view.querySelector('form');
-  form.addEventListener('change', event => {
-    if (event.target.name !== 'mode') return;
-    const issue = event.target.value === 'issue';
-    form.querySelectorAll('[data-issue]').forEach(node => { node.hidden = !issue; });
-    form.querySelector('[type=submit]').textContent = issue ? 'Gửi chênh lệch cho nông dân' : 'Xác nhận kiểm nhận đạt';
+  const modeField = form.elements.namedItem('mode');
+  const submitBtn = form.querySelector('[type=submit]');
+  view.querySelectorAll('[data-inspect-mode]').forEach(button => {
+    button.addEventListener('click', () => {
+      const mode = button.dataset.inspectMode;
+      const issue = mode === 'issue';
+      modeField.value = mode;
+      view.querySelectorAll('[data-inspect-mode]').forEach(other => {
+        other.setAttribute('aria-pressed', String(other === button));
+      });
+      form.querySelectorAll('[data-issue]').forEach(node => { node.hidden = !issue; });
+      submitBtn.textContent = issue ? 'Gửi chênh lệch cho nông dân' : 'Xác nhận kiểm nhận đạt';
+      submitBtn.className = issue ? 'offtake-danger' : 'primary';
+      notice(byId('delivery-inspection-notice'), '');
+    });
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -578,12 +606,11 @@ async function saveInspection(form, shipment) {
   const issue = values.get('mode') === 'issue';
   const received = values.getAll('received');
   const accepted = values.getAll('accepted');
-  const grades = values.getAll('grade');
   const items = shipment.items.map((item, i) => ({
     itemId: item.id,
     received: issue ? Number(received[i]) : item.shipped,
     accepted: issue ? Number(accepted[i]) : item.shipped,
-    grade: grades[i].trim() || null,
+    grade: null,
   }));
   const reason = issue ? values.get('reason').trim() : '';
   const files = issue ? [...form.elements.namedItem('evidence').files] : [];
@@ -592,10 +619,6 @@ async function saveInspection(form, shipment) {
     if (items.some((item, i) => !Number.isFinite(item.received) || !Number.isFinite(item.accepted) || item.received < 0
       || item.accepted < 0 || item.received > shipment.items[i].shipped || item.accepted > item.received)) {
       notice(output, 'Số lượng chấp nhận không vượt quá số lượng thực nhận, và thực nhận không vượt quá số đã giao.', true);
-      return;
-    }
-    if (!items.some((item, i) => item.accepted < shipment.items[i].shipped)) {
-      notice(output, 'Số lượng không có chênh lệch. Hãy chọn "Kiểm nhận đạt".', true);
       return;
     }
     if (!reason || !files.length) {
@@ -649,6 +672,58 @@ async function viewEvidence(id) {
     viewer?.close();
     if (error.name !== 'AbortError') notice(pdfNotice, error.message, true);
   }
+}
+
+function openShortageSettlement(milestone) {
+  const unit = contractDetail?.lines?.[0]?.unit ?? '';
+  const unitLabel = unit ? ' ' + unit : '';
+  const view = openSubview('<form id="shortage-settlement-form" novalidate>'
+    + '<h3>Chốt đợt giao theo thực tế</h3>'
+    + '<dl class="offtake-facts">' + facts([
+      ['Đợt giao', milestone.title],
+      ['Cam kết hợp đồng', number(milestone.quantity) + unitLabel],
+      ['Đã nghiệm thu', number(milestone.accepted) + unitLabel],
+      ['Phần thiếu', number(Math.max(0, milestone.quantity - milestone.accepted)) + unitLabel],
+    ]) + '</dl>'
+    + '<p class="offtake-note">Dùng khi nông dân không đủ hàng giao tiếp và hai bên đã thỏa thuận đền bù bên ngoài. '
+    + 'Hệ thống sẽ dừng nhận thêm hàng cho đợt này, lập hóa đơn theo đúng lượng đã nghiệm thu và tạo phiếu hoàn phần cọc dư (nếu có) về doanh nghiệp.</p>'
+    + '<label>Lý do / ghi chú thỏa thuận * <textarea name="reason" rows="3" maxlength="500" required></textarea></label>'
+    + '<p id="shortage-settlement-notice" role="status" class="offtake-notice" hidden></p>'
+    + '<div class="offtake-actions"><button type="button" data-close-subview>Quay lại</button>'
+    + '<button type="submit" class="primary">Xác nhận chốt đợt giao</button></div></form>');
+  const form = view.querySelector('form');
+  const field = form.elements.reason;
+  const output = byId('shortage-settlement-notice');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = form.querySelector('[type=submit]');
+    if (submit.disabled) return;
+    const reason = field.value.trim();
+    if (!reason || reason.length > 500) {
+      notice(output, 'Vui lòng nhập lý do chốt đợt giao, tối đa 500 ký tự.', true);
+      field.focus();
+      return;
+    }
+    if (!window.confirm('Xác nhận chốt ' + number(milestone.accepted) + unitLabel + ' cho đợt giao này? Không thể giao thêm sau khi chốt.')) return;
+    const id = detailId;
+    const { signal } = pendingDetail;
+    submit.disabled = true;
+    notice(output, 'Đang chốt đợt giao…');
+    try {
+      const result = await request(path + '/' + id + '/milestones/' + encodeURIComponent(milestone.id) + '/settle-shortage', {
+        method: 'POST', body: { reason }, signal,
+      });
+      if (signal.aborted) return;
+      await openDetail(id, false, { tab: 'payment' });
+      if (detailId === id && dialog.open) notice(pdfNotice, result?.message ?? 'Đã chốt đợt giao theo thực tế.');
+      load();
+    } catch (error) {
+      if (!signal.aborted) notice(output, error.message, true);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  field.focus();
 }
 
 function stopTransfer() {
@@ -816,6 +891,10 @@ if (Auth.requireAuth('WholesaleBuyer')) {
     if (button?.dataset.inspect) {
       const shipment = contractDetail?.shipments.find(item => String(item.id) === button.dataset.inspect && item.canInspect);
       if (shipment) openInspection(shipment);
+    }
+    if (button?.dataset.settleShortage) {
+      const milestone = contractDetail?.milestones.find(item => String(item.id) === button.dataset.settleShortage && item.canSettleShortage);
+      if (milestone) openShortageSettlement(milestone);
     }
     if (button?.dataset.evidence) viewEvidence(button.dataset.evidence);
     if (button?.dataset.payInvoice) showTransfer(button, '/milestones/' + button.dataset.payInvoice + '/payment', false);

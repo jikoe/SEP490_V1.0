@@ -171,6 +171,8 @@ public sealed record OfftakeTrackingDetail(
     public DateTime? ConfirmationDueAtUtc { get; init; }
     public DateTime? ResponseDueAtUtc { get; init; }
     public string? FeedbackReason { get; init; }
+    public string? DepositRevisionReason { get; init; }
+    public string? ConfirmationDepositReason { get; init; }
     public string? ProposedChanges { get; init; }
     public IReadOnlyList<OfftakeSeasonProgress> Production { get; init; } = [];
     public IReadOnlyList<OfftakeContractEvent> DeliveryEvents { get; init; } = [];
@@ -254,6 +256,9 @@ public sealed record OfftakeInspectionResult(long? TicketId);
 public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, DateTime? ReplyAt,
     bool SettleWithinTolerance = true);
 
+/// <summary>UC-WB-07: buyer confirms settling an under-delivered milestone at its actual accepted quantity.</summary>
+public sealed record OfftakeShortageSettlementRequest(string? Reason);
+
 public sealed record OfftakeTerminationRequest(
     long Id,
     string Status,
@@ -313,6 +318,8 @@ public sealed record OfftakeDelivery(
 )
 {
     public long Id { get; init; }
+    public bool CanSettleShortage { get; init; }
+    public bool ShortageSettled { get; init; }
 }
 
 public sealed record OfftakeShipment(

@@ -22,6 +22,8 @@ public interface IOfftakeService
         IFarmerComplaintFiles files, CancellationToken ct);
     Task<Result> DecideDiscrepancyAsync(long id, long shipmentId, long ticketId, OfftakeDiscrepancyDecision input,
         CancellationToken ct);
+    Task<Result> SettleShortageAsync(long id, long milestoneId, OfftakeShortageSettlementRequest input,
+        CancellationToken ct);
     Task<Result> DecideTerminationAsync(long id, OfftakeTerminationDecision input, CancellationToken ct);
     Task<Result> CancelTerminationAsync(long id, long? requestId, CancellationToken ct);
     Task<Result<OfftakeTrackingPage>> TrackAsync(bool orders, OfftakeTrackingQuery query,

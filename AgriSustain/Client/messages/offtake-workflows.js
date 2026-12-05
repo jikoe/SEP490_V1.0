@@ -21,6 +21,7 @@ export const offtakeWorkflowMessages = Object.freeze({
   termination: 'Chấm dứt hợp đồng',
   overdue: 'Hủy do quá hạn cọc',
   cancellation: 'Doanh nghiệp hủy trước khi kích hoạt',
+  shortageSurplus: 'Hoàn phần cọc dư sau khi chốt đợt giao theo thực tế',
   farmerPayout: 'Chi tiền cọc cho nông dân do doanh nghiệp chấm dứt',
   beneficiary: { Farmer: 'Nông dân', WholesaleBuyer: 'Doanh nghiệp' },
   waitingEvidence: 'Chờ bổ sung bằng chứng',

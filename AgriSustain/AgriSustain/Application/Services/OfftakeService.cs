@@ -12,7 +12,7 @@ namespace AgriSustain.Application.Services;
 
 public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOfWork unitOfWork,
     IActorContext actor, IPersistenceErrorClassifier errors, TimeProvider clock,
-    AccountNotificationSettings support) : IOfftakeService
+    AccountNotificationSettings support, FarmerOfftakeContractService? completion = null) : IOfftakeService
 {
     public const string ProposalNotificationType = "OfftakeProposalSubmitted";
     private const string InvalidProposal = "MSG48 – Vui lòng kiểm tra thông tin đề xuất.";
@@ -657,6 +657,11 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 });
             }
             await unitOfWork.SaveChangesAsync(ct);
+            if (!mismatch && completion is not null && contract.Status == "Active")
+            {
+                await completion.CompleteAfterPaymentAsync(farmer, id, actor.UserId, now, ct);
+                await unitOfWork.SaveChangesAsync(ct);
+            }
             await transaction.CommitAsync(ct);
             return Result<OfftakeInspectionResult>.Ok(new(ticket?.DisputeTicketId),
                 mismatch ? "Đã gửi chênh lệch cho nông dân phản hồi." : "Đã lưu kết quả kiểm nhận.");
@@ -727,8 +732,117 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 repository.AddNotification(notice);
             }
             await unitOfWork.SaveChangesAsync(ct);
+            if (completion is not null && contract.Status == "Active")
+            {
+                await completion.CompleteAfterPaymentAsync(recipients[0], id, actor.UserId, now, ct);
+                await unitOfWork.SaveChangesAsync(ct);
+            }
             await transaction.CommitAsync(ct);
             return Result.Ok(OfftakeWorkflowMessages.DeliveryAgreement);
+        }
+        catch (Exception ex) when (errors.IsConflict(ex))
+        {
+            return Result.Fail(conflict, 409);
+        }
+    }
+
+    /// <summary>
+    /// UC-WB-07: when the farmer cannot supply the remaining committed quantity and both parties settle the shortage
+    /// externally, the buyer finalizes the milestone at its actual accepted quantity so the invoice issues and the
+    /// contract can complete (refunding any unapplied deposit surplus via UC-FIN-10).
+    /// </summary>
+    public async Task<Result> SettleShortageAsync(long id, long milestoneId,
+        OfftakeShortageSettlementRequest input, CancellationToken ct)
+    {
+        if (!OfftakeContractRules.Text(input?.Reason, 500))
+            return Result.Fail("Vui lòng nhập lý do chốt đợt giao theo thực tế (tối đa 500 ký tự).");
+
+        const string conflict = "Đợt giao không còn ở trạng thái cho phép chốt theo thực tế.";
+        try
+        {
+            await using var transaction = await unitOfWork.BeginAsync(ct);
+            if (await repository.ApprovedBuyerAsync(actor.UserId, ct) is not long buyerId)
+                return Result.Fail(Ineligible, 403);
+            var contract = await repository.FindManagedAsync(buyerId, id, ct);
+            if (contract is null) return Result.Fail(Unavailable, 404);
+            var milestone = await repository.FindMilestoneForSettlementAsync(buyerId, id, milestoneId, ct);
+            if (contract.Status != "Active" || milestone is null
+                || milestone.ContractVersion.VersionNo != contract.CurrentVersionNo
+                || milestone.MilestoneType != "DeliveryAndPayment"
+                || milestone.DeliveryQuantity is not > 0
+                || milestone.FulfillmentStatus == "Delivered"
+                || milestone.AcceptedQuantity <= 0
+                || milestone.AcceptedQuantity >= milestone.DeliveryQuantity.Value)
+                return Result.Fail(conflict, 409);
+
+            if (milestone.Shipments.Any(s => !s.ReceivedAt.HasValue
+                    || s.ShipmentItems.Any(i => i.ReconciliationStatus is not ("Accepted" or "Resolved")))
+                || await repository.HasOpenDeliveryDisputeAsync(id, null, ct))
+                return Result.Fail("Cần hoàn tất kiểm nhận và thống nhất mọi khiếu nại giao hàng trước khi chốt đợt giao.", 409);
+
+            var now = clock.GetUtcNow().UtcDateTime;
+            var reason = input!.Reason!.Trim();
+            repository.AddAudit(new AuditLog
+            {
+                PerformedByUserId = actor.UserId,
+                EntityType = "FarmerOfftakeContract",
+                EntityId = id,
+                Action = OfftakeContractRules.ShortageSettledAction,
+                NewValue = JsonSerializer.Serialize(new
+                {
+                    milestoneId = milestone.ContractMilestoneId,
+                    accepted = milestone.AcceptedQuantity,
+                    committed = milestone.DeliveryQuantity,
+                }),
+                Reason = reason,
+                OccurredAt = now,
+            });
+            FinalizeInspection(milestone, 0, now, settleWithinTolerance: false, shortageSettled: true);
+            await unitOfWork.SaveChangesAsync(ct);
+
+            var allDelivered = milestone.ContractVersion.ContractMilestones
+                .Where(m => m.MilestoneType == "DeliveryAndPayment" && m.DeliveryQuantity > 0)
+                .All(m => m.FulfillmentStatus == "Delivered");
+            var refunds = allDelivered
+                ? OfftakeTermination.QueueBuyerSurplusRefunds(contract, actor.UserId,
+                    $"Hoàn tiền cọc dư sau khi chốt đợt giao theo thực tế ({reason})".Length > 500
+                        ? reason : $"Hoàn tiền cọc dư sau khi chốt đợt giao theo thực tế ({reason})")
+                : [];
+            if (refunds.Count > 0)
+            {
+                foreach (var notice in OfftakeContractNotices.Create(contract,
+                             await repository.OfftakeFinanceUsersAsync(ct), "MSG-OC-14",
+                             $"shortage-surplus:{id}:{milestoneId}", now)
+                             .Concat(OfftakeContractNotices.Create(contract, [actor.UserId], "MSG-OC-19",
+                                 $"shortage-surplus-account:{id}:{milestoneId}", now)))
+                {
+                    repository.AddNotification(notice);
+                }
+                await unitOfWork.SaveChangesAsync(ct);
+            }
+
+            if (completion is not null && contract.Status == "Active")
+            {
+                await completion.CompleteAfterPaymentAsync(contract.FarmerProfile.UserId, id, actor.UserId, now, ct);
+                await unitOfWork.SaveChangesAsync(ct);
+            }
+
+            var farmer = contract.FarmerProfile.UserId;
+            foreach (var notice in OfftakeContractNotices.Create(contract, [farmer, actor.UserId],
+                         "MSG-OC-27", $"shortage-settled:{id}:{milestoneId}:{now.Ticks}", now, reason))
+            {
+                repository.AddNotification(notice);
+            }
+            await unitOfWork.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return Result.Ok(contract.Status == "Completed"
+                ? "Đã chốt đợt giao theo thực tế và hoàn thành hợp đồng."
+                : refunds.Count > 0
+                    ? "Đã chốt đợt giao theo thực tế và tạo phiếu hoàn phần cọc dư cho doanh nghiệp."
+                    : milestone.PaymentStatus == "Paid"
+                        ? "Đã chốt đợt giao theo thực tế."
+                        : "Đã chốt đợt giao theo thực tế và phát hành hóa đơn theo số lượng đã nghiệm thu.");
         }
         catch (Exception ex) when (errors.IsConflict(ex))
         {
@@ -763,7 +877,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     }
 
     /// <summary>
-    /// UC-WB-06: the buyer terminates an Active contract. It takes effect as soon as it is saved — no partner
+    /// UC-WB-07: the buyer terminates an Active contract. It takes effect as soon as it is saved — no partner
     /// approval — stops new deliveries and keeps delivery, inspection, invoice and payment history for settlement.
     /// The available deposit is paid out to the Farmer (UC-FIN-10). While a DSP case is still open that payout is
     /// held and issued once the last case is settled (see <see cref="QueueHeldFarmerPayoutAsync"/>).
@@ -808,7 +922,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     }
 
     /// <summary>
-    /// UC-WB-06 / UC-WB-07: after the last open DSP case of a terminated contract is settled, the held deposit
+    /// UC-WB-07: after the last open DSP case of a terminated contract is settled, the held deposit
     /// payout to the Farmer is issued. The RequestKey keeps it from being created twice.
     /// </summary>
     private async Task QueueHeldFarmerPayoutAsync(long buyerId, long contractId, long settledTicketId,
@@ -839,7 +953,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     }
 
     /// <summary>
-    /// UC-WB-06 AF6: the buyer withdraws their own open termination request before it is decided.
+    /// UC-WB-07 AF6: the buyer withdraws their own open termination request before it is decided.
     /// The contract and its obligations stay unchanged.
     /// </summary>
     public async Task<Result> CancelTerminationAsync(long id, long? requestId, CancellationToken ct)
@@ -933,14 +1047,16 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     }
 
     internal static void FinalizeInspection(ContractMilestone milestone, decimal accepted, DateTime now,
-        bool settleWithinTolerance)
+        bool settleWithinTolerance, bool shortageSettled = false)
     {
         milestone.AcceptedQuantity += accepted;
-        milestone.FulfillmentStatus = milestone.AcceptedQuantity >= milestone.DeliveryQuantity ? "Delivered" : "PartiallyShipped";
-        var canSettle = milestone.DeliveryQuantity is > 0
-            && (milestone.AcceptedQuantity == milestone.DeliveryQuantity.Value
-                || settleWithinTolerance && OfftakeContractRules.WithinTolerance(
-                    milestone.AcceptedQuantity, milestone.DeliveryQuantity.Value));
+        milestone.FulfillmentStatus = shortageSettled || milestone.AcceptedQuantity >= milestone.DeliveryQuantity
+            ? "Delivered" : "PartiallyShipped";
+        var canSettle = shortageSettled && milestone.AcceptedQuantity > 0
+            || milestone.DeliveryQuantity is > 0
+                && (milestone.AcceptedQuantity == milestone.DeliveryQuantity.Value
+                    || settleWithinTolerance && OfftakeContractRules.WithinTolerance(
+                        milestone.AcceptedQuantity, milestone.DeliveryQuantity.Value));
         var terminated = milestone.ContractVersion.B2bcontract?.Status == "Terminated";
         if (milestone.MilestoneType != "DeliveryAndPayment"
             || (!canSettle && !(terminated && milestone.AcceptedQuantity > 0))) return;

@@ -1,4 +1,8 @@
+using System.Text.Json;
 using AgriSustain.Application.DTOs.Offtake;
+using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services;
+using AgriSustain.Domain.Entities;
 using Xunit;
 
 namespace AgriSustain.UnitTests.Offtake;
@@ -144,5 +148,154 @@ public sealed class OfftakeTrackingTests
 
         Assert.Equal(404, result.StatusCode);
         Assert.Null(store.DetailCall);
+    }
+
+    [Fact(DisplayName = "[UC-WB-07 #011] Reject shortage settlement with blank reason before accessing repository")]
+    public async Task ShortageSettlementRequiresReason()
+    {
+        var store = new OfftakeTestStore();
+
+        var result = await store.Service().SettleShortageAsync(10, 8, new("   "), default);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal(0, store.Commits);
+    }
+
+    [Fact(DisplayName = "[UC-WB-07 #012] Return 404 when settling shortage on an unavailable contract")]
+    public async Task ShortageSettlementReturnsNotFoundWhenContractMissing()
+    {
+        var store = new OfftakeTestStore();
+
+        var result = await store.Service().SettleShortageAsync(10, 8, new("Hai bên đã đền bù bên ngoài."), default);
+
+        Assert.Equal(404, result.StatusCode);
+        Assert.StartsWith("MSG54", result.Message);
+    }
+
+    [Fact(DisplayName = "[UC-WB-07 #013] CompletionBlocker allows short delivery only when ShortageSettled is recorded")]
+    public void CompletionBlockerAllowsShortageSettledMilestone()
+    {
+        var now = new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
+        var line = new ContractLine
+        {
+            ContractLineId = 1,
+            ProductId = 1,
+            CommittedQuantity = 60,
+            UnitSnapshot = "kg",
+            PriceType = "Fixed",
+            AgreedPrice = 10000m,
+        };
+        var milestone = new ContractMilestone
+        {
+            ContractMilestoneId = 8,
+            B2bcontractId = 6,
+            ContractLineId = 1,
+            ContractVersionId = 8,
+            MilestoneTitle = "Giao hàng theo đề xuất",
+            MilestoneType = "DeliveryAndPayment",
+            DueDate = new DateOnly(2026, 12, 20),
+            DeliveryQuantity = 60,
+            DeliveredQuantity = 50,
+            AcceptedQuantity = 50,
+            FulfillmentStatus = "Delivered",
+            PaymentStatus = "Paid",
+            Amount = 500000m,
+            PaidAmount = 500000m,
+        };
+        milestone.Invoices.Add(new Invoice
+        {
+            InvoiceId = 1,
+            ContractMilestoneId = 8,
+            InvoiceNumber = "OFT-INV-8",
+            TotalAmount = 500000m,
+            InvoiceStatus = "Paid",
+            IssuedAt = now,
+        });
+        var shipmentItem = new ShipmentItem
+        {
+            ShipmentItemId = 6,
+            ShippedQuantity = 50,
+            ReceivedQuantity = 50,
+            AcceptedQuantity = 50,
+            ReconciliationStatus = "Accepted",
+        };
+        milestone.Shipments.Add(new Shipment
+        {
+            ShipmentId = 6,
+            ContractMilestoneId = 8,
+            ShippedAt = now.AddDays(-1),
+            ReceivedAt = now,
+            ShipmentItems = [shipmentItem],
+        });
+        var version = new ContractVersion
+        {
+            ContractVersionId = 8,
+            B2bcontractId = 6,
+            VersionNo = 1,
+            TermsAndConditions = "Điều 1",
+            VersionStatus = "Signed",
+            ContractLines = [line],
+            ContractMilestones = [milestone],
+        };
+        var contract = new B2bcontract
+        {
+            B2bcontractId = 6,
+            ContractNumber = "OFTC-TEST-6",
+            Status = "Active",
+            CurrentVersionNo = 1,
+            DepositAmount = 0m,
+            ContractVersions = [version],
+            PaymentTransactions =
+            [
+                new PaymentTransaction
+                {
+                    PaymentTransactionId = 1,
+                    B2bcontractId = 6,
+                    Amount = 500000m,
+                    PaymentStatus = "Success",
+                    PaidAt = now,
+                    PaymentPurpose = "ContractPayment",
+                },
+            ],
+        };
+
+        var blocked = OfftakeContractRules.CompletionBlocker(new OfftakeContext
+        {
+            Contract = contract,
+            Seasons = [],
+            Batches = [],
+            OtherCommitments = [],
+            Payouts = [],
+            Disputes = [],
+            Refunds = [],
+            Reviewers = [],
+            History = [],
+        });
+        Assert.Equal("MSG-OC-02", blocked);
+
+        var allowed = OfftakeContractRules.CompletionBlocker(new OfftakeContext
+        {
+            Contract = contract,
+            Seasons = [],
+            Batches = [],
+            OtherCommitments = [],
+            Payouts = [],
+            Disputes = [],
+            Refunds = [],
+            Reviewers = [],
+            History =
+            [
+                new AuditLog
+                {
+                    EntityType = "FarmerOfftakeContract",
+                    EntityId = 6,
+                    Action = OfftakeContractRules.ShortageSettledAction,
+                    NewValue = JsonSerializer.Serialize(new { milestoneId = 8L, accepted = 50m, committed = 60m }),
+                    Reason = "Đã đền bù bên ngoài",
+                    OccurredAt = now,
+                },
+            ],
+        });
+        Assert.Null(allowed);
     }
 }

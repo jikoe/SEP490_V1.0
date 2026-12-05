@@ -81,6 +81,11 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         OfftakeDiscrepancyDecision request, CancellationToken ct) =>
         ToActionResult(await service.DecideDiscrepancyAsync(id, shipmentId, ticketId, request, ct));
 
+    [HttpPost("contracts/{id:long}/milestones/{milestoneId:long}/settle-shortage")]
+    public async Task<IActionResult> SettleShortage(long id, long milestoneId,
+        [FromBody] OfftakeShortageSettlementRequest request, CancellationToken ct) =>
+        ToActionResult(await service.SettleShortageAsync(id, milestoneId, request, ct));
+
     [HttpPost("contracts/{id:long}/termination/decision")]
     public async Task<IActionResult> DecideTermination(long id, [FromBody] OfftakeTerminationDecision request,
         CancellationToken ct) =>

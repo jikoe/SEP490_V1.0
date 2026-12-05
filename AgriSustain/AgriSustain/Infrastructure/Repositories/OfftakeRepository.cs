@@ -93,6 +93,25 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                 && s.ContractMilestone.ContractVersion.B2bcontract.WholesaleBuyerProfileId == buyerId
                 && s.SellerOrder.Order.BuyerUserId == s.ContractMilestone.ContractVersion.B2bcontract.WholesaleBuyerProfile.UserId, ct);
 
+    public Task<ContractMilestone?> FindMilestoneForSettlementAsync(long buyerId, long contractId, long milestoneId,
+        CancellationToken ct) =>
+        db.ContractMilestones
+            .Include(m => m.ContractVersion).ThenInclude(v => v.B2bcontract).ThenInclude(c => c.FarmerProfile)
+            .Include(m => m.ContractVersion).ThenInclude(v => v.ContractLines)
+            .Include(m => m.ContractVersion).ThenInclude(v => v.ContractMilestones).ThenInclude(x => x.Shipments)
+            .Include(m => m.Invoices).ThenInclude(i => i.InvoiceLines)
+            .Include(m => m.Invoices).ThenInclude(i => i.PaymentInvoiceAllocations)
+            .Include(m => m.ContractDepositAllocations).ThenInclude(a => a.PaymentTransaction)
+                .ThenInclude(p => p.ContractDepositAllocations).ThenInclude(a => a.PaymentInvoiceAllocations)
+            .Include(m => m.ContractDepositAllocations).ThenInclude(a => a.PaymentTransaction)
+                .ThenInclude(p => p.RefundTransactions)
+            .Include(m => m.ContractDepositAllocations).ThenInclude(a => a.PaymentInvoiceAllocations)
+            .Include(m => m.Shipments).ThenInclude(s => s.ShipmentItems)
+                .ThenInclude(i => i.OrderItemBatchAllocation).ThenInclude(a => a.OrderItem)
+            .AsSplitQuery().SingleOrDefaultAsync(m => m.ContractMilestoneId == milestoneId
+                && m.B2bcontractId == contractId
+                && m.ContractVersion.B2bcontract.WholesaleBuyerProfileId == buyerId, ct);
+
     public Task<DisputeEvidence?> FindContractEvidenceAsync(long buyerUserId, long contractId, long evidenceId,
         CancellationToken ct) =>
         db.DisputeEvidences.AsNoTracking().Where(e => e.DisputeEvidenceId == evidenceId
@@ -138,6 +157,8 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             .Select(x => x.UserId).SingleAsync(ct);
 
     public void AddNotification(Notification notification) => db.Notifications.Add(notification);
+
+    public void AddAudit(AuditLog log) => db.AuditLogs.Add(log);
 
     public async Task<OfftakeTrackingPage> TrackAsync(long userId, bool orders,
         OfftakeTrackingQuery query, CancellationToken ct)
@@ -225,10 +246,37 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                 displayUnit is null ? null : x.CommittedQuantity / displayUnit.Factor,
                 displayUnit?.Unit)).ToList();
         var orderedMilestones = contract.ContractMilestones.OrderBy(x => x.DueDate).ToList();
+        var history = forFarmer ? [] : await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
+                && (a.Action == "Reject" || a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"
+                    || a.Action == OfftakeDisputeService.MessageAction
+                    || a.Action == OfftakeContractRules.ShortageSettledAction))
+            .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
+        var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
+                t.DisputeReason == "ContractDeliveryDiscrepancy"
+                && t.B2bcontractId == id && t.SellerOrder!.Order.BuyerUserId == userId)
+            .Include(t => t.DisputeEvidences)
+            .OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
+        var hasOpenDispute = relatedTickets.Any(OfftakeContractRules.OpenDispute);
         var milestones = orderedMilestones.Where(x => x.DeliveryQuantity != null && (version is null
                 || x.ContractVersionId == version.ContractVersionId
                 || x.DeliveredQuantity > 0 || x.Invoices.Count > 0))
-            .Select(Delivery).ToList();
+            .Select(x =>
+            {
+                var settled = !forFarmer && OfftakeContractRules.IsShortageSettled(x, history);
+                var shipments = contract.SellerOrders.SelectMany(o => o.Shipments)
+                    .Where(s => s.ContractMilestoneId == x.ContractMilestoneId).ToList();
+                var pendingInspection = shipments.Any(s => s.ShippedAt.HasValue
+                    && (!s.ReceivedAt.HasValue || s.ShipmentItems.Any(i =>
+                        i.ReconciliationStatus is not ("Accepted" or "Resolved"))));
+                var canSettleShortage = !forFarmer && contract.Status == "Active"
+                    && version != null && x.ContractVersionId == version.ContractVersionId
+                    && x.MilestoneType == "DeliveryAndPayment" && x.DeliveryQuantity > 0
+                    && x.FulfillmentStatus != "Delivered"
+                    && x.AcceptedQuantity > 0 && x.AcceptedQuantity < x.DeliveryQuantity.Value
+                    && !hasOpenDispute && !pendingInspection;
+                return Delivery(x, canSettleShortage, settled);
+            }).ToList();
         var invoices = contract.ContractMilestones.SelectMany(x => x.Invoices)
             .Concat(contract.SellerOrders.SelectMany(x => x.Invoices));
         var confirmationProposal = contract.Status == "Active"
@@ -255,16 +303,6 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         var buyer = contract.WholesaleBuyerProfile;
         var (terms, proposedChanges) = version is null ? (null, null)
             : OfftakeContractRules.SplitAmendment(version.TermsAndConditions);
-        var history = forFarmer ? [] : await db.AuditLogs.AsNoTracking()
-            .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
-                && (a.Action == "Reject" || a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"
-                    || a.Action == OfftakeDisputeService.MessageAction))
-            .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
-        var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
-                t.DisputeReason == "ContractDeliveryDiscrepancy"
-                && t.B2bcontractId == id && t.SellerOrder!.Order.BuyerUserId == userId)
-            .Include(t => t.DisputeEvidences)
-            .OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
         var depositDue = orderedMilestones.FirstOrDefault(m => m.ContractVersionId == version?.ContractVersionId
             && ContractPaymentRules.IsDeposit(m.MilestoneType))?.DueDate;
         return new(contract.ContractNumber, contract.Status, partner,
@@ -279,7 +317,11 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             Versions = contract.ContractVersions.OrderByDescending(v => v.VersionNo).Select(v =>
                 new OfftakeVersionSummary(v.VersionNo, DateTime.SpecifyKind(v.CreatedAt, DateTimeKind.Utc), v.VersionNo == contract.CurrentVersionNo && contract.Status == "Expired" ? "Expired"
                     : !forFarmer && v.VersionStatus == "Pending" && v.DepositReturnReason != null ? "Rejected" : v.VersionStatus,
-                !forFarmer && v.DepositReturnReason != null ? v.DepositReturnReason : v.FeedbackReason)).ToList(),
+                !forFarmer && v.DepositReturnReason != null && v.DepositRevisionReason != null
+                    ? $"Nông dân phản hồi cọc: {v.DepositRevisionReason} · Đề nghị xem lại: {v.DepositReturnReason}"
+                    : !forFarmer && v.DepositReturnReason != null
+                        ? v.DepositReturnReason
+                        : v.DepositRevisionReason ?? v.FeedbackReason)).ToList(),
             Production = forFarmer ? [] : await ProductionAsync(versionLines, ct),
             DeliveryEvents = history.Where(a => a.Action == "Delay").Select(a =>
             {
@@ -309,6 +351,10 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                 };
             }).ToList(),
             FeedbackReason = version?.FeedbackReason,
+            DepositRevisionReason = forFarmer ? null : version?.DepositRevisionReason,
+            ConfirmationDepositReason = canConfirm
+                ? confirmationProposal!.DepositRevisionReason ?? confirmationProposal.FeedbackReason
+                : null,
             ProposedChanges = contract.Status == "Rejected" ? null
                 : confirmationProposal != null && confirmationProposal != version
                     ? OfftakeContractRules.SplitAmendment(confirmationProposal.TermsAndConditions).Changes
@@ -342,7 +388,7 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                 new(farmer.FarmName, farmer.RepresentativeName, farmer.Address, null),
                 new(buyer.CompanyName, buyer.RepresentativeName, buyer.BusinessAddress, buyer.TaxCode),
                 orderedMilestones.Where(x => x.ContractVersionId == version?.ContractVersionId
-                    && x.DeliveryQuantity > 0).Select(Delivery).ToList(),
+                    && x.DeliveryQuantity > 0).Select(x => Delivery(x)).ToList(),
                 version?.CreatedAt ?? contract.CreatedAt)
         };
     }
@@ -397,10 +443,15 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         }
     }
 
-    private static OfftakeDelivery Delivery(ContractMilestone milestone) =>
+    private static OfftakeDelivery Delivery(ContractMilestone milestone, bool canSettleShortage = false, bool shortageSettled = false) =>
         new(milestone.MilestoneTitle, milestone.DueDate, milestone.DeliveryQuantity,
             milestone.DeliveredQuantity, milestone.AcceptedQuantity,
-            milestone.FulfillmentStatus, milestone.PaymentStatus) { Id = milestone.ContractMilestoneId };
+            milestone.FulfillmentStatus, milestone.PaymentStatus)
+        {
+            Id = milestone.ContractMilestoneId,
+            CanSettleShortage = canSettleShortage,
+            ShortageSettled = shortageSettled,
+        };
 
     private static OfftakeQuantityUnit? RequestedUnit(ContractVersion? version, ContractLine line)
     {

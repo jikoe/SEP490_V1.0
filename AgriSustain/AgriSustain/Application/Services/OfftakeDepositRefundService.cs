@@ -15,7 +15,8 @@ public sealed class OfftakeDepositRefundService(
     IUseCaseUnitOfWork work,
     ICurrentActor actor,
     IPayoutGateway gateway,
-    TimeProvider clock)
+    TimeProvider clock,
+    FarmerOfftakeContractService? completion = null)
 {
     private const string OpenAction = "OpenRefundQr";
     private const string AccountAction = "ConfirmRefundAccount";
@@ -205,6 +206,7 @@ public sealed class OfftakeDepositRefundService(
                 : contract.WholesaleBuyerProfile.CompanyName,
             source = refund.PaysFarmer ? "FarmerPayout"
                 : refund.ContractTerminationRequestId.HasValue ? "Termination"
+                : refund.RefundCode.StartsWith("OFS-", StringComparison.Ordinal) ? "ShortageSurplus"
                 : contract.CancellationReason == "BuyerCancelled" ? "Cancellation" : "Overdue",
             refund.Reason,
             refund.Amount,
@@ -432,6 +434,12 @@ public sealed class OfftakeDepositRefundService(
             [contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId],
             "MSG-OC-20", $"refund-verified:{id}", Now, refund.RefundCode));
         await work.SaveChangesAsync(ct);
+        if (!refund.PaysFarmer && contract.Status == "Active" && completion is not null)
+        {
+            await completion.CompleteAfterPaymentAsync(
+                contract.FarmerProfile.UserId, contract.B2bcontractId, financeUserId, Now, ct);
+            await work.SaveChangesAsync(ct);
+        }
         await tx.CommitAsync(ct);
 
         return FeatureResult<object>.Ok(new { message = OfftakeWorkflowMessages.Refunded });

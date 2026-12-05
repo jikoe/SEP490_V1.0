@@ -8,7 +8,7 @@ const notice = $('refund-notice');
 const status = (key, confirmed) => (key === 'Pending' && confirmed ? msg.status.Ready : msg.status[key]) || '—';
 const fact = (heading, value) => '<p><strong>' + esc(heading) + '</strong> ' + esc(value ?? '—') + '</p>';
 const sources = { Overdue: msg.overdue, Cancellation: msg.cancellation, Termination: msg.termination,
-  FarmerPayout: msg.farmerPayout };
+  ShortageSurplus: msg.shortageSurplus, FarmerPayout: msg.farmerPayout };
 let page = 1;
 let current = null;
 let busy = false;

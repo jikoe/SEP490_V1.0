@@ -12,6 +12,31 @@ public sealed class OfftakeContractRules
 {
     public const string AmendmentHeading = "\n\nĐề xuất sửa đổi:\n";
     public const string DepositTitle = "Đặt cọc";
+    public const string ShortageSettledAction = "ShortageSettled";
+
+    public static bool IsShortageSettled(ContractMilestone milestone, IEnumerable<AuditLog> history) =>
+        milestone.FulfillmentStatus == "Delivered"
+        && milestone.AcceptedQuantity > 0
+        && history.Any(a => a.Action == ShortageSettledAction
+            && ReadMilestoneId(a.NewValue) == milestone.ContractMilestoneId);
+
+    private static long? ReadMilestoneId(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("milestoneId", out var property)
+                && property.TryGetInt64(out var id)
+                ? id : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     public static (string Terms, string? Changes) SplitAmendment(string terms)
     {
@@ -508,7 +533,8 @@ public sealed class OfftakeContractRules
             x.DeliveryQuantity > 0
             && (x.FulfillmentStatus != "Delivered" || x.DeliveredQuantity < x.AcceptedQuantity
                 || (x.AcceptedQuantity < x.DeliveryQuantity
-                    && !WithinTolerance(x.AcceptedQuantity, x.DeliveryQuantity.Value)))))
+                    && !WithinTolerance(x.AcceptedQuantity, x.DeliveryQuantity.Value)
+                    && !IsShortageSettled(x, context.History)))))
             return "MSG-OC-02";
 
         var items = milestones
