@@ -23,6 +23,14 @@ public sealed class FarmerPreOrderCampaignsController(FarmerPreOrderCampaignServ
         Respond(await service.ListAsync(new PreOrderCampaignQuery(keyword, status, productId, page, pageSize),
             cancellationToken));
 
+    /// <summary>GET orders — every pre-order of the farm (group, campaign, keyword, page).</summary>
+    [HttpGet("orders")]
+    public async Task<IActionResult> Orders([FromQuery] string? keyword, [FromQuery] string? group,
+        [FromQuery] long? campaignId, [FromQuery] int page = 1, [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default) =>
+        Respond(await service.ListPreOrdersAsync(new FarmerPreOrderQuery(keyword, group, campaignId, page, pageSize),
+            cancellationToken));
+
     /// <summary>GET {id} — one campaign with its pre-orders.</summary>
     [HttpGet("{id:long}")]
     public async Task<IActionResult> Get(long id, CancellationToken cancellationToken) =>

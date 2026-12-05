@@ -111,12 +111,20 @@
     document.querySelectorAll('#po-form [data-error]').forEach((el) => { el.textContent = clean(map[el.dataset.error] || ''); });
   }
 
+  // Same unit step as the ordinary cart: whole units, at least 1.
+  function quantityError(raw) {
+    const c = state.campaign;
+    const value = Number(raw);
+    if (String(raw).trim() === '' || !Number.isInteger(value) || value < 1) return `Số lượng phải là số nguyên từ 1 ${c.unit} trở lên.`;
+    if (c.maxPerCustomer != null && value > c.maxPerCustomer) return `Bạn chỉ có thể đặt trước tối đa ${qty(c.maxPerCustomer)} ${c.unit}.`;
+    if (value > c.remainingQuantity) return `Chiến dịch chỉ còn nhận ${qty(c.remainingQuantity)} ${c.unit}.`;
+    return '';
+  }
+
   function validate(body) {
     const e = {};
-    const c = state.campaign;
-    if (!(body.quantity > 0)) e.quantity = 'Số lượng phải lớn hơn 0.';
-    else if (c.maxPerCustomer != null && body.quantity > c.maxPerCustomer) e.quantity = `Bạn chỉ có thể đặt trước tối đa ${qty(c.maxPerCustomer)} ${c.unit}.`;
-    else if (body.quantity > c.remainingQuantity) e.quantity = `Chiến dịch chỉ còn nhận ${qty(c.remainingQuantity)} ${c.unit}.`;
+    const qtyError = quantityError(document.querySelector('#po-form [name="quantity"]').value);
+    if (qtyError) e.quantity = qtyError;
     const a = body.address;
     if (a.recipientName.length < 2) e['address.recipientName'] = 'Nhập tên người nhận (2–100 ký tự).';
     if (!/^(0[35789][0-9]{8}|\+84[35789][0-9]{8})$/.test(a.phone)) e['address.phone'] = 'Số điện thoại di động Việt Nam không hợp lệ.';
@@ -226,6 +234,10 @@
     form.districtCode.onchange = async () => { await loadWards(form, form.districtCode.value, null); invalidate(); };
     form.wardCode.onchange = invalidate;
     ['quantity', 'recipientName', 'phone', 'detail', 'deliveryMethod', 'notes'].forEach((name) => form[name].addEventListener('input', invalidate));
+    form.quantity.addEventListener('input', () => {
+      const el = form.querySelector('[data-error="quantity"]');
+      if (el) el.textContent = quantityError(form.quantity.value);
+    });
     form.onsubmit = (event) => { event.preventDefault(); quote(); };
     document.getElementById('btn-quote').onclick = quote;
     document.getElementById('btn-confirm').onclick = place;

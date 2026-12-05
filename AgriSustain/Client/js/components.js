@@ -50,6 +50,7 @@ const ROLE_CONFIGS = {
       { key: 'farmer-products', label: 'Quản lý sản phẩm', icon: '🌾', path: 'Farmer/products.html' },
       { key: 'farmer-orders', label: 'Xử lý đơn hàng', icon: '📦', path: 'Farmer/orders.html' },
       { key: 'farmer-preorders', label: 'Chiến dịch đặt trước', icon: '⏳', path: 'Farmer/preorder-campaigns.html' },
+      { key: 'farmer-preorder-orders', label: 'Đơn đặt trước', icon: '🧾', path: 'Farmer/preorders.html' },
       { key: 'farmer-contracts', label: 'Hợp đồng bao tiêu', icon: '📑', path: 'Farmer/offtake-contracts.html' },
       { key: 'farmer-complaints', label: 'Phản hồi khiếu nại', icon: '⚖️', path: 'Farmer/complaints.html' },
       { key: 'farmer-revenue', label: 'Doanh thu và dòng tiền', icon: '📊', path: 'Farmer/revenue.html' },

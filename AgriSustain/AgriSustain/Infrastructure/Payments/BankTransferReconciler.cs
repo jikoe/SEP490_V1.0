@@ -190,7 +190,9 @@ public sealed class BankTransferReconciler(
             && (paymentId.HasValue ? p.PaymentTransactionId == paymentId : p.RequestKey == "ORDER-" + order.OrderCode));
         var outcome = order is null || order.OrderStatus is not ("PendingPayment" or "Pending")
             || order.PaymentTransactions.Any(p => FinancePaymentRules.Captured.Contains(p.PaymentStatus))
-            || order.ReservationExpiresAt < paidAt || paidAt.AddSeconds(1) < order.OrderDate
+            // The bank stamps transfers to the minute, so a transfer made right after checkout can look older than the
+            // order. The unique order code in the content and the exact amount identify the order; time only caps expiry.
+            || order.ReservationExpiresAt < paidAt
             || paymentId.HasValue && payment == null
             || payment != null && !FinancePaymentRules.MatchesReference(transfer.ReferenceTexts,
                 FinancePaymentRules.OrderReference(order.OrderCode))
@@ -228,6 +230,7 @@ public sealed class BankTransferReconciler(
             else
             {
                 ConfirmOrder(order, transfer, now);
+                await KeepPaidReservationsAsync(order, cancellationToken);
             }
             appliedVouchers = await ApplyVoucherUsesAsync(order!, now, cancellationToken);
         }
@@ -264,6 +267,22 @@ public sealed class BankTransferReconciler(
         }
 
         return held.Select(r => r.VoucherId).ToList();
+    }
+
+    /// <summary>
+    /// The batch quantity held at checkout expired with the 15-minute payment window. Once paid it belongs to the
+    /// order, so the hold no longer expires; otherwise the farm could not confirm the order after that window.
+    /// </summary>
+    private async Task KeepPaidReservationsAsync(Order order, CancellationToken cancellationToken)
+    {
+        var allocations = await db.OrderItemBatchAllocations
+            .Where(x => x.OrderItem.SellerOrder.OrderId == order.OrderId && x.AllocationStatus == "Reserved"
+                && x.ExpiresAt != null)
+            .ToListAsync(cancellationToken);
+        foreach (var allocation in allocations)
+        {
+            allocation.ExpiresAt = null;
+        }
     }
 
     private void ConfirmOrder(Order order, BankTransfer transfer, DateTime now)

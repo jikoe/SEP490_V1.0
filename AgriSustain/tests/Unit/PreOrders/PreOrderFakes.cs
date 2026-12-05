@@ -207,8 +207,9 @@ internal sealed class PreOrderStore : IPreOrderRepository
     public Task<(IReadOnlyList<PreOrderCampaign> Items, int Total)> SearchCampaignsAsync(long farmerProfileId,
         PreOrderCampaignQuery query, CancellationToken cancellationToken)
     {
+        var statuses = PreOrderRules.FilterStatuses(query.Status) ?? [];
         var rows = Campaigns.Where(x => x.Product.FarmerProfileId == farmerProfileId
-            && (string.IsNullOrEmpty(query.Status) || x.Status == query.Status)).ToList();
+            && (statuses.Length == 0 || statuses.Contains(x.Status))).ToList();
         return Task.FromResult<(IReadOnlyList<PreOrderCampaign>, int)>((rows, rows.Count));
     }
 
@@ -225,6 +226,10 @@ internal sealed class PreOrderStore : IPreOrderRepository
     public Task<IReadOnlyList<Order>> CampaignOrdersAsync(long campaignId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Order>>(Orders.Where(x => x.SellerOrders
             .Any(s => s.OrderItems.Any(i => i.PreOrderCampaignId == campaignId))).ToList());
+
+    public Task<IReadOnlyList<Order>> FarmerPreOrdersAsync(long farmerProfileId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Order>>(Orders.Where(x => x.IsPreOrder
+            && x.SellerOrders.Any(s => s.FarmerProfileId == farmerProfileId)).OrderByDescending(x => x.OrderId).ToList());
 
     public Task<IReadOnlyDictionary<long, int>> PaidPreOrderCountsAsync(IReadOnlyCollection<long> campaignIds,
         CancellationToken cancellationToken) =>

@@ -37,6 +37,9 @@ public interface IPreOrderRepository
     /// <summary>Tracked pre-orders of a campaign with seller orders, items, reservations, payments and refunds.</summary>
     Task<IReadOnlyList<Order>> CampaignOrdersAsync(long campaignId, CancellationToken cancellationToken);
 
+    /// <summary>All pre-orders sold by the farm, newest first, with buyer, payments and campaign.</summary>
+    Task<IReadOnlyList<Order>> FarmerPreOrdersAsync(long farmerProfileId, CancellationToken cancellationToken);
+
     /// <summary>Paid pre-orders per campaign (Awaiting Harvest or later, not cancelled).</summary>
     Task<IReadOnlyDictionary<long, int>> PaidPreOrderCountsAsync(IReadOnlyCollection<long> campaignIds,
         CancellationToken cancellationToken);

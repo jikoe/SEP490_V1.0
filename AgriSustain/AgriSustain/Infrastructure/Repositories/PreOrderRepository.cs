@@ -67,9 +67,10 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
             var keyword = query.Keyword.Trim();
             rows = rows.Where(x => x.CampaignName.Contains(keyword) || x.Product.ProductName.Contains(keyword));
         }
-        if (!string.IsNullOrWhiteSpace(query.Status))
+        var statuses = PreOrderRules.FilterStatuses(query.Status) ?? [];
+        if (statuses.Length > 0)
         {
-            rows = rows.Where(x => x.Status == query.Status);
+            rows = rows.Where(x => statuses.Contains(x.Status));
         }
         if (query.ProductId is long productId)
         {
@@ -103,6 +104,13 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
             .Where(x => x.SellerOrders.Any(s => s.OrderItems.Any(i => i.PreOrderCampaignId == campaignId)))
             .Include(x => x.BuyerUser)
             .OrderBy(x => x.OrderId).AsSplitQuery().ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Order>> FarmerPreOrdersAsync(long farmerProfileId,
+        CancellationToken cancellationToken) =>
+        await PreOrders(context.Orders)
+            .Where(x => x.SellerOrders.Any(s => s.FarmerProfileId == farmerProfileId))
+            .Include(x => x.BuyerUser)
+            .OrderByDescending(x => x.OrderId).AsSplitQuery().ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<long, int>> PaidPreOrderCountsAsync(
         IReadOnlyCollection<long> campaignIds, CancellationToken cancellationToken)

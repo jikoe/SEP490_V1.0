@@ -100,6 +100,34 @@ public sealed class PreOrderRulesTests
         Assert.Contains("deliveryTo", errors.Keys);
     }
 
+    [Theory(DisplayName = "[BR-PRE-01] Price rules against the retail price")]
+    [InlineData(60_000, 60_000, false, false)]
+    [InlineData(60_001, 60_000, true, false)]
+    [InlineData(29_999, 60_000, false, true)]
+    [InlineData(30_000, 60_000, false, false)]
+    public void PriceRules(int price, int retail, bool above, bool low)
+    {
+        Assert.Equal((above, low), (PreOrderRules.PriceAboveRetail(price, retail), PreOrderRules.PriceUnusuallyLow(price, retail)));
+    }
+
+    [Theory(DisplayName = "[UC-FAR-05] Status filter groups")]
+    [InlineData("", "")]
+    [InlineData("Draft", "Draft")]
+    [InlineData("Running", "Upcoming,Active")]
+    [InlineData("Delivering", "Closed,Fulfilling")]
+    [InlineData("Ended", "Completed,Cancelled")]
+    [InlineData("Active", "Active")]
+    public void FilterStatuses_Groups(string filter, string expected)
+    {
+        Assert.Equal(expected, string.Join(",", PreOrderRules.FilterStatuses(filter)!));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Unknown status filter is refused")]
+    public void FilterStatuses_Unknown_Null()
+    {
+        Assert.Null(PreOrderRules.FilterStatuses("Whatever"));
+    }
+
     [Fact(DisplayName = "[BR-PRE-01] Per-customer maximum cannot exceed the target")]
     public void ValidateTerms_MaxAboveTarget()
     {
@@ -115,6 +143,36 @@ public sealed class PreOrderRulesTests
 public sealed class RetailPreOrderServiceTests
 {
     private readonly PreOrderWorld _world = new();
+
+    [Fact(DisplayName = "[UC-FAR-05] Farmer pre-order list shows every pre-order with its group and counts")]
+    public async Task FarmerPreOrderList_GroupsAndFilters()
+    {
+        await _world.PaidPreOrderAsync(4m);
+        var unpaid = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest(2m), default);
+        await _world.Customer().PlaceAsync(new PlaceOrderRequest(unpaid.Value!.Id, Guid.NewGuid().ToString("D"), true), default);
+
+        var all = (await _world.Farmer().ListPreOrdersAsync(new FarmerPreOrderQuery(null, null, null), default)).Value!;
+        var harvest = (await _world.Farmer().ListPreOrdersAsync(
+            new FarmerPreOrderQuery(null, "AwaitingHarvest", null), default)).Value!;
+        var bad = await _world.Farmer().ListPreOrdersAsync(new FarmerPreOrderQuery(null, "Whatever", null), default);
+
+        Assert.Equal(2, all.Total);
+        Assert.Equal((1, 1), (all.Counts["AwaitingHarvest"], all.Counts["AwaitingPayment"]));
+        Assert.Equal(4m, Assert.Single(harvest.Items).Quantity);
+        Assert.False(bad.IsSuccess);
+    }
+
+    [Theory(DisplayName = "[UC-RC-09] Quantity must be a whole number of at least 1")]
+    [InlineData(0.996)]
+    [InlineData(2.5)]
+    [InlineData(0)]
+    public async Task Quote_NonWholeQuantity_Refused(double quantity)
+    {
+        var result = await _world.Customer().QuoteAsync(PreOrderWorld.QuoteRequest((decimal)quantity), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("Quantity", result.Error!.Fields!.Keys);
+    }
 
     [Fact(DisplayName = "[UC-RC-09] Quote prices the goods, adds the Goship fee and stores the summary")]
     public async Task Quote_Valid_Stored()
@@ -388,6 +446,23 @@ public sealed class FarmerPreOrderCampaignServiceTests
 
         Assert.Equal("MSG198", result.Error?.Code);
         Assert.Contains("700", result.Error!.Message);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 MSG212] The pre-order price cannot be above the retail price")]
+    public async Task Save_PriceAboveRetail_Msg212()
+    {
+        var result = await _world.Farmer().SaveAsync(null, Request(price: 60_001m), default);
+
+        Assert.Equal("MSG212", result.Error?.Code);
+        Assert.Contains("preOrderPrice", result.Error!.Fields!.Keys);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05 BR-PRE-01] A pre-order price equal to the retail price is accepted")]
+    public async Task Save_PriceEqualRetail_Accepted()
+    {
+        var result = await _world.Farmer().SaveAsync(null, Request(price: 60_000m), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
     }
 
     [Fact(DisplayName = "[UC-FAR-05 MSG199] Inconsistent dates")]

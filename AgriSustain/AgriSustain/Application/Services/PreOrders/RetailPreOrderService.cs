@@ -294,9 +294,9 @@ public sealed class RetailPreOrderService(
         var validation = await new CheckoutValidator().ValidateAsync(form, cancellationToken);
         var fields = validation.Errors.GroupBy(x => x.PropertyName)
             .ToDictionary(x => x.Key, x => x.Select(error => error.ErrorMessage).ToArray());
-        if (request.Quantity <= 0 || request.Quantity != decimal.Round(request.Quantity, 3))
+        if (request.Quantity < 1 || request.Quantity != decimal.Truncate(request.Quantity))
         {
-            fields["Quantity"] = ["Số lượng phải lớn hơn 0 (tối đa 3 chữ số thập phân)."];
+            fields["Quantity"] = ["Số lượng phải là số nguyên từ 1 trở lên."];
         }
         if (fields.Count > 0)
         {

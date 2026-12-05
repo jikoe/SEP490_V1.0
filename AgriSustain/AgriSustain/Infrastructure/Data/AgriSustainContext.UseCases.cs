@@ -24,6 +24,12 @@ public partial class AgriSustainContext
             entity.Property(x => x.RescheduleReason).HasMaxLength(500);
             entity.Property(x => x.CancelReason).HasMaxLength(500);
         });
+        // UC-RC-04 retail customer cancellation (20261205-retail-order-cancel.sql).
+        modelBuilder.Entity<SellerOrder>(entity =>
+        {
+            entity.Property(x => x.CancelRequestStatus).HasMaxLength(20);
+            entity.Property(x => x.CancelRequestReason).HasMaxLength(500);
+        });
         modelBuilder.Entity<B2bcontract>().Property(x => x.Status).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CurrentVersionNo).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CancellationReason).HasMaxLength(50);

@@ -43,6 +43,21 @@ public sealed class OrderRepository(
             .ThenInclude(x => x.DisputeEvidenceRequests)
             .AsSplitQuery();
 
+    public async Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(
+        long buyerId,
+        long sellerOrderId,
+        CancellationToken cancellationToken
+    )
+    {
+        var orderId = await context
+            .SellerOrders.Where(x => x.SellerOrderId == sellerOrderId && x.Order.BuyerUserId == buyerId)
+            .Select(x => (long?)x.OrderId)
+            .SingleOrDefaultAsync(cancellationToken);
+        return orderId is null
+            ? []
+            : await Details().Where(x => x.OrderId == orderId).ToListAsync(cancellationToken);
+    }
+
     public Task<bool> IsApprovedFarmerAsync(long userId, CancellationToken cancellationToken) =>
         context.FarmerProfiles.AnyAsync(
             x => x.UserId == userId && x.VerificationStatus == "Approved",
@@ -66,12 +81,13 @@ public sealed class OrderRepository(
         CancellationToken cancellationToken
     )
     {
-        // UC-FAR-06 AF Pre-order: a pre-order is listed only once harvest has been allocated to it (BR-PRE-04);
-        // until then the Farmer follows it on the Pre-Order Campaigns screen (UC-FAR-05).
+        // UC-FAR-06 AF Pre-order: a pre-order still waiting for payment or harvest (or cancelled before allocation) is
+        // followed on the Pre-Order Campaigns screen (UC-FAR-05); it is listed here once harvest is allocated (BR-PRE-04).
         var rows = Details()
             .AsNoTrackingWithIdentityResolution()
             .Where(x => x.FarmerProfile.UserId == userId)
-            .Where(x => !x.Order.IsPreOrder || x.OrderItems.Any(item => item.HarvestBatchId != null));
+            .Where(x => !x.Order.IsPreOrder || x.OrderItems.Any(item => item.OrderItemBatchAllocations.Any())
+                || !(x.Status == "AwaitingHarvest" || x.Status == "PendingPayment" || x.Status == "Cancelled"));
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             rows = rows.Where(x =>
@@ -399,7 +415,9 @@ public sealed class OrderRepository(
                         && n.RelatedRecordId == order.SellerOrderId
                         && n.DeliveryStatus != "Sent"
                     ),
-            PaymentMethod: contract ? "Contract" : order.Order.PaymentMethod
+            PaymentMethod: contract ? "Contract" : order.Order.PaymentMethod,
+            CancelRequestStatus: order.CancelRequestStatus,
+            CancelRequestReason: order.CancelRequestReason
         );
     }
 

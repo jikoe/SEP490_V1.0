@@ -99,19 +99,91 @@
     form.cropSeasonId.innerHTML = '<option value="">-- Chọn mùa vụ --</option>'
       + seasons.map((s) => `<option value="${s.cropSeasonId}">${esc(s.seasonName)} · thu hoạch ${day(s.estimatedHarvestDate)}</option>`).join('');
     if (selected) form.cropSeasonId.value = String(selected.id);
+    else if (seasons.length === 1) { form.cropSeasonId.value = String(seasons[0].cropSeasonId); suggestDates(form); }
     showCapacity(form);
   }
 
+  function currentProduct(form) {
+    return (state.options?.products || []).find((p) => p.productId === Number(form.productId.value))
+      || (state.editing && state.editing.productId === Number(form.productId.value)
+        ? { productId: state.editing.productId, productName: state.editing.productName, unit: state.editing.unit } : null);
+  }
+
+  function currentSeason(form) {
+    const id = Number(form.cropSeasonId.value);
+    return (state.options?.seasons || []).find((s) => s.cropSeasonId === id)
+      || (state.editing && state.editing.cropSeasonId === id
+        ? { cropSeasonId: id, seasonName: state.editing.seasonName, estimatedHarvestDate: state.editing.estimatedHarvestDate } : null);
+  }
+
+  const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+  // Step 1: harvest day and the most that can be sold in advance; units follow the product ("đ/kg", "kg").
   function showCapacity(form) {
-    const season = (state.options?.seasons || []).find((s) => s.cropSeasonId === Number(form.cropSeasonId.value));
-    const product = (state.options?.products || []).find((p) => p.productId === Number(form.productId.value));
+    const product = currentProduct(form);
+    const season = currentSeason(form);
+    const unit = product ? product.unit : '';
+    document.querySelectorAll('#campaign-form [data-suffix="unit"]').forEach((el) => { el.textContent = unit; });
+    document.querySelector('#campaign-form [data-suffix="price"]').textContent = unit ? `đ/${unit}` : 'đ';
+    priceHint(form);
+    document.getElementById('harvest-day').textContent = season ? day(season.estimatedHarvestDate) : '—';
     const box = document.getElementById('capacity-box');
-    if (!season) { box.textContent = 'Chọn mùa vụ để xem sản lượng còn nhận được.'; return; }
-    const unit = product ? product.unit : season.yieldUnit;
-    box.innerHTML = `Sản lượng dự kiến <strong>${qty(season.estimatedYield)} ${esc(season.yieldUnit)}</strong>
-      · Đã cam kết bao tiêu ${qty(season.offtakeCommitted)} ${esc(season.yieldUnit)}
-      · Chiến dịch khác ${qty(season.otherCampaigns)} ${esc(season.yieldUnit)}
-      <br>Mục tiêu tối đa còn nhận: <strong>${qty(season.maxTarget)} ${esc(unit)}</strong> · Thu hoạch dự kiến ${day(season.estimatedHarvestDate)}`;
+    if (!season) {
+      box.innerHTML = '<span class="po-chip muted">Chọn mùa vụ để xem ngày thu hoạch và số lượng có thể bán trước.</span>';
+      document.getElementById('hint-target').textContent = '';
+    } else {
+      box.innerHTML = `<span class="po-chip">🌱 Thu hoạch dự kiến ${day(season.estimatedHarvestDate)}</span>`
+        + (season.maxTarget != null ? `<span class="po-chip">📦 Có thể bán trước tối đa ${qty(season.maxTarget)} ${esc(unit)}</span>` : '');
+      document.getElementById('hint-target').textContent = season.maxTarget != null && !state.editing ? `Tối đa ${qty(season.maxTarget)} ${unit}` : '';
+    }
+    updatePreview(form);
+  }
+
+  // Step 2: retail price for reference; above it is refused (MSG212), below half of it is only a warning.
+  function priceHint(form) {
+    const product = currentProduct(form);
+    const hint = document.getElementById('hint-price');
+    const retail = product?.baseRetailPrice;
+    if (!retail) { hint.textContent = ''; hint.style.color = ''; return; }
+    const price = Number(form.preOrderPrice.value);
+    let text = `Giá bán lẻ hiện tại: ${Utils.formatVND(retail)}/${product.unit}. Giá đặt trước không cao hơn giá này.`;
+    let color = '';
+    if (price > retail) { text = `Cao hơn giá bán lẻ (${Utils.formatVND(retail)}/${product.unit}) – không được phép.`; color = '#b3261e'; }
+    else if (price > 0 && price < retail / 2) { text = `Thấp hơn 50% giá bán lẻ (${Utils.formatVND(retail)}/${product.unit}). Kiểm tra lại có gõ nhầm không.`; color = '#9a5b00'; }
+    hint.textContent = text;
+    hint.style.color = color;
+  }
+
+  // Allocation with nothing in stock: say why (season not planted yet, or no batch recorded) and where to go.
+  function noStockHint(preview) {
+    const notPlanted = preview.seasonStatus === 'Planned' || preview.seasonStatus === 'Planning';
+    return notPlanted
+      ? '<p class="po-note">Mùa vụ của chiến dịch đang ở trạng thái <strong>Kế hoạch</strong> nên chưa ghi được lô thu hoạch. Vào <a href="crop-seasons.html">Quản lý mùa vụ</a> bấm <em>Bắt đầu trồng</em>, sau đó ghi lô ở <a href="harvest-batches.html">Quản lý lô thu hoạch</a>.</p>'
+      : '<p class="po-note">Chưa có lô thu hoạch nào của mùa vụ này trong kho. Ghi lô ở <a href="harvest-batches.html">Quản lý lô thu hoạch</a> (chọn đúng sản phẩm và mùa vụ của chiến dịch), rồi quay lại phân bổ ngay.</p>';
+  }
+
+  // Step 3: suggest dates around the harvest for a new campaign (only fills empty fields).
+  function suggestDates(form) {
+    const season = currentSeason(form);
+    if (state.editing || !season) return;
+    const harvest = season.estimatedHarvestDate;
+    const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    if (!form.startDate.value) form.startDate.value = today;
+    if (!form.cutOffDate.value) form.cutOffDate.value = addDays(harvest, -3) >= today ? addDays(harvest, -3) : today;
+    if (!form.deliveryFrom.value) form.deliveryFrom.value = addDays(harvest, 2);
+    if (!form.deliveryTo.value) form.deliveryTo.value = addDays(harvest, 9);
+    const product = currentProduct(form);
+    if (!form.campaignName.value.trim() && product) form.campaignName.value = `Đặt trước ${product.productName} – ${season.seasonName}`.slice(0, 255);
+  }
+
+  // Step 4: what customers will see on the product page.
+  function updatePreview(form) {
+    const product = currentProduct(form);
+    const box = document.getElementById('po-preview');
+    if (!product || !form.preOrderPrice.value) { box.innerHTML = '<span class="muted">Nhập giá để xem trước khách sẽ thấy gì.</span>'; return; }
+    box.innerHTML = `<strong>Khách sẽ thấy:</strong> ⏳ Đặt trước · ${Utils.formatVND(Number(form.preOrderPrice.value))}/${esc(product.unit)}`
+      + ` · Giao ${day(form.deliveryFrom.value)} – ${day(form.deliveryTo.value)} · Đặt trước hạn ${day(form.cutOffDate.value)}`
+      + (form.maxPerCustomer.value ? ` · Tối đa ${qty(form.maxPerCustomer.value)} ${esc(product.unit)}/khách` : '');
   }
 
   async function openForm(campaign) {
@@ -121,6 +193,7 @@
     state.editing = campaign || null;
     const form = document.getElementById('campaign-form');
     form.reset();
+    delete form.dataset.checked;
     setErrors(form, {});
     document.getElementById('campaign-title').textContent = campaign ? 'Sửa chiến dịch đặt trước' : 'Tạo chiến dịch đặt trước';
     const products = [...(options.products || [])];
@@ -128,7 +201,7 @@
       products.unshift({ productId: campaign.productId, productName: campaign.productName, unit: campaign.unit });
     }
     form.productId.innerHTML = '<option value="">-- Chọn sản phẩm --</option>'
-      + products.map((p) => `<option value="${p.productId}">${esc(p.productName)} (${esc(p.unit)})${p.hasOpenCampaign && (!campaign || campaign.productId !== p.productId) ? ' · đang có chiến dịch mở' : ''}</option>`).join('');
+      + products.map((p) => `<option value="${p.productId}">${esc(p.productName)} (${esc(p.unit)})${p.hasOpenCampaign && (!campaign || campaign.productId !== p.productId) ? ' (đang có chiến dịch mở)' : ''}</option>`).join('');
     const locked = campaign && campaign.status === 'Active';
     if (campaign) {
       form.campaignName.value = campaign.campaignName;
@@ -141,9 +214,10 @@
       form.cutOffDate.value = campaign.cutOffDate;
       form.deliveryFrom.value = campaign.deliveryFrom || '';
       form.deliveryTo.value = campaign.deliveryTo || '';
+      showCapacity(form);
     } else {
+      if (products.length === 1) form.productId.value = String(products[0].productId);
       fillSeasons(form, null);
-      form.startDate.value = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
     }
     ['productId', 'cropSeasonId', 'preOrderPrice', 'startDate', 'cutOffDate', 'deliveryFrom', 'deliveryTo']
       .forEach((name) => { form[name].disabled = !!locked; });
@@ -159,7 +233,11 @@
     need.forEach((k) => { if (!String(form[k].value).trim()) e[k] = 'Trường này là bắt buộc.'; });
     if (form.campaignName.value.trim() && form.campaignName.value.trim().length < 3) e.campaignName = 'Tên chiến dịch gồm 3–255 ký tự.';
     ['preOrderPrice', 'targetQuantity', 'maxPerCustomer'].forEach((k) => { if (form[k].value && Number(form[k].value) <= 0) e[k] = 'Giá trị phải lớn hơn 0.'; });
-    if (Number(form.maxPerCustomer.value) > Number(form.targetQuantity.value)) e.maxPerCustomer = 'Không được vượt sản lượng mục tiêu.';
+    if (Number(form.maxPerCustomer.value) > Number(form.targetQuantity.value)) e.maxPerCustomer = 'Không được vượt tổng số nhận đặt.';
+    const retail = currentProduct(form)?.baseRetailPrice;
+    if (!form.preOrderPrice.disabled && retail > 0 && Number(form.preOrderPrice.value) > retail) {
+      e.preOrderPrice = `Giá đặt trước không được cao hơn giá bán lẻ hiện tại (${Utils.formatVND(retail)}/${currentProduct(form).unit}).`;
+    }
     const d = (k) => form[k].value;
     if (d('startDate') && d('cutOffDate') && d('startDate') > d('cutOffDate')) e.cutOffDate = 'Hạn chót phải từ ngày bắt đầu trở đi.';
     if (d('deliveryFrom') && d('deliveryTo') && d('deliveryFrom') > d('deliveryTo')) e.deliveryTo = 'Ngày giao đến phải sau ngày giao từ.';
@@ -175,6 +253,7 @@
     const form = event.target;
     const open = event.submitter ? event.submitter.value === 'open' : true;
     const e = validate(form);
+    form.dataset.checked = '1';
     setErrors(form, e);
     if (Object.keys(e).length) return;
     const c = state.editing;
@@ -214,6 +293,7 @@
       if (!res.success) { Utils.showToast(clean(res.error), 'error'); return; }
       preview = res.data;
     }
+    state.preview = preview;
     state.action = { kind, campaign };
     const title = { close: 'Đóng sớm chiến dịch', reschedule: 'Dời lịch giao', cancel: 'Hủy chiến dịch', allocate: 'Phân bổ hàng thu hoạch' }[kind];
     document.getElementById('action-title').textContent = `${title}: ${campaign.campaignName}`;
@@ -225,9 +305,19 @@
       body.innerHTML = `<p style="margin-top:0;">Hàng trong kho của mùa vụ được giao cho các đơn đặt trước đã thanh toán, theo thứ tự ai thanh toán trước. Đơn đã phân bổ chuyển sang <a href="orders.html">Xử lý đơn hàng</a> để xác nhận và giao như đơn thường. Phần còn dư trong lô vẫn bán như hàng thường.</p>
         <div class="po-capacity">Tồn kho khả dụng: <strong>${qty(preview.availableQuantity)} ${u}</strong> · Đơn chờ: <strong>${preview.waitingOrders}</strong> (${qty(preview.waitingQuantity)} ${u})<br>
         Nếu phân bổ bây giờ: đủ hàng cho <strong>${preview.servedOrdersNow}</strong> đơn (${qty(preview.servedNow)} ${u}).</div>
-        ${preview.batches.length ? `<p class="acc-hint">Lô: ${preview.batches.map((b) => `${esc(b.batchCode)} (${qty(b.availableQuantity)} ${u})`).join(', ')}</p>` : '<p class="acc-hint">Chưa có lô thu hoạch nào của mùa vụ này trong kho. Hãy ghi nhận lô ở "Quản lý lô thu hoạch" trước.</p>'}
+        ${preview.batches.length ? `<p class="acc-hint">Lô: ${preview.batches.map((b) => `${esc(b.batchCode)} (${qty(b.availableQuantity)} ${u})`).join(', ')}</p>` : noStockHint(preview)}
         <label style="display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" name="lastHarvest" style="margin-top:4px;">
-        <span>Đây là lần thu hoạch cuối của mùa vụ: đơn kế tiếp được giao phần còn lại, mọi phần thiếu được hoàn 100% cho khách.</span></label>`;
+        <span>Đây là lần thu hoạch cuối của mùa vụ: đơn kế tiếp được giao phần còn lại, mọi phần thiếu được hoàn 100% cho khách.</span></label>
+        <p class="po-note" id="last-warning" style="display:none; margin-top:8px;"></p>`;
+      const tick = body.querySelector('[name="lastHarvest"]');
+      tick.onchange = () => {
+        const warn = document.getElementById('last-warning');
+        const refunded = preview.waitingQuantity - Math.min(preview.availableQuantity, preview.waitingQuantity);
+        warn.style.display = tick.checked && refunded > 0 ? 'block' : 'none';
+        warn.innerHTML = preview.availableQuantity <= 0
+          ? `<strong>Kho đang trống:</strong> cả ${preview.waitingOrders} đơn (${qty(preview.waitingQuantity)} ${u}) sẽ bị hủy và hoàn 100% tiền cho khách. Chỉ chọn khi mùa vụ thật sự mất mùa.`
+          : `Phần thiếu ${qty(refunded)} ${u} sẽ được hoàn 100% cho khách.`;
+      };
     } else if (kind === 'reschedule') {
       body.innerHTML = `<p class="muted" style="margin-top:0;">Chỉ được dời lịch một lần, sang khung giao kết thúc muộn hơn ${day(campaign.deliveryTo)}. Khách có đơn đang chờ sẽ được thông báo và có thể hủy để được hoàn 100%.</p>
         <div class="acc-grid"><label class="field"><span>Giao từ ngày *</span><input type="date" name="deliveryFrom" value="${esc(campaign.deliveryFrom || '')}"><small class="acc-err" data-error="deliveryFrom"></small></label>
@@ -253,7 +343,11 @@
       if (!body.deliveryTo) e.deliveryTo = 'Trường này là bắt buộc.';
       else if (campaign.deliveryTo && body.deliveryTo <= campaign.deliveryTo) e.deliveryTo = 'Phải muộn hơn ngày giao đến hiện tại.';
     }
-    if (kind === 'allocate') body.lastHarvest = form.lastHarvest.checked;
+    if (kind === 'allocate') {
+      body.lastHarvest = form.lastHarvest.checked;
+      if (body.lastHarvest && state.preview && state.preview.availableQuantity <= 0
+        && !window.confirm('Kho đang trống. Xác nhận hủy tất cả đơn đặt trước đang chờ và hoàn 100% tiền cho khách?')) return;
+    }
     if (kind === 'reschedule' || kind === 'cancel') {
       body.reason = form.reason.value.trim();
       if (body.reason.length < 20) e.reason = 'Lý do gồm ít nhất 20 ký tự.';
@@ -306,8 +400,23 @@
     document.getElementById('btn-new').onclick = () => openForm(null);
     const form = document.getElementById('campaign-form');
     form.onsubmit = submitForm;
-    form.productId.onchange = () => fillSeasons(form, null);
-    form.cropSeasonId.onchange = () => showCapacity(form);
+    form.productId.onchange = () => {
+      if (form.campaignName.value.startsWith('Đặt trước ')) form.campaignName.value = '';
+      fillSeasons(form, null);
+    };
+    form.cropSeasonId.onchange = () => { suggestDates(form); showCapacity(form); };
+    ['preOrderPrice', 'maxPerCustomer', 'cutOffDate', 'deliveryFrom', 'deliveryTo'].forEach((name) => {
+      form[name].addEventListener('input', () => updatePreview(form));
+    });
+    form.preOrderPrice.addEventListener('input', () => priceHint(form));
+    // After the first save attempt, re-check every field on each change so stale messages disappear.
+    const recheck = (event) => {
+      if (form.dataset.checked) setErrors(form, validate(form));
+      else if (event.target.name) setErrors(form, Object.fromEntries([...form.querySelectorAll('[data-error]')]
+        .filter((el) => el.dataset.error !== event.target.name && el.textContent).map((el) => [el.dataset.error, el.textContent])));
+    };
+    form.addEventListener('input', recheck);
+    form.addEventListener('change', recheck);
     document.getElementById('action-form').onsubmit = submitAction;
     document.querySelectorAll('dialog [data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
     document.getElementById('campaign-list').addEventListener('click', (event) => {

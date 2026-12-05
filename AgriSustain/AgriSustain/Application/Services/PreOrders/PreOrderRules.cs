@@ -18,6 +18,35 @@ public static class PreOrderRules
 
     public static readonly string[] Statuses = [Draft, Upcoming, Active, Closed, Fulfilling, Completed, Cancelled];
 
+    /// <summary>Filter groups on the Farmer list: Running = Upcoming + Active, Delivering = Closed + Fulfilling,
+    /// Ended = Completed + Cancelled. A single status is still accepted.</summary>
+    public const string FilterRunning = "Running";
+    public const string FilterDelivering = "Delivering";
+    public const string FilterEnded = "Ended";
+
+    /// <summary>Groups of a pre-order's seller-order status on the Farmer "Pre-orders" list.</summary>
+    public static readonly string[] OrderGroups = ["AwaitingPayment", "AwaitingHarvest", "Processing", "Done", "Cancelled"];
+
+    public static string OrderGroup(string sellerStatus) => sellerStatus switch
+    {
+        "PendingPayment" => "AwaitingPayment",
+        AwaitingHarvest => "AwaitingHarvest",
+        "Pending" or "Confirmed" or "Preparing" or "ReadyToShip" or "Ready" or "Shipping" or "InTransit" => "Processing",
+        "Cancelled" or "Rejected" => "Cancelled",
+        _ => "Done"
+    };
+
+    /// <summary>Statuses a list filter stands for: empty for no filter, null for an unknown filter.</summary>
+    public static string[]? FilterStatuses(string? filter) => filter switch
+    {
+        null or "" => [],
+        FilterRunning => [Upcoming, Active],
+        FilterDelivering => [Closed, Fulfilling],
+        FilterEnded => [Completed, Cancelled],
+        _ when Statuses.Contains(filter) => [filter],
+        _ => null
+    };
+
     /// <summary>Order type, order status and item status used by a pre-order.</summary>
     public const string OrderType = "PreOrder";
     public const string AwaitingHarvest = "AwaitingHarvest";
@@ -119,6 +148,14 @@ public static class PreOrderRules
         }
         return errors;
     }
+
+    /// <summary>BR-PRE-01: the pre-order price may not be above the current retail price.</summary>
+    public static bool PriceAboveRetail(decimal preOrderPrice, decimal retailPrice) =>
+        retailPrice > 0 && preOrderPrice > retailPrice;
+
+    /// <summary>Screen warning only (not a rule): a price below half the retail price is probably a typing mistake.</summary>
+    public static bool PriceUnusuallyLow(decimal preOrderPrice, decimal retailPrice) =>
+        retailPrice > 0 && preOrderPrice > 0 && preOrderPrice < retailPrice / 2;
 
     /// <summary>
     /// Refund percent of the goods value when the customer cancels while Awaiting Harvest (BR-PRE-05): 100% when the

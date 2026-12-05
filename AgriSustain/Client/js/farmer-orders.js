@@ -231,6 +231,9 @@ function renderOrdersTable(items) {
             ${ord.isRefunded
               ? '<br><span class="pill" style="margin-top: 4px;">Đã hoàn tiền</span>'
               : ""}
+            ${ord.cancelRequestStatus === "Requested"
+              ? '<br><span class="pill" style="margin-top: 4px; background:#fbf3dc; color:#8b6b26;">Khách yêu cầu hủy</span>'
+              : ""}
           </td>
           <td>
             <button
@@ -373,6 +376,101 @@ function populateDetailView(o) {
 
   // Populate Reject view data
   document.getElementById("btn-submit-reject").disabled = actionBusy || !o.canReject;
+  renderCancelRequest(o);
+}
+
+// UC-RC-04: a customer asked to cancel after the farm confirmed; the farm approves (refund) or declines.
+function renderCancelRequest(o) {
+  let box = document.getElementById("dt-cancel-request");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "dt-cancel-request";
+    // Above the Confirm / Ready / Ship buttons.
+    const grid = document.getElementById("btn-confirm-order")?.closest(".grid");
+    if (!grid) return;
+    grid.parentElement.insertBefore(box, grid);
+  }
+  if (o.cancelRequestStatus !== "Requested" || !["Confirmed", "Preparing", "ReadyToShip", "Ready"].includes(o.status)) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = /* HTML */ `
+    <div style="border:1px solid #f1c27d; background:#fff8ec; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+      <strong style="color:#8b6b26;">Khách hàng yêu cầu hủy đơn này</strong>
+      <p style="margin:6px 0;">Lý do: ${Utils.escapeHtml(o.cancelRequestReason || "—")}</p>
+      <p style="margin:0 0 8px; font-size:12px; color:#6b5a32;">Đồng ý: đơn bị hủy, hàng trả lại kho và khách được hoàn 100%. Từ chối: đơn tiếp tục giao. Nếu bạn bắt đầu giao hàng, yêu cầu tự bị từ chối.</p>
+      <textarea id="cancel-request-note" rows="2" maxlength="500" placeholder="Lý do từ chối (bắt buộc khi từ chối)" style="width:100%; margin-bottom:8px;"></textarea>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn danger" onclick="answerCancelRequest(true)">Đồng ý hủy và hoàn tiền</button>
+        <button type="button" class="btn" onclick="answerCancelRequest(false)">Từ chối yêu cầu</button>
+      </div>
+    </div>`;
+}
+
+function confirmCancelApproval(order) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "border:none; border-radius:14px; padding:0; width:min(440px, 92vw); box-shadow:0 18px 50px rgba(0,0,0,.25);";
+    const amount = Number(order.finalAmount || 0);
+    dialog.innerHTML = /* HTML */ `
+      <div style="padding:20px 22px;">
+        <h3 style="margin:0 0 10px; color:#b3261e; font-size:18px;">Đồng ý hủy đơn hàng?</h3>
+        <p style="margin:0 0 8px;">Đơn <strong>${Utils.escapeHtml(order.sellerOrderCode || "")}</strong> sẽ bị hủy.</p>
+        <ul style="margin:0 0 16px; padding-left:18px; font-size:13.5px; color:#444; line-height:1.6;">
+          <li>Hàng được trả lại lô thu hoạch.</li>
+          <li>Khách được hoàn 100%${amount > 0 ? ` (${Utils.formatVND(amount)})` : ""} qua bộ phận Tài chính.</li>
+          <li>Không thể hoàn tác sau khi xác nhận.</li>
+        </ul>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn" data-answer="no">Quay lại</button>
+          <button type="button" class="btn" data-answer="yes" style="background:#b3261e; color:#fff; border:1px solid #b3261e;">Đồng ý hủy</button>
+        </div>
+      </div>`;
+    const finish = (value) => {
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    dialog.addEventListener("click", (event) => {
+      const answer = event.target.closest("[data-answer]")?.dataset.answer;
+      if (answer) finish(answer === "yes");
+      else if (event.target === dialog) finish(false);
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      finish(false);
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+}
+
+async function answerCancelRequest(approve) {
+  if (!selectedOrder || actionBusy) return;
+  const note = document.getElementById("cancel-request-note")?.value.trim() || "";
+  if (!approve && !note) {
+    setFeedback("Vui lòng nhập lý do từ chối yêu cầu hủy.", true);
+    return;
+  }
+  if (approve && !(await confirmCancelApproval(selectedOrder))) return;
+  actionBusy = true;
+  try {
+    const res = await API.request(`/farmer/orders/${selectedOrder.sellerOrderId}/cancel-request`, {
+      method: "POST",
+      body: { approve, note: note || null, requestKey: crypto.randomUUID() },
+      suppressErrorToast: true,
+    });
+    if (!res.success) {
+      setFeedback(res.error || "Không xử lý được yêu cầu hủy.", true);
+      return;
+    }
+    selectedOrder = res.data;
+    ordersList = ordersList.map((x) => ((x.sellerOrderId || x.id) === selectedOrder.sellerOrderId ? selectedOrder : x));
+    populateDetailView(selectedOrder);
+    showActionFeedback(approve ? "Đã đồng ý hủy. Khoản hoàn cho khách đang chờ bộ phận Tài chính." : "Đã từ chối yêu cầu hủy. Khách đã được thông báo.", selectedOrder);
+  } finally {
+    actionBusy = false;
+  }
 }
 
 function showActionFeedback(message, order) {

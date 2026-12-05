@@ -29,6 +29,12 @@ public class OrderRefundService(
             .Sum(refund => refund.Amount);
 
     /// <summary>Farmer-rejection refunds of the order still waiting for Finance to transfer them.</summary>
+    /// <summary>
+    /// Retail and pre-order purchases (no offtake contract) split one payment by the seller orders' own amounts.
+    /// </summary>
+    private static bool SplitsByFarmAmount(SellerOrder order) =>
+        !order.B2bcontractId.HasValue && order.Order.OrderType is "Retail" or "PreOrder";
+
     public decimal GetPendingAmount(SellerOrder order) =>
         order
             .Order.PaymentTransactions.SelectMany(payment => payment.RefundTransactions)
@@ -64,6 +70,9 @@ public class OrderRefundService(
         decimal paidShare =
             allocations.Count > 0 ? allocations.Sum(allocation => allocation.Amount)
             : order.Order.SellerOrders.Count <= 1 ? payments.Sum(payment => payment.Amount)
+            // A retail checkout pays every farm in one transfer without invoice allocations; each seller order already
+            // stores its share (goods + its own delivery fee − its discount share), so that amount is what was paid.
+            : SplitsByFarmAmount(order) ? Math.Min(order.FinalAmount, payments.Sum(payment => payment.Amount))
             : 0;
         decimal committedShare = refunds
             .Where(refund =>
@@ -111,6 +120,7 @@ public class OrderRefundService(
             // Never misrepresent an ambiguous paid multi-farm purchase as an unpaid cancellation.
             if (
                 order.Order.SellerOrders.Count > 1
+                && !SplitsByFarmAmount(order)
                 && rules.VerifiedPayment(order) > 0
                 && sellerAllocations.Count == 0
             )
@@ -136,7 +146,8 @@ public class OrderRefundService(
             // A legacy single-farm payment has an unambiguous destination even without invoice allocations.
             var shares =
                 allocations.Count > 0 ? allocations.Cast<PaymentInvoiceAllocation?>().ToList()
-                : order.Order.SellerOrders.Count <= 1 ? new List<PaymentInvoiceAllocation?> { null }
+                : order.Order.SellerOrders.Count <= 1 || SplitsByFarmAmount(order)
+                    ? new List<PaymentInvoiceAllocation?> { null }
                 : [];
             foreach (var allocation in shares)
             {

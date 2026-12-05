@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AgriSustain.Application.Services;
 
-public sealed class OrderFulfillmentService(
+public sealed partial class OrderFulfillmentService(
     IOrderRepository repository,
     IUnitOfWork unitOfWork,
     FulfillmentRules rules,
@@ -291,6 +291,9 @@ public sealed class OrderFulfillmentService(
                 cancellationToken
             );
         }
+
+        // UC-RC-04: a customer cancel request is answered by what the farm does next.
+        SettleCancelRequest(order, now);
 
         string historyReason = request.Reason is null
             ? action

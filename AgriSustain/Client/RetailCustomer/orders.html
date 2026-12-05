@@ -283,7 +283,7 @@
       document.getElementById('order-detail-title').textContent = `Chi tiết đơn hàng #${d.orderCode}`;
       const sellers = (d.sellerOrders || []).map((so) => `
         <div style="margin-bottom:10px;">
-          <div style="font-size:13px; margin-bottom:6px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)}</div>
+          <div style="font-size:13px; margin-bottom:6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)} ${cancelArea(so)}</div>
           <div class="table-wrap" style="min-height:0;">
             <table style="min-width:0; font-size:13px;">
               <thead><tr><th>Sản phẩm</th><th>Mã lô</th><th style="text-align:right;">SL</th><th style="text-align:right;">Đơn giá</th><th style="text-align:right;">Thành tiền</th></tr></thead>
@@ -359,8 +359,92 @@
             ${actions.includes('SubmitComplaint') ? submitComplaintLink(d) : ''}
             ${complaintLink(d)}
           </div>
-          <button type="button" class="primary" onclick="closeDetail()">← Quay lại danh sách</button>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            ${cancelButtons(d)}
+            <button type="button" class="primary" onclick="closeDetail()">← Quay lại danh sách</button>
+          </div>
         </div>`;
+    }
+
+    // UC-RC-04: cancel a farm part (or the unpaid order), or ask the farm to cancel once it has confirmed.
+    function cancelArea(so) {
+      if (so.cancelRequestStatus === 'Requested') {
+        return '<span style="font-size:12px; color:#8b6b26; background:#fbf3dc; border-radius:999px; padding:2px 10px;">Đã gửi yêu cầu hủy · chờ nông trại duyệt</span>';
+      }
+      if (so.cancelRequestStatus === 'Declined' && so.status !== 'Cancelled') {
+        return '<span style="font-size:12px; color:#ad6955; background:#f8eeea; border-radius:999px; padding:2px 10px;">Nông trại đã từ chối yêu cầu hủy</span>';
+      }
+      return '';
+    }
+
+    // Red cancel buttons beside "Quay lại danh sách": one for a single-farm order, one per farm part otherwise.
+    function cancelButtons(d) {
+      const parts = d.sellerOrders || [];
+      const red = 'style="background:#fff; color:#b3261e; border:1px solid #b3261e;"';
+      const unpaid = parts.find((so) => so.cancelMode === 'Unpaid');
+      if (unpaid) {
+        return `<button type="button" ${red} onclick="openCancel(${Number(unpaid.sellerOrderId)}, 'Unpaid', '${esc(d.orderCode)}')">✕ Hủy đơn hàng</button>`;
+      }
+      const single = parts.length === 1;
+      return parts.filter((so) => so.cancelMode === 'Cancel' || so.cancelMode === 'Request').map((so) => {
+        const label = so.cancelMode === 'Cancel'
+          ? (single ? 'Hủy đơn hàng' : `Hủy phần của ${so.farmName}`)
+          : (single ? 'Yêu cầu hủy đơn' : `Yêu cầu hủy phần của ${so.farmName}`);
+        return `<button type="button" ${red} onclick="openCancel(${Number(so.sellerOrderId)}, '${so.cancelMode}', '${esc(single ? d.orderCode : so.sellerOrderCode)}')">✕ ${esc(label)}</button>`;
+      }).join('');
+    }
+
+    const CANCEL_REASONS = ['Đổi ý, không muốn mua nữa', 'Đặt nhầm sản phẩm hoặc số lượng', 'Muốn đổi địa chỉ giao hàng', 'Tìm được nơi bán phù hợp hơn', 'Lý do khác'];
+    let cancelTarget = null;
+
+    function openCancel(sellerOrderId, mode, code) {
+      cancelTarget = { sellerOrderId, mode };
+      let dialog = document.getElementById('cancel-dialog');
+      if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.id = 'cancel-dialog';
+        dialog.style.cssText = 'border:none; border-radius:14px; padding:0; width:min(520px, 94vw); box-shadow:0 20px 60px rgba(0,0,0,.25);';
+        document.body.appendChild(dialog);
+      }
+      const note = {
+        Unpaid: 'Đơn chưa thanh toán sẽ bị hủy ngay. <strong>Nếu bạn đã chuyển khoản, đừng hủy</strong> mà chờ hệ thống xác nhận.',
+        Cancel: 'Nông trại chưa xác nhận đơn nên phần đơn này được hủy ngay. Tiền của phần này được hoàn 100% về tài khoản ngân hàng đã lưu (bộ phận Tài chính xử lý).',
+        Request: 'Nông trại đã xác nhận và đang chuẩn bị hàng, nên cần nông trại đồng ý. Nếu đồng ý, bạn được hoàn 100%; nếu nông trại đã giao hàng cho đơn vị vận chuyển thì yêu cầu không còn hiệu lực.'
+      }[mode];
+      dialog.innerHTML = `<form method="dialog" id="cancel-form" style="margin:0;">
+        <header style="padding:16px 20px; border-bottom:1px solid #e3e8e2;"><h3 style="margin:0; font-size:17px;">${mode === 'Request' ? 'Yêu cầu hủy' : 'Hủy'} đơn ${esc(code)}</h3></header>
+        <div style="padding:16px 20px; font-size:13px;">
+          <p style="margin-top:0; background:#fff8ec; border-radius:8px; padding:8px 12px; color:#7a4c00;">${note}</p>
+          <label style="display:block; margin-bottom:6px; font-weight:600;">Lý do hủy *</label>
+          ${CANCEL_REASONS.map((r, i) => `<label style="display:flex; align-items:center; gap:8px; margin:6px 0; cursor:pointer; font-weight:400;"><input type="radio" name="reason" value="${esc(r)}" ${i === 0 ? 'checked' : ''} style="width:16px; height:16px; min-width:16px; margin:0; padding:0; border:none; box-shadow:none; outline:none; accent-color:#1e6546; flex:none;"><span>${esc(r)}</span></label>`).join('')}
+          <textarea name="other" rows="2" maxlength="450" placeholder="Ghi rõ lý do (bắt buộc nếu chọn Lý do khác)" style="width:100%; margin-top:6px;"></textarea>
+          <small id="cancel-error" style="color:#b3261e; display:block; min-height:14px;"></small>
+        </div>
+        <footer style="padding:12px 20px; border-top:1px solid #e3e8e2; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" onclick="document.getElementById('cancel-dialog').close()">Quay lại</button>
+          <button type="button" class="primary" id="cancel-submit" onclick="submitCancel()">${mode === 'Request' ? 'Gửi yêu cầu hủy' : 'Xác nhận hủy'}</button>
+        </footer></form>`;
+      dialog.showModal();
+    }
+
+    async function submitCancel() {
+      const form = document.getElementById('cancel-form');
+      const picked = form.querySelector('[name="reason"]:checked')?.value || '';
+      const other = form.other.value.trim();
+      const reason = picked === 'Lý do khác' ? other : (other ? `${picked} – ${other}` : picked);
+      const error = document.getElementById('cancel-error');
+      if (reason.length < 3) { error.textContent = 'Vui lòng ghi rõ lý do hủy.'; return; }
+      const button = document.getElementById('cancel-submit');
+      button.disabled = true;
+      const res = await API.request(`/orders/seller-orders/${cancelTarget.sellerOrderId}/cancel`, {
+        method: 'POST', body: { reason, requestKey: crypto.randomUUID() }, suppressErrorToast: true
+      });
+      button.disabled = false;
+      if (!res.success) { error.textContent = res.error || 'Không hủy được đơn. Vui lòng thử lại.'; return; }
+      document.getElementById('cancel-dialog').close();
+      closeDetail();
+      await loadOrders();
+      notice(res.data.message);
     }
 
     async function confirmReceived(orderId, orderCode) {

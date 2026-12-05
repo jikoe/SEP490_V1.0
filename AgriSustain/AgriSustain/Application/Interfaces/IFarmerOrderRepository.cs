@@ -55,6 +55,9 @@ public interface IFarmerOrderRepository
     /// <summary>Active Finance Staff who receive new manual refund requests.</summary>
     Task<IReadOnlyList<long>> GetActiveFinanceUserIdsAsync(CancellationToken ct) =>
         throw new NotSupportedException("Finance staff lookup is not implemented.");
+    /// <summary>UC-RC-04: every farm part of the order that holds this seller order, when the buyer owns it.</summary>
+    Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(long buyerId, long sellerOrderId, CancellationToken ct) =>
+        throw new NotSupportedException("Buyer order loading is not implemented.");
     Task<SellerOrder?> LoadOwnedContextAsync(long actorId, long id, CancellationToken ct) =>
         GetOwnedAsync(actorId, id, ct);
     Task SaveFulfillmentAsync(SellerOrder order, IUnitOfWork unitOfWork, CancellationToken ct) =>

@@ -104,6 +104,9 @@ internal sealed class OrderDouble : IOrderRepository
     public int FinanceRequests, ReleasedHolds, SupportRequests;
     public Task<SellerOrder?> GetOwnedAsync(long userId, long id, CancellationToken ct) =>
         Task.FromResult(Order.SellerOrderId == id && Order.FarmerProfile.UserId == userId ? Order : null);
+    public Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(long buyerId, long id, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<SellerOrder>>(Order.SellerOrderId == id && Order.Order.BuyerUserId == buyerId
+            ? Order.Order.SellerOrders.ToList() : []);
     public Task<bool> IsApprovedFarmerAsync(long userId, CancellationToken ct) => Task.FromResult(Approved);
     public Task<bool> HasRequestAsync(string key, CancellationToken ct) => Task.FromResult(Requests.Contains(key));
     public Task ReleasePurchaseHoldsAsync(SellerOrder order, CancellationToken ct) { ReleasedHolds++; return Task.CompletedTask; }

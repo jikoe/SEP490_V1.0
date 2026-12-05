@@ -66,7 +66,7 @@ public sealed class FarmerPreOrderCampaignService(
             return Denied<PreOrderCampaignPage>();
         }
         if (query.Page < 1 || query.PageSize is < 1 or > 50 || (query.Keyword?.Length ?? 0) > 255
-            || !string.IsNullOrEmpty(query.Status) && !PreOrderRules.Statuses.Contains(query.Status))
+            || PreOrderRules.FilterStatuses(query.Status) is null)
         {
             return UseCaseResult<PreOrderCampaignPage>.Failure("MSG120", "MSG120: Bộ lọc không hợp lệ.");
         }
@@ -76,6 +76,55 @@ public sealed class FarmerPreOrderCampaignService(
         return UseCaseResult<PreOrderCampaignPage>.Success(new PreOrderCampaignPage(
             items.Select(x => ToDto(x, paid.GetValueOrDefault(x.PreOrderCampaignId))).ToList(), total, query.Page,
             query.PageSize));
+    }
+
+    /// <summary>Farmer "Pre-orders" list: every pre-order of the farm across campaigns, filtered by status group,
+    /// campaign and keyword (order code, customer, product), with a count per group.</summary>
+    public async Task<UseCaseResult<FarmerPreOrderPage>> ListPreOrdersAsync(FarmerPreOrderQuery query,
+        CancellationToken cancellationToken)
+    {
+        var farm = await FarmerAsync(cancellationToken);
+        if (farm is null)
+        {
+            return Denied<FarmerPreOrderPage>();
+        }
+        if (query.Page < 1 || query.PageSize is < 1 or > 50 || (query.Keyword?.Length ?? 0) > 255
+            || !string.IsNullOrEmpty(query.Group) && !PreOrderRules.OrderGroups.Contains(query.Group))
+        {
+            return UseCaseResult<FarmerPreOrderPage>.Failure("MSG120", "MSG120: Bộ lọc không hợp lệ.");
+        }
+        var orders = await repository.FarmerPreOrdersAsync(farm.FarmerProfileId, cancellationToken);
+        var rows = new List<FarmerPreOrderRow>();
+        foreach (var order in orders)
+        {
+            var seller = order.SellerOrders.FirstOrDefault(x => x.FarmerProfileId == farm.FarmerProfileId);
+            var item = seller?.OrderItems.FirstOrDefault(x => x.PreOrderCampaignId != null);
+            var campaign = item?.PreOrderReservation?.PreOrderCampaign ?? item?.PreOrderCampaign;
+            if (seller is null || item is null || campaign is null)
+            {
+                continue;
+            }
+            var paidAt = order.PaymentTransactions.Where(FinancePaymentRules.IsCaptured).Select(x => x.PaidAt).Min();
+            rows.Add(new FarmerPreOrderRow(order.OrderId, order.OrderCode, seller.SellerOrderId,
+                seller.SellerOrderCode, campaign.PreOrderCampaignId, campaign.CampaignName,
+                campaign.Product?.ProductName ?? item.ProductNameSnapshot ?? "", item.UnitSnapshot,
+                order.BuyerUser?.FullName ?? "", item.Quantity, seller.FinalAmount, order.OrderDate, paidAt,
+                seller.Status, PreOrderRules.OrderGroup(seller.Status), campaign.DeliveryFrom, campaign.DeliveryTo));
+        }
+        var keyword = query.Keyword?.Trim();
+        var scoped = rows.Where(x => query.CampaignId is null || x.CampaignId == query.CampaignId)
+            .Where(x => string.IsNullOrEmpty(keyword)
+                || x.OrderCode.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || x.SellerOrderCode.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || x.CustomerName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || x.ProductName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || x.CampaignName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var counts = PreOrderRules.OrderGroups.ToDictionary(g => g, g => scoped.Count(x => x.Group == g));
+        var filtered = scoped.Where(x => string.IsNullOrEmpty(query.Group) || x.Group == query.Group).ToList();
+        var page = filtered.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList();
+        return UseCaseResult<FarmerPreOrderPage>.Success(
+            new FarmerPreOrderPage(page, filtered.Count, query.Page, query.PageSize, counts));
     }
 
     /// <summary>Campaign with its pre-orders (screen item 13).</summary>
@@ -166,6 +215,13 @@ public sealed class FarmerPreOrderCampaignService(
         if (errors.Count > 0)
         {
             return UseCaseResult<PreOrderActionResult>.Validation(errors);
+        }
+        // BR-PRE-01: the customer pays in advance and carries the waiting and crop risk, so the pre-order price is never
+        // above the product's current retail price (MSG212). A locked (Active) price is not checked again.
+        if (!selling && PreOrderRules.PriceAboveRetail(request.PreOrderPrice, product.BaseRetailPrice))
+        {
+            return Field<PreOrderActionResult>("preOrderPrice",
+                $"MSG212: Giá đặt trước không được cao hơn giá bán lẻ hiện tại ({product.BaseRetailPrice:N0} đ/{product.Unit}).");
         }
         if (await repository.ProductHasOpenCampaignAsync(product.ProductId, campaign?.PreOrderCampaignId,
                 cancellationToken)
@@ -388,7 +444,7 @@ public sealed class FarmerPreOrderCampaignService(
             queue.Sum(x => x.Item.Quantity), queue.Count, plan.Sum(x => x.Allocated), plan.Count,
             campaign.Product.Unit,
             batches.Select(x => new PreOrderBatchRow(x.HarvestBatchId, x.BatchCode, x.ActualHarvestDate,
-                x.AvailableQuantity)).ToList()));
+                x.AvailableQuantity)).ToList(), campaign.CropSeason?.Status, campaign.CropSeasonId));
     }
 
     /// <summary>

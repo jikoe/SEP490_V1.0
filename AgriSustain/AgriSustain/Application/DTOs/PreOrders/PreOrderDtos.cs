@@ -34,7 +34,8 @@ public sealed record PreOrderBatchRow(long HarvestBatchId, string BatchCode, Dat
 
 /// <summary>What an allocation would use and serve now.</summary>
 public sealed record PreOrderAllocationPreview(decimal AvailableQuantity, decimal WaitingQuantity, int WaitingOrders,
-    decimal ServedNow, int ServedOrdersNow, string Unit, IReadOnlyList<PreOrderBatchRow> Batches);
+    decimal ServedNow, int ServedOrdersNow, string Unit, IReadOnlyList<PreOrderBatchRow> Batches,
+    string? SeasonStatus = null, long? CropSeasonId = null);
 
 public sealed record PreOrderCampaignQuery(string? Keyword, string? Status, long? ProductId, int Page = 1,
     int PageSize = 10);
@@ -84,6 +85,18 @@ public sealed record CampaignPreOrderRow(long OrderId, string OrderCode, string 
     decimal Amount, DateTime OrderDate, DateTime? PaidAt, string Status, string ReservationStatus);
 
 public sealed record PreOrderCampaignDetail(PreOrderCampaignDto Campaign, IReadOnlyList<CampaignPreOrderRow> PreOrders);
+
+/// <summary>Farmer "Pre-orders" list across all campaigns (filter group from PreOrderRules.OrderGroups).</summary>
+public sealed record FarmerPreOrderQuery(string? Keyword, string? Group, long? CampaignId, int Page = 1,
+    int PageSize = 10);
+
+public sealed record FarmerPreOrderRow(long OrderId, string OrderCode, long SellerOrderId, string SellerOrderCode,
+    long CampaignId, string CampaignName, string ProductName, string Unit, string CustomerName, decimal Quantity,
+    decimal Amount, DateTime OrderDate, DateTime? PaidAt, string Status, string Group, DateOnly? DeliveryFrom,
+    DateOnly? DeliveryTo);
+
+public sealed record FarmerPreOrderPage(IReadOnlyList<FarmerPreOrderRow> Items, int Total, int Page, int PageSize,
+    IReadOnlyDictionary<string, int> Counts);
 
 public sealed record PreOrderActionResult(string Message, PreOrderCampaignDto Campaign, int AffectedOrders = 0);
 

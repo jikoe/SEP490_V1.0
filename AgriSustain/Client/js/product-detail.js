@@ -150,10 +150,10 @@ async function renderPreOrder() {
   box.className = 'mkt-preorder';
   box.style.cssText = 'margin-top:12px; border:1px solid #f1c27d; background:#fff8ec; border-radius:10px; padding:14px;';
   const date = value => value ? value.split('-').reverse().join('/') : '—';
-  const button = 'class="mkt-primary" style="display:inline-flex; margin-top:10px; text-decoration:none;"';
+  const button = 'class="mkt-primary" style="display:flex; width:100%; min-height:44px; margin-top:12px; padding:10px 16px; border-radius:7px; font-size:15px; text-decoration:none;"';
   let action = '';
-  if (campaign.canPreOrder && !role) action = `<a ${button} href="../Guest/login.html">Đăng nhập để đặt trước</a>`;
-  else if (campaign.canPreOrder && role === 'RetailCustomer') action = `<a ${button} href="preorder.html?campaignId=${campaign.campaignId}">Đặt trước</a>`;
+  if (campaign.canPreOrder && !role) action = `<a ${button} href="../Guest/login.html">${icon('cart')}Đăng nhập để đặt trước</a>`;
+  else if (campaign.canPreOrder && role === 'RetailCustomer') action = `<a ${button} href="preorder.html?campaignId=${campaign.campaignId}">${icon('cart')}Đặt trước ngay · ${Utils.formatVND(campaign.preOrderPrice)}/${esc(campaign.unit)}</a>`;
   else if (campaign.canPreOrder) action = '<p class="muted" style="margin:8px 0 0;">Chỉ tài khoản khách hàng bán lẻ được đặt trước.</p>';
   box.innerHTML = `<strong style="color:#9a5b00;">⏳ ${esc(cleanMessage(campaign.badge))}</strong>
     <p style="margin:6px 0 0;">Giá đặt trước <strong>${Utils.formatVND(campaign.preOrderPrice)}</strong> / ${esc(campaign.unit)} · Còn nhận ${Number(campaign.remainingQuantity).toLocaleString('vi-VN')} ${esc(campaign.unit)}${campaign.maxPerCustomer != null ? ` · Tối đa ${Number(campaign.maxPerCustomer).toLocaleString('vi-VN')} ${esc(campaign.unit)}/khách` : ''}</p>

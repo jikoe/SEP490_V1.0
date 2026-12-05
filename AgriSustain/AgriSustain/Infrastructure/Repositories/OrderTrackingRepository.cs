@@ -240,7 +240,11 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             Items: so.OrderItems
                 .OrderBy(oi => oi.OrderItemId)
                 .Select(Item)
-                .ToList()))
+                .ToList(),
+            // UC-RC-04: what the customer may do to cancel this farm part.
+            CancelMode: RetailCancelRules.Mode(o, so),
+            CancelRequestStatus: so.CancelRequestStatus,
+            CancelRequestReason: so.CancelRequestReason))
         .ToList();
 
     private static OrderItemDetailDto Item(OrderItem oi) => new(
