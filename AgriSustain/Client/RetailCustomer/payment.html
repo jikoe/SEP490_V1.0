@@ -594,6 +594,14 @@
       if (pollingInterval) clearInterval(pollingInterval);
       if (countdownInterval) clearInterval(countdownInterval);
 
+      // The header badge follows the payment state: no longer "Chờ thanh toán" once the order is paid.
+      const headerBadge = document.getElementById('header-order-badge');
+      if (headerBadge) {
+        headerBadge.style.background = '#dcfce7';
+        headerBadge.style.color = '#166534';
+        headerBadge.textContent = `✓ Đã thanh toán · Mã đơn #${queryParams.orderCode}`;
+      }
+
       // Hide timer
       document.getElementById('qr-timer-box').style.display = 'none';
       // Hide payment grid

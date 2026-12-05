@@ -221,6 +221,7 @@ public sealed class BankTransferReconciler(
         if (outcome == BankTransferOutcome.Success)
         {
             ConfirmOrder(order!, transfer, now);
+            await KeepPaidHoldsAsync(order!, cancellationToken);
             appliedVouchers = await ApplyVoucherUsesAsync(order!, now, cancellationToken);
         }
 
@@ -256,6 +257,24 @@ public sealed class BankTransferReconciler(
         }
 
         return held.Select(r => r.VoucherId).ToList();
+    }
+
+    /// <summary>
+    /// GBR-16: the 15-minute hold only covers the payment wait. Once the order is paid its batch allocations are
+    /// kept until the farmer ships or rejects the order, so the hold expiry is cleared. Otherwise the farmer cannot
+    /// confirm, mark ready or ship after the 15 minutes (FulfillmentRules.AllocationsValid), and the held stock
+    /// stops being counted as held on the farmer's batch screens.
+    /// </summary>
+    private async Task KeepPaidHoldsAsync(Order order, CancellationToken cancellationToken)
+    {
+        var holds = await db.OrderItemBatchAllocations
+            .Where(a => a.OrderItem.SellerOrder.OrderId == order.OrderId
+                && a.AllocationStatus == "Reserved" && a.ExpiresAt != null)
+            .ToListAsync(cancellationToken);
+        foreach (var hold in holds)
+        {
+            hold.ExpiresAt = null;
+        }
     }
 
     private void ConfirmOrder(Order order, BankTransfer transfer, DateTime now)

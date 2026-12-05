@@ -27,7 +27,7 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
 
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
-            // Order codes are displayed as "#ORD-..." so a pasted "#" is ignored.
+            // Order codes are displayed as "#RC-..." / "#ORD-..." so a pasted "#" is ignored.
             string kw = query.Keyword.Trim().TrimStart('#').Trim();
             ordersQuery = ordersQuery.Where(o =>
                 o.OrderCode.Contains(kw)
