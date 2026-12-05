@@ -196,6 +196,58 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
             .Include(x => x.Product).ThenInclude(x => x.FarmerProfile)
             .OrderBy(x => x.PreOrderCampaignId).Take(200).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<HarvestBatch>> SeasonBatchesAsync(long productId, long cropSeasonId,
+        DateOnly today, CancellationToken cancellationToken) =>
+        // Same test as HarvestBatch.IsReservableForCheckout.
+        await context.HarvestBatches
+            .Where(x => x.ProductId == productId && x.CropSeasonId == cropSeasonId
+                && (x.Status == "Available" || x.Status == "InStock")
+                && x.ActualHarvestDate != null && x.StockEnteredAt != null
+                && (x.ExpirationDate == null || x.ExpirationDate >= today) && x.AvailableQuantity > 0)
+            .OrderBy(x => x.ActualHarvestDate).ThenBy(x => x.HarvestBatchId)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Order>> LatePreOrdersAsync(DateOnly today, CancellationToken cancellationToken) =>
+        await PreOrders(context.Orders)
+            .Where(x => x.OrderStatus == PreOrderRules.AwaitingHarvest
+                && x.SellerOrders.Any(s => s.OrderItems.Any(i => i.PreOrderCampaign != null
+                    && i.PreOrderCampaign.DeliveryTo != null && i.PreOrderCampaign.DeliveryTo < today)))
+            .OrderBy(x => x.OrderId).Take(200).AsSplitQuery().ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<string>> SentNoticeKeysAsync(IReadOnlyCollection<string> keys,
+        CancellationToken cancellationToken)
+    {
+        if (keys.Count == 0)
+        {
+            return new HashSet<string>();
+        }
+        var sent = await context.Notifications.AsNoTracking()
+            .Where(x => x.PayloadJson != null && keys.Contains(x.PayloadJson))
+            .Select(x => x.PayloadJson!).ToListAsync(cancellationToken);
+        return sent.ToHashSet();
+    }
+
+    public async Task<IReadOnlyList<(PreOrderCampaign Campaign, IReadOnlyList<string> OrderStatuses)>>
+        FulfillingCampaignsAsync(CancellationToken cancellationToken)
+    {
+        var campaigns = await context.PreOrderCampaigns
+            .Where(x => x.Status == PreOrderRules.Fulfilling)
+            .Include(x => x.Product).ThenInclude(x => x.FarmerProfile)
+            .OrderBy(x => x.PreOrderCampaignId).Take(200).ToListAsync(cancellationToken);
+        var result = new List<(PreOrderCampaign, IReadOnlyList<string>)>();
+        foreach (var campaign in campaigns)
+        {
+            var id = campaign.PreOrderCampaignId;
+            var statuses = await context.SellerOrders.AsNoTracking()
+                .Where(x => x.OrderItems.Any(i => i.PreOrderCampaignId == id))
+                .Select(x => x.Status).ToListAsync(cancellationToken);
+            result.Add((campaign, statuses));
+        }
+        return result;
+    }
+
+    public void AddMovement(InventoryMovement movement) => context.InventoryMovements.Add(movement);
+
     public void AddCampaign(PreOrderCampaign campaign) => context.PreOrderCampaigns.Add(campaign);
 
     public void AddQuote(RetailCheckoutQuote quote) => context.RetailCheckoutQuotes.Add(quote);

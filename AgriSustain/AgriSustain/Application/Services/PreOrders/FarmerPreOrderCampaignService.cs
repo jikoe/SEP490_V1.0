@@ -363,6 +363,134 @@ public sealed class FarmerPreOrderCampaignService(
         }, cancellationToken);
     }
 
+    /// <summary>BR-PRE-04 preview: stock of the season's batches, pre-orders waiting and what an allocation serves now.</summary>
+    public async Task<UseCaseResult<PreOrderAllocationPreview>> AllocationPreviewAsync(long id,
+        CancellationToken cancellationToken)
+    {
+        var farm = await FarmerAsync(cancellationToken);
+        if (farm is null)
+        {
+            return Denied<PreOrderAllocationPreview>();
+        }
+        var campaign = await repository.FarmerCampaignAsync(farm.FarmerProfileId, id, cancellationToken);
+        if (campaign is null)
+        {
+            return NotFound<PreOrderAllocationPreview>();
+        }
+        var today = PreOrderRules.VietnamToday(clock.GetUtcNow());
+        var batches = await repository.SeasonBatchesAsync(campaign.ProductId, campaign.CropSeasonId, today,
+            cancellationToken);
+        var queue = PreOrderAllocation.Queue(await repository.CampaignOrdersAsync(id, cancellationToken));
+        var available = batches.Sum(x => x.AvailableQuantity);
+        var plan = PreOrderAllocation.Plan(queue, available, false)
+            .Where(x => x.Outcome == PreOrderAllocation.Outcome.Full).ToList();
+        return UseCaseResult<PreOrderAllocationPreview>.Success(new PreOrderAllocationPreview(available,
+            queue.Sum(x => x.Item.Quantity), queue.Count, plan.Sum(x => x.Allocated), plan.Count,
+            campaign.Product.Unit,
+            batches.Select(x => new PreOrderBatchRow(x.HarvestBatchId, x.BatchCode, x.ActualHarvestDate,
+                x.AvailableQuantity)).ToList()));
+    }
+
+    /// <summary>
+    /// BR-PRE-04 Allocate Harvest: after the campaign closed, serves paid pre-orders in payment order from the season's
+    /// batches in stock. Allocated pre-orders become Pending in the Farmer's order list (UC-FAR-06). With LastHarvest,
+    /// the next pre-order may be served in part and every quantity not served is refunded in full (MSG-PRE shortfall);
+    /// the campaign becomes Fulfilling. Batch quantity left over stays ordinary stock.
+    /// </summary>
+    public async Task<UseCaseResult<PreOrderActionResult>> AllocateAsync(long id, PreOrderAllocateRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ChangeAsync(id, request.Version, async (campaign, now, today) =>
+        {
+            if (campaign.Status is not (PreOrderRules.Closed or PreOrderRules.Fulfilling))
+            {
+                return ChangeOutcome.Fail("CAMPAIGN_NOT_CLOSED",
+                    "Chỉ phân bổ hàng sau khi chiến dịch đã đóng nhận đặt trước.");
+            }
+            var batches = await repository.SeasonBatchesAsync(campaign.ProductId, campaign.CropSeasonId, today,
+                cancellationToken);
+            var orders = await repository.CampaignOrdersAsync(campaign.PreOrderCampaignId, cancellationToken);
+            var queue = PreOrderAllocation.Queue(orders);
+            if (queue.Count == 0)
+            {
+                return ChangeOutcome.Fail("NOTHING_TO_ALLOCATE", "Không còn đơn đặt trước nào chờ thu hoạch.");
+            }
+            var plan = PreOrderAllocation.Plan(queue, batches.Sum(x => x.AvailableQuantity), request.LastHarvest);
+            if (!request.LastHarvest && plan.All(x => x.Outcome == PreOrderAllocation.Outcome.Waiting))
+            {
+                return ChangeOutcome.Fail("NOT_ENOUGH_HARVEST",
+                    $"Kho của mùa vụ chưa đủ cho đơn đặt trước kế tiếp ({queue[0].Item.Quantity:0.###} {campaign.Product.Unit}). "
+                    + "Hãy nhập thêm lô thu hoạch, hoặc chọn \"Đây là lần thu hoạch cuối\" để giao phần có và hoàn tiền phần thiếu.");
+            }
+            int full = 0, partial = 0, cancelled = 0;
+            decimal served = 0;
+            foreach (var decision in plan)
+            {
+                var (order, item, allocated, shortfall, outcome) = decision;
+                var campaignOfItem = item.PreOrderReservation!.PreOrderCampaign;
+                string? content = null;
+                if (outcome is PreOrderAllocation.Outcome.Full or PreOrderAllocation.Outcome.Partial)
+                {
+                    decimal refund = 0;
+                    if (outcome == PreOrderAllocation.Outcome.Partial)
+                    {
+                        refund = PreOrderAllocation.Shrink(order, item, allocated);
+                        campaignOfItem.CommittedYield = Math.Max(0, campaignOfItem.CommittedYield - shortfall);
+                        var account = await repository.RefundAccountAsync(order.BuyerUserId, cancellationToken);
+                        PreOrderCancellation.AddRefunds(order, refund,
+                            $"Thu hoạch thiếu {shortfall:0.###} {item.UnitSnapshot} cho đơn đặt trước", "preorder-shortfall",
+                            actor.UserId, account, now);
+                        partial++;
+                    }
+                    else
+                    {
+                        full++;
+                    }
+                    foreach (var movement in PreOrderAllocation.Reserve(order, item, allocated, batches, actor.UserId,
+                                 now, today))
+                    {
+                        repository.AddMovement(movement);
+                    }
+                    PreOrderAllocation.Release(order, item, actor.UserId, now);
+                    served += allocated;
+                    content = outcome == PreOrderAllocation.Outcome.Full
+                        ? $"Đơn đặt trước {order.OrderCode} đã có hàng thu hoạch và đang chờ nông trại xác nhận giao."
+                        : $"Đơn đặt trước {order.OrderCode} chỉ có {allocated:0.###} {item.UnitSnapshot} do thu hoạch thiếu. "
+                          + $"Phần thiếu {shortfall:0.###} {item.UnitSnapshot} được hoàn {refund:N0} đ (100%).";
+                }
+                else if (outcome == PreOrderAllocation.Outcome.Cancelled)
+                {
+                    var account = await repository.RefundAccountAsync(order.BuyerUserId, cancellationToken);
+                    PreOrderCancellation.Cancel(order, order.FinalAmount, "Thu hoạch không đủ cho đơn đặt trước",
+                        "preorder-shortfall", actor.UserId, account, now);
+                    await ReverseFeesAsync(order, cancellationToken);
+                    cancelled++;
+                    content = $"Rất tiếc, mùa vụ thu hoạch không đủ cho đơn đặt trước {order.OrderCode}. "
+                        + $"Đơn đã được hủy và hoàn {order.FinalAmount:N0} đ (100%, gồm phí giao).";
+                }
+                if (content is not null)
+                {
+                    foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId,
+                                 outcome == PreOrderAllocation.Outcome.Cancelled ? "Đơn đặt trước đã hủy do thu hoạch thiếu"
+                                     : "Đơn đặt trước đã có hàng", content, "Order", order.OrderId, now,
+                                 $"preorder-allocate:{order.OrderId}"))
+                    {
+                        repository.AddNotification(notice);
+                    }
+                }
+            }
+            campaign.Status = PreOrderRules.Fulfilling;
+            var waiting = plan.Count(x => x.Outcome == PreOrderAllocation.Outcome.Waiting);
+            return new ChangeOutcome(
+                $"Đã phân bổ {served:0.###} {campaign.Product.Unit} cho {full + partial} đơn đặt trước."
+                + (partial > 0 ? $" {partial} đơn giao thiếu và được hoàn phần thiếu." : "")
+                + (cancelled > 0 ? $" {cancelled} đơn bị hủy và được hoàn 100%." : "")
+                + (waiting > 0 ? $" {waiting} đơn còn chờ lô thu hoạch tiếp theo." : "")
+                + " Các đơn đã phân bổ nằm trong Xử lý đơn hàng.",
+                full + partial + cancelled, "PreOrderCampaignAllocate", request.LastHarvest ? "LastHarvest" : null);
+        }, cancellationToken);
+    }
+
     // ---------- helpers ----------
 
     private const string Msg200 =
@@ -501,6 +629,10 @@ public sealed class FarmerPreOrderCampaignService(
         if (status is PreOrderRules.Draft or PreOrderRules.Upcoming or PreOrderRules.Active or PreOrderRules.Closed)
         {
             actions.Add("cancel");
+        }
+        if (status is PreOrderRules.Closed or PreOrderRules.Fulfilling)
+        {
+            actions.Add("allocate");
         }
         return actions;
     }

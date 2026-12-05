@@ -58,7 +58,7 @@
               ${c.heldQuantity > 0 ? `<div class="acc-hint">Đang giữ chờ thanh toán: ${qty(c.heldQuantity)}</div>` : ''}</td>
             <td>${day(c.deliveryFrom)} – ${day(c.deliveryTo)}</td>
             <td><div class="po-actions"><button type="button" class="acc-btn" data-act="view" data-id="${c.id}">Xem</button>
-              ${(c.actions || []).map((a) => `<button type="button" class="acc-btn" data-act="${esc(a)}" data-id="${c.id}">${{ edit: 'Sửa', close: 'Đóng sớm', reschedule: 'Dời lịch', cancel: 'Hủy' }[a] || esc(a)}</button>`).join('')}</div></td>
+              ${(c.actions || []).map((a) => `<button type="button" class="acc-btn" data-act="${esc(a)}" data-id="${c.id}">${{ edit: 'Sửa', close: 'Đóng sớm', reschedule: 'Dời lịch', cancel: 'Hủy', allocate: 'Phân bổ hàng' }[a] || esc(a)}</button>`).join('')}</div></td>
           </tr>`;
         }).join('')}</tbody></table></div>`;
     }
@@ -207,13 +207,27 @@
 
   // ---------- close / reschedule / cancel ----------
 
-  function openAction(kind, campaign) {
+  async function openAction(kind, campaign) {
+    let preview = null;
+    if (kind === 'allocate') {
+      const res = await API.request(`${BASE}/${campaign.id}/allocation`, { suppressErrorToast: true });
+      if (!res.success) { Utils.showToast(clean(res.error), 'error'); return; }
+      preview = res.data;
+    }
     state.action = { kind, campaign };
-    const title = { close: 'Đóng sớm chiến dịch', reschedule: 'Dời lịch giao', cancel: 'Hủy chiến dịch' }[kind];
+    const title = { close: 'Đóng sớm chiến dịch', reschedule: 'Dời lịch giao', cancel: 'Hủy chiến dịch', allocate: 'Phân bổ hàng thu hoạch' }[kind];
     document.getElementById('action-title').textContent = `${title}: ${campaign.campaignName}`;
     const body = document.getElementById('action-body');
     if (kind === 'close') {
       body.innerHTML = '<p>Chiến dịch sẽ ngừng nhận đặt trước mới. Các đơn đặt trước hiện có được giữ nguyên điều khoản.</p>';
+    } else if (kind === 'allocate') {
+      const u = esc(preview.unit);
+      body.innerHTML = `<p style="margin-top:0;">Hàng trong kho của mùa vụ được giao cho các đơn đặt trước đã thanh toán, theo thứ tự ai thanh toán trước. Đơn đã phân bổ chuyển sang <a href="orders.html">Xử lý đơn hàng</a> để xác nhận và giao như đơn thường. Phần còn dư trong lô vẫn bán như hàng thường.</p>
+        <div class="po-capacity">Tồn kho khả dụng: <strong>${qty(preview.availableQuantity)} ${u}</strong> · Đơn chờ: <strong>${preview.waitingOrders}</strong> (${qty(preview.waitingQuantity)} ${u})<br>
+        Nếu phân bổ bây giờ: đủ hàng cho <strong>${preview.servedOrdersNow}</strong> đơn (${qty(preview.servedNow)} ${u}).</div>
+        ${preview.batches.length ? `<p class="acc-hint">Lô: ${preview.batches.map((b) => `${esc(b.batchCode)} (${qty(b.availableQuantity)} ${u})`).join(', ')}</p>` : '<p class="acc-hint">Chưa có lô thu hoạch nào của mùa vụ này trong kho. Hãy ghi nhận lô ở "Quản lý lô thu hoạch" trước.</p>'}
+        <label style="display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" name="lastHarvest" style="margin-top:4px;">
+        <span>Đây là lần thu hoạch cuối của mùa vụ: đơn kế tiếp được giao phần còn lại, mọi phần thiếu được hoàn 100% cho khách.</span></label>`;
     } else if (kind === 'reschedule') {
       body.innerHTML = `<p class="muted" style="margin-top:0;">Chỉ được dời lịch một lần, sang khung giao kết thúc muộn hơn ${day(campaign.deliveryTo)}. Khách có đơn đang chờ sẽ được thông báo và có thể hủy để được hoàn 100%.</p>
         <div class="acc-grid"><label class="field"><span>Giao từ ngày *</span><input type="date" name="deliveryFrom" value="${esc(campaign.deliveryFrom || '')}"><small class="acc-err" data-error="deliveryFrom"></small></label>
@@ -223,7 +237,7 @@
       body.innerHTML = `<p>Mọi đơn đặt trước chưa thanh toán sẽ bị hủy; <strong>${Number(campaign.paidPreOrders || 0)}</strong> đơn đã thanh toán sẽ bị hủy và được tạo yêu cầu hoàn 100% (gồm phí giao) gửi bộ phận tài chính.</p>
         <label class="field"><span>Lý do (tối thiểu 20 ký tự) *</span><textarea name="reason" rows="3" maxlength="500"></textarea><small class="acc-err" data-error="reason"></small></label>`;
     }
-    document.getElementById('action-submit').textContent = kind === 'cancel' ? 'Hủy chiến dịch' : 'Xác nhận';
+    document.getElementById('action-submit').textContent = kind === 'cancel' ? 'Hủy chiến dịch' : kind === 'allocate' ? 'Phân bổ' : 'Xác nhận';
     document.getElementById('action-dialog').showModal();
   }
 
@@ -239,7 +253,8 @@
       if (!body.deliveryTo) e.deliveryTo = 'Trường này là bắt buộc.';
       else if (campaign.deliveryTo && body.deliveryTo <= campaign.deliveryTo) e.deliveryTo = 'Phải muộn hơn ngày giao đến hiện tại.';
     }
-    if (kind !== 'close') {
+    if (kind === 'allocate') body.lastHarvest = form.lastHarvest.checked;
+    if (kind === 'reschedule' || kind === 'cancel') {
       body.reason = form.reason.value.trim();
       if (body.reason.length < 20) e.reason = 'Lý do gồm ít nhất 20 ký tự.';
     }

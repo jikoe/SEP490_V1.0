@@ -49,6 +49,17 @@ public static class PreOrderCancellation
         }
         order.OrderStatus = "Cancelled";
         FinancePaymentRules.ExpireSePayRequest(order);
+        return AddRefunds(order, refund, reason, keyPrefix, actorUserId, account, nowUtc);
+    }
+
+    /// <summary>
+    /// Adds pending refund requests for <paramref name="refund"/> to the captured payments of the order, oldest
+    /// first, without going above what each payment can still refund. Nothing is added when the amount is 0.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The captured payments cannot cover the refund.</exception>
+    public static IReadOnlyList<RefundTransaction> AddRefunds(Order order, decimal refund, string reason,
+        string keyPrefix, long actorUserId, UserBankAccount? account, DateTime nowUtc)
+    {
         var created = new List<RefundTransaction>();
         var remaining = refund;
         foreach (var payment in order.PaymentTransactions.Where(FinancePaymentRules.IsCaptured)

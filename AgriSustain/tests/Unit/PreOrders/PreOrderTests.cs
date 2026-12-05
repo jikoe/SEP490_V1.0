@@ -563,3 +563,150 @@ public sealed class PreOrderLifecycleServiceTests
         Assert.Contains(world.Store.Notifications, x => x.UserId == PreOrderWorld.FarmerUserId);
     }
 }
+
+/// <summary>BR-PRE-04 Allocate Harvest (UC-FAR-05) and JOB-15.</summary>
+public sealed class PreOrderAllocationTests
+{
+    private readonly PreOrderWorld _world = new();
+
+    private HarvestBatch Batch(decimal quantity, long id = 900)
+    {
+        var batch = new HarvestBatch
+        {
+            HarvestBatchId = id, ProductId = 20, CropSeasonId = 40, BatchCode = $"B{id}", Status = "Available",
+            ActualHarvestDate = new DateOnly(2026, 12, 1), StockEnteredAt = PreOrderWorld.T0.UtcDateTime.AddDays(-1),
+            HarvestYield = quantity, AvailableQuantity = quantity
+        };
+        _world.Store.Batches.Add(batch);
+        return batch;
+    }
+
+    private async Task<(Order First, Order Second)> TwoPaidAsync()
+    {
+        var first = await _world.PaidPreOrderAsync(4m);
+        var second = await _world.PaidPreOrderAsync(3m);
+        _world.Campaign.Status = PreOrderRules.Closed;
+        return (first, second);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] An Active campaign cannot allocate yet")]
+    public async Task Allocate_Active_Refused()
+    {
+        await _world.PaidPreOrderAsync(4m);
+        Batch(10m);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.Equal("CAMPAIGN_NOT_CLOSED", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] Enough harvest serves every pre-order and the rest stays stock")]
+    public async Task Allocate_Enough_AllServed()
+    {
+        var (first, second) = await TwoPaidAsync();
+        var batch = Batch(10m);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(("Pending", "Pending"), (first.OrderStatus, second.OrderStatus));
+        Assert.Equal("Pending", first.SellerOrders.Single().Status);
+        var item = first.SellerOrders.Single().OrderItems.Single();
+        Assert.Equal((4m, 900L, PreOrderAllocation.ItemAllocated), (item.OrderItemBatchAllocations.Sum(x => x.AllocatedQuantity), item.HarvestBatchId!.Value, item.ItemStatus));
+        Assert.Equal((3m, 7m), (batch.AvailableQuantity, batch.ReservedQuantity));
+        Assert.Equal(2, _world.Store.Movements.Count);
+        Assert.Equal(PreOrderRules.Fulfilling, _world.Campaign.Status);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] Before the last harvest the queue stops at the first pre-order that does not fit")]
+    public async Task Allocate_NotLast_StopsInOrder()
+    {
+        var (first, second) = await TwoPaidAsync();
+        Batch(5m);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(("Pending", PreOrderRules.AwaitingHarvest), (first.OrderStatus, second.OrderStatus));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] Not enough for the next pre-order before the last harvest")]
+    public async Task Allocate_NotLast_NothingFits()
+    {
+        await TwoPaidAsync();
+        Batch(2m);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.Equal("NOT_ENOUGH_HARVEST", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] At the last harvest the next pre-order is served in part and the shortfall refunded")]
+    public async Task Allocate_Last_PartialRefund()
+    {
+        var (first, second) = await TwoPaidAsync();
+        Batch(5m);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(true, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var item = second.SellerOrders.Single().OrderItems.Single();
+        Assert.Equal((1m, 50_000m, 80_000m), (item.Quantity, item.SubTotal, second.FinalAmount));
+        var refund = Assert.Single(second.PaymentTransactions.Single().RefundTransactions);
+        Assert.Equal(100_000m, refund.Amount);
+        Assert.StartsWith("preorder-shortfall:", refund.RequestKey);
+        Assert.Equal("Pending", second.OrderStatus);
+        Assert.Equal(5m, _world.Campaign.CommittedYield);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] At the last harvest a pre-order with nothing left is cancelled and refunded in full")]
+    public async Task Allocate_Last_NothingLeft_Cancelled()
+    {
+        var (first, second) = await TwoPaidAsync();
+        Batch(4m);
+
+        await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(true, null), default);
+
+        Assert.Equal(("Pending", "Cancelled"), (first.OrderStatus, second.OrderStatus));
+        Assert.Equal(180_000m, second.PaymentTransactions.Single().RefundTransactions.Single().Amount);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] Preview shows stock and what would be served now")]
+    public async Task Preview_ShowsQueue()
+    {
+        await TwoPaidAsync();
+        Batch(5m);
+
+        var preview = (await _world.Farmer().AllocationPreviewAsync(100, default)).Value!;
+
+        Assert.Equal((5m, 7m, 2, 4m, 1), (preview.AvailableQuantity, preview.WaitingQuantity, preview.WaitingOrders,
+            preview.ServedNow, preview.ServedOrdersNow));
+    }
+
+    [Fact(DisplayName = "[JOB-15] A pre-order late after the delivery-to day is notified once")]
+    public async Task Lifecycle_Late_NotifiedOnce()
+    {
+        var order = await _world.PaidPreOrderAsync(4m);
+        _world.Clock.Now = new DateTimeOffset(2027, 2, 6, 3, 0, 0, TimeSpan.Zero);
+        var service = new PreOrderLifecycleService(_world.Store, _world.UnitOfWork, _world.Clock);
+
+        await service.RunAsync(default);
+        await service.RunAsync(default);
+
+        Assert.Equal(2, _world.Store.Notifications.Count(x => x.PayloadJson!.StartsWith($"preorder-late:{order.OrderId}:")));
+        Assert.Single(_world.Store.Notifications, x => x.PayloadJson == $"preorder-late-farmer:{order.OrderId}");
+    }
+
+    [Fact(DisplayName = "[JOB-14] A Fulfilling campaign whose pre-orders are finished is Completed")]
+    public async Task Lifecycle_Fulfilled_Completed()
+    {
+        var order = await _world.PaidPreOrderAsync(4m);
+        _world.Campaign.Status = PreOrderRules.Fulfilling;
+        order.SellerOrders.Single().Status = "Completed";
+        var service = new PreOrderLifecycleService(_world.Store, _world.UnitOfWork, _world.Clock);
+
+        await service.RunAsync(default);
+
+        Assert.Equal(PreOrderRules.Completed, _world.Campaign.Status);
+    }
+}

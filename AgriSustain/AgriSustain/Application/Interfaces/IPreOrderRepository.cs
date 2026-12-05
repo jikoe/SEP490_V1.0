@@ -72,6 +72,25 @@ public interface IPreOrderRepository
     /// <summary>Tracked Upcoming and Active campaigns, with product and farm (JOB-14).</summary>
     Task<IReadOnlyList<PreOrderCampaign>> OpenCampaignsAsync(CancellationToken cancellationToken);
 
+    /// <summary>Tracked harvest batches of the product and crop season that a checkout could reserve today, oldest
+    /// harvest first (BR-PRE-04).</summary>
+    Task<IReadOnlyList<HarvestBatch>> SeasonBatchesAsync(long productId, long cropSeasonId, DateOnly today,
+        CancellationToken cancellationToken);
+
+    /// <summary>Tracked Awaiting Harvest pre-orders whose delivery-to day is before <paramref name="today"/> (JOB-15),
+    /// with their campaign.</summary>
+    Task<IReadOnlyList<Order>> LatePreOrdersAsync(DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>Notification keys (PayloadJson) among <paramref name="keys"/> that were already sent.</summary>
+    Task<IReadOnlySet<string>> SentNoticeKeysAsync(IReadOnlyCollection<string> keys,
+        CancellationToken cancellationToken);
+
+    /// <summary>Tracked Fulfilling campaigns with product and farm, and the order statuses of their pre-orders.</summary>
+    Task<IReadOnlyList<(PreOrderCampaign Campaign, IReadOnlyList<string> OrderStatuses)>> FulfillingCampaignsAsync(
+        CancellationToken cancellationToken);
+
+    void AddMovement(InventoryMovement movement);
+
     void AddCampaign(PreOrderCampaign campaign);
 
     void AddQuote(RetailCheckoutQuote quote);

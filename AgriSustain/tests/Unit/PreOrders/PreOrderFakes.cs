@@ -178,6 +178,8 @@ internal sealed class PreOrderStore : IPreOrderRepository
     public List<RetailCheckoutQuote> Quotes { get; } = [];
     public List<Notification> Notifications { get; } = [];
     public List<AuditLog> Audits { get; } = [];
+    public List<HarvestBatch> Batches { get; } = [];
+    public List<InventoryMovement> Movements { get; } = [];
     public decimal Stock { get; set; }
     public UserBankAccount? Account { get; set; }
 
@@ -273,6 +275,33 @@ internal sealed class PreOrderStore : IPreOrderRepository
         Task.FromResult<IReadOnlyList<PreOrderCampaign>>(Campaigns
             .Where(x => x.Status is PreOrderRules.Upcoming or PreOrderRules.Active).ToList());
 
+    public Task<IReadOnlyList<HarvestBatch>> SeasonBatchesAsync(long productId, long cropSeasonId, DateOnly today,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<HarvestBatch>>(Batches.Where(x => x.ProductId == productId
+                && x.CropSeasonId == cropSeasonId && x.IsReservableForCheckout(today) && x.AvailableQuantity > 0)
+            .OrderBy(x => x.ActualHarvestDate).ThenBy(x => x.HarvestBatchId).ToList());
+
+    public Task<IReadOnlyList<Order>> LatePreOrdersAsync(DateOnly today, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Order>>(Orders.Where(x => x.OrderStatus == PreOrderRules.AwaitingHarvest
+            && x.SellerOrders.SelectMany(s => s.OrderItems).Any(i => i.PreOrderReservation?.PreOrderCampaign.DeliveryTo < today))
+            .ToList());
+
+    public Task<IReadOnlySet<string>> SentNoticeKeysAsync(IReadOnlyCollection<string> keys,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<string>>(Notifications.Where(x => x.PayloadJson != null && keys.Contains(x.PayloadJson))
+            .Select(x => x.PayloadJson!).ToHashSet());
+
+    public Task<IReadOnlyList<(PreOrderCampaign Campaign, IReadOnlyList<string> OrderStatuses)>> FulfillingCampaignsAsync(
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<(PreOrderCampaign Campaign, IReadOnlyList<string> OrderStatuses)>>(Campaigns
+            .Where(x => x.Status == PreOrderRules.Fulfilling)
+            .Select(c => (c, (IReadOnlyList<string>)Orders.SelectMany(o => o.SellerOrders)
+                .Where(s => s.OrderItems.Any(i => i.PreOrderCampaignId == c.PreOrderCampaignId))
+                .Select(s => s.Status).ToList()))
+            .ToList());
+
+    public void AddMovement(InventoryMovement movement) => Movements.Add(movement);
+
     public void AddCampaign(PreOrderCampaign campaign)
     {
         if (campaign.PreOrderCampaignId == 0)
@@ -298,6 +327,7 @@ internal sealed class PreOrderStore : IPreOrderRepository
             foreach (var item in seller.OrderItems)
             {
                 item.OrderItemId = 100 * order.OrderId + 1;
+                item.SellerOrder = seller;
                 if (item.PreOrderReservation is { } reservation)
                 {
                     reservation.OrderItem = item;

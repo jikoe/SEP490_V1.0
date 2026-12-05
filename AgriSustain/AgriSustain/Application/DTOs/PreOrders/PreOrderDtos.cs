@@ -26,6 +26,16 @@ public sealed record PreOrderRescheduleRequest(DateOnly DeliveryFrom, DateOnly D
 
 public sealed record PreOrderCampaignCancelRequest(string? Reason, string? Version);
 
+/// <summary>BR-PRE-04: LastHarvest = true serves pre-orders in part and refunds every quantity not served.</summary>
+public sealed record PreOrderAllocateRequest(bool LastHarvest, string? Version);
+
+public sealed record PreOrderBatchRow(long HarvestBatchId, string BatchCode, DateOnly? ActualHarvestDate,
+    decimal AvailableQuantity);
+
+/// <summary>What an allocation would use and serve now.</summary>
+public sealed record PreOrderAllocationPreview(decimal AvailableQuantity, decimal WaitingQuantity, int WaitingOrders,
+    decimal ServedNow, int ServedOrdersNow, string Unit, IReadOnlyList<PreOrderBatchRow> Batches);
+
 public sealed record PreOrderCampaignQuery(string? Keyword, string? Status, long? ProductId, int Page = 1,
     int PageSize = 10);
 
