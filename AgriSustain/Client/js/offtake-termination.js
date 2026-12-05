@@ -1,3 +1,4 @@
+import { offtakeWorkflowMessages as workflow } from '../messages/offtake-workflows.js';
 import { money, request } from './page-ui.js';
 import { facts, statusName } from './offtake-ui.js';
 
@@ -24,13 +25,8 @@ export function showTermination(panel, contract, endpoint, refresh) {
     + (respond ? '<form><label>Lý do phản hồi (bắt buộc khi từ chối) <textarea name="reason" maxlength="500"></textarea></label>'
       + '<div class="offtake-actions"><button type="submit" value="Decline">Từ chối đề nghị</button>'
       + '<button type="submit" value="Accept" class="primary">Chấp nhận quyết toán và chấm dứt</button></div></form>' : '')
-    + (eligible && !pending ? '<form><label>Hình thức <select name="kind"><option value="Agreement">Theo thỏa thuận</option>'
-      + '<option value="Violation">Do vi phạm – chuyển Customer Support</option></select></label>'
-      + '<label>Lý do <textarea name="reason" required maxlength="500"></textarea></label>'
-      + '<fieldset><legend>Quyết toán đề xuất</legend><label>Phần đã giao, đã trả và nghĩa vụ còn lại <textarea name="terms" required maxlength="2000"></textarea></label>'
-      + '<label>Hoàn cho bên mua (VND) <input name="refund" type="number" min="0" step="1" value="0" required></label></fieldset>'
-      + '<fieldset hidden disabled><legend>Bằng chứng vi phạm</legend><input aria-label="Bằng chứng vi phạm" type="file" name="proof" required accept=".jpg,.jpeg,.png,.pdf"></fieldset>'
-      + '<button type="submit">Gửi yêu cầu</button></form>' : '') + '<p role="status"></p>';
+    + (contract.status === 'Active' && !pending ? '<form><label>Lý do chấm dứt <textarea name="reason" required maxlength="500"></textarea></label>'
+      + '<button type="submit" value="Unilateral">' + workflow.termination + '</button></form>' : '') + '<p role="status"></p>';
   const output = panel.querySelector('[role=status]');
   panel.querySelector('[data-termination-evidence]')?.addEventListener('click', async () => {
     try {
@@ -59,16 +55,10 @@ export function showTermination(panel, contract, endpoint, refresh) {
   });
   const form = panel.querySelector('form');
   if (!form) return;
-  const kind = form.elements.kind;
-  if (kind) kind.onchange = () => {
-    const [settlement, proof] = form.querySelectorAll('fieldset');
-    settlement.hidden = settlement.disabled = kind.value !== 'Agreement';
-    proof.hidden = proof.disabled = kind.value !== 'Violation';
-  };
   form.onsubmit = async event => {
     event.preventDefault();
     if (form.dataset.saving) return;
-    const action = kind?.value || event.submitter?.value;
+    const action = event.submitter?.value;
     const data = new FormData(form);
     const reason = String(data.get('reason') ?? '').trim();
     if (action === 'Decline' && !reason) {
@@ -77,6 +67,7 @@ export function showTermination(panel, contract, endpoint, refresh) {
       return;
     }
     if (action === 'Accept' && !window.confirm('Chấm dứt hợp đồng và thực hiện quyết toán đã hiển thị?')) return;
+    if (action === 'Unilateral' && !window.confirm(workflow.confirmTermination)) return;
     form.dataset.saving = '1';
     form.querySelectorAll('button').forEach(b => b.disabled = true);
     try {
@@ -89,16 +80,7 @@ export function showTermination(panel, contract, endpoint, refresh) {
           } });
         }
       } else {
-        const evidence = [];
-        if (action === 'Violation') {
-          const upload = new FormData();
-          upload.append('file', data.get('proof'));
-          evidence.push((await request(endpoint + '/evidence', { method: 'POST', body: upload })).url);
-        }
-        await request(endpoint + '/termination', { method: 'POST', body: {
-          requestKind: action, reason, settlementProposal: data.get('terms'),
-          refundAmount: action === 'Agreement' ? Number(data.get('refund')) : null, evidence,
-        } });
+        await request(endpoint + '/termination', { method: 'POST', body: { reason } });
       }
       await refresh();
     } catch (error) { output.textContent = error.message; }

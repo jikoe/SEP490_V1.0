@@ -83,6 +83,8 @@ public sealed class OfftakeContractRules
                 context.Contract.CurrentVersionNo,
                 context.Contract.Status,
                 History = context.History.LastOrDefault()?.AuditLogId,
+                Disputes = context.Disputes.OrderBy(x => x.DisputeTicketId)
+                    .Select(x => new { x.DisputeTicketId, x.TicketStatus, x.LastPartyReplyAt }),
                 Signatures = Current(context)
                     .ContractSignatures.OrderBy(x => x.ContractSignatureId)
                     .Select(x => new

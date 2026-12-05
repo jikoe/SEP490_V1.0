@@ -25,6 +25,7 @@ public partial class AgriSustainContext
             .HasColumnType("decimal(18, 2)");
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestStatus)
             .IsConcurrencyToken();
+        modelBuilder.Entity<ContractVersion>().Property(x => x.DepositRevisionReason).HasMaxLength(500);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestKind).HasMaxLength(20);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.SettlementProposal)
             .HasMaxLength(2000);

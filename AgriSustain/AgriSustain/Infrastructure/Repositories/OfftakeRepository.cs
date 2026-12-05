@@ -260,7 +260,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
         return new(contract.ContractNumber, contract.Status, partner,
             version?.VersionNo, terms, contract.PaymentTerms,
             contract.DepositAmount, contract.ValidFrom, contract.ValidUntil, lines, milestones,
-            Shipments(contract.SellerOrders, version, contract.Status == "Active"), Invoices(invoices, contract), confirmations)
+            Shipments(contract.SellerOrders, version, contract.Status is "Active" or "Terminated"), Invoices(invoices, contract), confirmations)
         {
             Termination = TerminationView.From(contract.ContractTerminationRequest, userId, forBuyer: !forFarmer),
             DepositDue = depositDue,
@@ -282,7 +282,8 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                 t.DisputeEvidences.OrderBy(e => e.SubmittedAt).Select(e =>
                     new OfftakeEvidence(e.DisputeEvidenceId, e.SubmittedByUserId == userId, e.Description)).ToList())
             {
-                DisplayStatus = DisputeView(t, farmer.UserId),
+                DisplayStatus = OfftakeDisputeService.IsReviewable(t) ? DisputeView(t, farmer.UserId)
+                    : OfftakeDisputeService.PartyDisplayStatus(t, DateTime.UtcNow),
                 FaultParty = t.DecisionAt == null ? null : t.FaultParty,
                 DecidedAt = t.DecisionAt is { } decidedAt ? DateTime.SpecifyKind(decidedAt, DateTimeKind.Utc) : null,
                 Requests = OfftakeDisputeService.DescribeRequests(t, farmer.UserId, DateTime.UtcNow),
@@ -310,10 +311,8 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                     && !OfftakeContractRules.Expired(version, DateTime.UtcNow)
                     && !confirmations.Any(x => (x.Role is "WholesaleBuyer" or "Buyer") && x.Status == "Confirmed"))
                 && !await HasCommitmentsAsync(id, ct, editingRevision: true),
-            CanWithdraw = !forFarmer
-                && contract.Status is ("Draft" or "PendingApproval" or "Negotiating" or "UnderNegotiation")
-                && (version?.ResponseDueAtUtc ?? DateTime.MaxValue) > DateTime.UtcNow
-                && !await HasCommitmentsAsync(id, ct),
+            CanWithdraw = !forFarmer && !OfftakeTermination.IsOpen(contract.ContractTerminationRequest)
+                && (contract.Status is "Draft" or "AwaitingDeposit" || OfftakeContractRules.AwaitingResponse(contract.Status)),
             Document = forFarmer ? null : new(
                 new(farmer.FarmName, farmer.RepresentativeName, farmer.Address, null),
                 new(buyer.CompanyName, buyer.RepresentativeName, buyer.BusinessAddress, buyer.TaxCode),
@@ -532,7 +531,7 @@ public sealed class OfftakeRepository(AgriSustainContext db) : IOfftakeRepositor
                 x.DueAt, x.TotalAmount, x.InvoiceStatus)
             {
                 MilestoneId = x.ContractMilestoneId,
-                CanPay = contract?.Status == "Active" && x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
+                CanPay = (contract?.Status is "Active" or "Terminated") && x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
                     && x.ContractMilestone is { } m && m.ContractVersionId == contract.ContractVersions
                         .SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo)?.ContractVersionId
                     && m.Amount > m.PaidAmount && x.InvoiceStatus is ("Issued" or "PartiallyPaid")

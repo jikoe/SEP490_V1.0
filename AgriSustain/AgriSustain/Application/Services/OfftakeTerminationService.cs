@@ -6,7 +6,7 @@ using AgriSustain.Domain.Entities;
 namespace AgriSustain.Application.Services;
 
 public sealed class OfftakeTerminationService(IOfftakeTerminationRepository repository, IUseCaseUnitOfWork work,
-    IActorContext actor, IFarmerComplaintFiles files, TimeProvider clock, IPersistenceErrorClassifier errors)
+    IActorContext actor, TimeProvider clock, IPersistenceErrorClassifier errors)
 {
     public async Task<Result> ApplyAsync(long id, bool farmer, TerminationCommand input, CancellationToken ct)
     {
@@ -24,27 +24,7 @@ public sealed class OfftakeTerminationService(IOfftakeTerminationRepository repo
             var partner = farmer ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId;
             string message;
             if (input.Action is "Mutual" or "Breach")
-            {
-                if (previous?.RequestStatus is "Pending" or "PendingReview") return Result.Fail(changed, 409);
-                if (!OfftakeContractRules.Text(input.Reason, 1000)) return Result.Fail("Vui lòng nhập lý do (tối đa 1000 ký tự).");
-                bool mutual = input.Action == "Mutual";
-                if (mutual && (!OfftakeContractRules.Text(input.SettlementTerms, 2000)
-                    || input.RefundAmount is null or < 0 or > 9999999999999999m || input.RefundAmount != decimal.Truncate(input.RefundAmount.Value)))
-                    return Result.Fail("Cần phương án quyết toán và số tiền hoàn cho bên mua (VND).");
-                if (mutual && input.RefundAmount > Receipts(contract).Sum(x => x.Available))
-                    return Result.Fail("Số tiền hoàn vượt quá tiền đã thu còn có thể hoàn.");
-                if (!mutual && (string.IsNullOrWhiteSpace(input.EvidenceUrl) || input.EvidenceUrl.Length > 500
-                    || !await files.IsValidOwnedAsync(actor.UserId, input.EvidenceUrl, ct)))
-                    return Result.Fail("Vui lòng tải bằng chứng vi phạm hợp lệ.");
-                contract.TerminationRequests.Add(new ContractTerminationRequest {
-                    RequestedByUserId = actor.UserId, RequestedAt = now, RequestKind = input.Action,
-                    RequestStatus = "Pending", Reason = input.Reason!.Trim(), EvidenceUrl = mutual ? null : input.EvidenceUrl,
-                    SettlementTerms = mutual ? input.SettlementTerms!.Trim() : null, SettlementAmount = mutual ? input.RefundAmount : null
-                });
-                message = mutual ? "Đề nghị chấm dứt đang chờ bên còn lại phản hồi." : "Yêu cầu chấm dứt do vi phạm đang chờ Customer Support xét.";
-                if (!mutual)
-                    foreach (var reviewer in await repository.OfftakeReviewersAsync(ct)) Notify(contract, reviewer, message, now);
-            }
+                return Result.Fail(OfftakeWorkflowMessages.LegacyCasesOnly, 409);
             else if (input.Action is "Accept" or "Decline")
             {
                 if (previous is not { RequestKind: "Mutual", RequestStatus: "Pending" }

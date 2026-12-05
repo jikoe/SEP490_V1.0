@@ -17,7 +17,7 @@
                 <h1>Xét đề nghị chấm dứt hợp đồng</h1>
                 <p id="review-notice" role="status" hidden></p>
                 <section id="review-list" class="cs-card termination-list" aria-labelledby="review-list-title">
-                    <h2 id="review-list-title">Danh sách yêu cầu do vi phạm</h2>
+                    <h2 id="review-list-title">Hồ sơ vi phạm chuyển tiếp</h2>
                     <form class="cs-filters" id="review-filters">
                         <label><span class="cs-label">Từ khóa</span>
                             <input name="keyword" type="search" maxlength="100" placeholder="Mã yêu cầu hoặc hợp đồng">
@@ -80,9 +80,9 @@
                         </label>
                         <fieldset id="review-settlement" hidden disabled>
                             <legend>Quyết toán</legend>
-                            <label>Bên vi phạm *
+                            <label>Bên vi phạm (nếu xác định)
                                 <span data-error="FaultParty" class="termination-error"></span>
-                                <select name="FaultParty" required>
+                                <select name="FaultParty">
                                     <option value="">Chọn bên vi phạm</option>
                                     <option value="Farmer">Nông dân</option>
                                     <option value="WholesaleBuyer">Doanh nghiệp mua hàng</option>
@@ -92,7 +92,7 @@
                                 <span data-error="SettlementBasis" class="termination-error"></span>
                                 <textarea name="SettlementBasis" maxlength="2000" required></textarea>
                             </label>
-                            <label>Số tiền cọc hoàn cho doanh nghiệp (đ)
+                            <label>Số tiền hoàn cọc theo điều khoản hồ sơ cũ (đ)
                                 <span data-error="Amount" class="termination-error"></span>
                                 <input name="Amount" type="number" value="0" min="0" step="1" required>
                             </label>

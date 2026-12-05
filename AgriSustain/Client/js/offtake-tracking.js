@@ -20,8 +20,8 @@ async function submitDisputeEvidence(form) {
   const values = new FormData(form);
   const note = String(values.get('note') ?? '').trim();
   const files = Array.from(form.elements.files.files ?? []);
-  if (note.length < 15 || files.length < 1 || files.length > 5) {
-    notice(pdfNotice, 'Nhập giải trình từ 15 ký tự và chọn 1–5 tệp bằng chứng.', true);
+  if (!note || note.length > 500 || files.length > 5 || (form.elements.files.required && !files.length)) {
+    notice(pdfNotice, workflow.invalidCaseReply, true);
     return;
   }
   const id = detailId;
@@ -402,17 +402,17 @@ function renderFulfillment(data) {
       ]) + '</dl>').join('') + ticket.evidence.map(evidence => '<button type="button" data-evidence="'
         + esc(evidence.id) + '">Xem bằng chứng #' + esc(evidence.id)
         + (evidence.fromBuyer ? ' của bên mua' : ' của nông dân') + '</button>').join(' ')
-      + (ticket.status === 'Open' && data.status === 'Active'
+      + (ticket.status === 'Open' && ticket.replies.length && ['Active', 'Terminated'].includes(data.status)
         ? '<form class="offtake-actions" data-discrepancy="' + esc(ticket.id) + '">'
-          + (ticket.replies.length ? '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
-            + '<button type="submit" value="accept">Chốt theo phản hồi của nông dân</button>' : '')
-          + '<label>Lý do chuyển xem xét <input name="reason" maxlength="500"></label>'
-          + '<button type="submit" value="review">Chuyển hỗ trợ xem xét</button></form>' : '')
-      + ((ticket.displayStatus ?? ticket.status) !== 'Resolved'
+          + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
+          + '<button type="submit">' + workflow.acceptFarmerReply + '</button></form>' : '')
+      + (['Open', 'UnderReview', 'WaitingEvidence'].includes(ticket.status)
         ? '<form class="offtake-actions" data-dispute-evidence="' + esc(ticket.id) + '">'
-          + '<label>Giải trình gửi Customer Support <textarea name="note" minlength="15" maxlength="2000" required></textarea></label>'
-          + '<label>Tệp bằng chứng (1–5 tệp JPG, PNG, PDF) <input type="file" name="files" multiple required accept=".jpg,.jpeg,.png,.pdf"></label>'
-          + '<button type="submit">Gửi giải trình và bằng chứng</button></form>' : '')
+          + '<label>' + workflow.caseDescription + ' <textarea name="note" maxlength="500" required></textarea></label>'
+          + '<label>' + workflow.evidence + ' <input type="file" name="files" multiple'
+          + ((ticket.evidenceRequests ?? []).some(item => item.status === 'Pending' && item.party === 'WholesaleBuyer') ? ' required' : '')
+          + ' accept=".jpg,.jpeg,.png,.pdf"></label>'
+          + '<button type="submit">' + workflow.replyCase + '</button></form>' : '')
     ).join('') + '</section>');
   }
   for (const invoice of (data.invoices ?? []).filter(item => item.canPay)) {
@@ -694,19 +694,14 @@ if (Auth.requireAuth('WholesaleBuyer')) {
     const ticket = contractDetail.discrepancies.find(item => String(item.id) === form.dataset.discrepancy);
     const shipment = contractDetail.shipments.find(item => item.sellerOrderId === ticket?.sellerOrderId
       && item.items.some(line => line.status === 'Disputed'));
-    const accept = event.submitter?.value === 'accept';
-    const reason = new FormData(form).get('reason').trim();
-    if (!shipment || (!accept && !reason)) {
-      notice(pdfNotice, 'Vui lòng nhập lý do chuyển xem xét.', true);
-      return;
-    }
+    if (!shipment) return;
     const buttons = form.querySelectorAll('button');
     buttons.forEach(button => { button.disabled = true; });
     const id = detailId;
     const { signal } = pendingDetail;
     try {
       await request(path + '/' + id + '/shipments/' + shipment.id + '/discrepancies/' + ticket.id + '/decision', {
-        method: 'POST', body: { accept, reason, replyAt: ticket.replies[0]?.at,
+        method: 'POST', body: { accept: true, replyAt: ticket.replies[0]?.at,
           settleWithinTolerance: form.elements.settleWithinTolerance?.checked === true }, signal,
       });
       if (!signal.aborted) await openDetail(id);

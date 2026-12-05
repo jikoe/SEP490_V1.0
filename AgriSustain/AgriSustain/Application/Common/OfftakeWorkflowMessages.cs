@@ -21,5 +21,17 @@ public static class OfftakeWorkflowMessages
     public const string DeliveryReviewOnly = "Hồ sơ bao tiêu cần được xử lý theo luồng tranh chấp giao hàng.";
     public const string ShipmentDisputed = "Đợt giao đang tranh chấp, chưa thể chốt hoặc lập hóa đơn.";
     public const string TerminationWithdrawn = "Đã rút yêu cầu chấm dứt. Hợp đồng tiếp tục theo điều khoản hiện hành.";
+    public const string InvalidDepositRate = "Nhập tỷ lệ đặt cọc nguyên từ 10% đến 80%.";
+    public const string InvalidDepositRevision = "Nhập lý do điều chỉnh mức cọc từ 20 đến 500 ký tự.";
+    public const string SharedDeliveryUpdated = "Hồ sơ giao hàng đã được cập nhật.";
+    public const string SharedDeliveryEvidence = "Vui lòng nhập nội dung và đính kèm bằng chứng khi mở hồ sơ hoặc khi được yêu cầu.";
+    public const string BuyerCancellationRefund = "Hoàn phần tiền cọc đã xác minh sau khi doanh nghiệp hủy hợp đồng.";
+    public const string DeliveryAgreement = "Hai bên đã thống nhất số lượng nghiệm thu theo từng lô.";
+    public const string SharedDeliveryOnly = "Mở hồ sơ giao hàng chung để trao đổi và thống nhất kết quả.";
+    public const string Terminated = "Hợp đồng đã chấm dứt. Vui lòng xem tiến độ quyết toán.";
+    public const string TerminationReason = "Nhập lý do chấm dứt hợp đồng (tối đa 500 ký tự).";
+    public const string TerminationActiveOnly = "Chỉ được chấm dứt hợp đồng đang thực hiện. Trước khi kích hoạt, chỉ doanh nghiệp được hủy.";
+    public const string LegacyCasesOnly = "Chỉ xử lý hồ sơ vi phạm đã mở trước khi áp dụng chấm dứt đơn phương.";
+    public const string ChangeEntireRemainder = "Chỉ có thể đổi lịch toàn bộ phần giao còn lại của đợt.";
     public const string ContractExpired = "Hợp đồng đã hết hiệu lực giao hàng.";
 }

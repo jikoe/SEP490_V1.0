@@ -347,9 +347,10 @@ public sealed class OfftakeDisputeService(
         long id, OfftakeDisputePartyEvidenceInput input, CancellationToken ct)
     {
         var note = input.Note?.Trim();
-        if (note is not { Length: >= 15 and <= 2000 })
+        if (note is not { Length: >= 1 and <= 500 })
             return Field(nameof(input.Note), OfftakeDisputeMessages.PartyNote);
-        if (input.Evidence is not { Count: >= 1 and <= 5 } || input.Evidence.Distinct().Count() != input.Evidence.Count)
+        var evidence = input.Evidence ?? [];
+        if (evidence.Count > 5 || evidence.Distinct().Count() != evidence.Count)
             return Field(nameof(input.Evidence), OfftakeDisputeMessages.PartyFiles);
         try
         {
@@ -363,7 +364,7 @@ public sealed class OfftakeDisputeService(
                 return Fail("NOT_FOUND", OfftakeDisputeMessages.NotFound);
             if (!OfftakeContractRules.OpenDispute(ticket))
                 return Fail("CONFLICT", OfftakeDisputeMessages.Closed);
-            foreach (var url in input.Evidence)
+            foreach (var url in evidence)
             {
                 if (string.IsNullOrWhiteSpace(url) || !await files.IsValidOwnedAsync(actor.UserId, url, ct))
                     return Field(nameof(input.Evidence), OfftakeDisputeMessages.PartyFiles);
@@ -372,7 +373,12 @@ public sealed class OfftakeDisputeService(
             var now = clock.GetUtcNow().UtcDateTime;
             var open = ticket.DisputeEvidenceRequests.Where(r => r.IsOpenFor(actor.UserId)
                 && (r.DueAt == null || r.DueAt > now)).OrderBy(r => r.RequestedAt).ToList();
-            foreach (var url in input.Evidence)
+            if (open.Count > 0 && evidence.Count == 0)
+                return Field(nameof(input.Evidence), OfftakeWorkflowMessages.SharedDeliveryEvidence);
+            ticket.LastPartyReplyAt = now;
+            ticket.LastPartyReplyByUserId = actor.UserId;
+
+            foreach (var url in evidence)
             {
                 ticket.DisputeEvidences.Add(new DisputeEvidence
                 {
@@ -395,8 +401,13 @@ public sealed class OfftakeDisputeService(
                     repository.AddNotification(notice);
                 }
             }
+            var otherParty = actor.UserId == contract.FarmerProfile.UserId
+                ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId;
+            foreach (var notice in OfftakeContractNotices.Create(contract, [otherParty], "MSG-OC-27",
+                $"delivery-dispute:{id}:party:{now.Ticks}", now, $"DSP-{id}. {note}"))
+                repository.AddNotification(notice);
             repository.AddAudit(Audit(contract.B2bcontractId, "DeliveryDisputeEvidence",
-                new { ticketId = id, files = input.Evidence.Count, answered = open.Select(r => r.EvidenceRequestId) }, note, now));
+                new { ticketId = id, files = evidence.Count, answered = open.Select(r => r.EvidenceRequestId) }, note, now));
             await unitOfWork.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return FeatureResult<object>.Ok(new { message = OfftakeWorkflowMessages.EvidenceReceived });
@@ -422,6 +433,25 @@ public sealed class OfftakeDisputeService(
             Answered(ticket, r) ? "Answered"
                 : r.RequestStatus != DisputeTicket.EvidenceRequestPending ? "Closed"
                 : r.DueAt is { } d && d <= now ? "Expired" : "Pending")).ToList();
+
+    internal static DateTime? PartyReplyDeadline(DisputeTicket ticket) =>
+        OfftakeContractRules.OpenDispute(ticket) ? (ticket.LastPartyReplyAt ?? ticket.CreatedAt).Add(FirstResponseWindow) : null;
+
+    internal static string? WaitingParty(DisputeTicket ticket, long farmerUserId) =>
+        !OfftakeContractRules.OpenDispute(ticket) ? null
+            : (ticket.LastPartyReplyByUserId ?? ticket.SubmittedByUserId) == farmerUserId
+                ? "WholesaleBuyer" : "Farmer";
+
+    internal static string PartyDisplayStatus(DisputeTicket ticket, DateTime now)
+    {
+        if (!OfftakeContractRules.OpenDispute(ticket))
+            return "Agreed";
+        if (IsReviewable(ticket))
+            return "UnderReview";
+        if (PartyReplyDeadline(ticket) <= now)
+            return "Unresolved";
+        return ticket.LastPartyReplyAt.HasValue ? "Discussing" : "Waiting";
+    }
 
     internal static bool IsReviewable(DisputeTicket ticket) =>
         ticket.TicketStatus is "UnderReview" or DisputeTicket.StatusWaitingInfo;

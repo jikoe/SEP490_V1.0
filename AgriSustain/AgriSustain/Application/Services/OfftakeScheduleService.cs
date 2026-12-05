@@ -59,6 +59,7 @@ public sealed class OfftakeScheduleService(
         var now = clock.GetUtcNow().UtcDateTime;
         if (milestone?.DeliveryQuantity is not > 0
             || input.Approve && (milestone.DeliveredQuantity >= milestone.DeliveryQuantity
+                || proposed.Quantity != milestone.DeliveryQuantity - milestone.DeliveredQuantity
                 || proposed.Date < DateOnly.FromDateTime(now.AddHours(7))
                 || proposed.Date < contract.ValidFrom || proposed.Date > contract.ValidUntil))
         {

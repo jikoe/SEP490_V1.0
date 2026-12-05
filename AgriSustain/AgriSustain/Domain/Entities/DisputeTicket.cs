@@ -31,6 +31,10 @@ public partial class DisputeTicket
 
     public DateTime CreatedAt { get; set; }
 
+    public DateTime? LastPartyReplyAt { get; set; }
+
+    public long? LastPartyReplyByUserId { get; set; }
+
     public DateTime? DecisionAt { get; set; }
 
     public virtual User? AssignedStaffUser { get; set; }

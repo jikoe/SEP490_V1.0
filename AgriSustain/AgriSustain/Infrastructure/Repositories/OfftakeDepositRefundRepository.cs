@@ -20,7 +20,7 @@ public sealed class OfftakeDepositRefundRepository(AgriSustainContext db)
             && p.ContractMilestoneId != null && p.PaymentPurpose == "ContractDeposit"
             && (p.PaymentStatus == "Unmatched" || p.PaymentStatus == "AmountMismatch")
             && p.B2bcontract != null && p.B2bcontract.Status == "Cancelled"
-            && p.B2bcontract.CancellationReason == "DepositOverdue");
+            && (p.B2bcontract.CancellationReason == "DepositOverdue" || p.B2bcontract.CancellationReason == "BuyerCancelled"));
 
     public Task<B2bcontract?> RefundBasisAsync(long id, CancellationToken ct) =>
         db.B2bcontracts.Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)

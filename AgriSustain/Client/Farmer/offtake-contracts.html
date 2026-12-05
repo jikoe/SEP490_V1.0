@@ -28,7 +28,7 @@
           <span id="screen-label-list" data-screen-indicator="list" aria-current="step">Danh sách hợp đồng</span>
           <span id="screen-label-terms" data-screen-indicator="terms">Điều khoản</span>
           <span id="screen-label-delivery" data-screen-indicator="delivery">Giao hàng</span>
-          <span id="screen-label-discrepancy" data-screen-indicator="discrepancy">Phản hồi chênh lệch</span>
+          <span id="screen-label-discrepancy" data-screen-indicator="discrepancy">Khiếu nại giao hàng</span>
           <span id="screen-label-changes" data-screen-indicator="changes">Điều chỉnh / chấm dứt</span>
           <span id="screen-label-history" data-screen-indicator="history">Lịch sử / tài chính</span>
         </div>
@@ -146,8 +146,10 @@
                 <select id="contractSeason"></select>
               </div>
               <div class="field" id="farmerDepositField" hidden>
-                <label for="farmerDeposit">Tiền cọc đề xuất (VND) *</label>
-                <input id="farmerDeposit" type="number" min="0" step="1" inputmode="numeric" />
+                <label for="farmerDeposit">Tỷ lệ đặt cọc (%) *</label>
+                <input id="farmerDeposit" type="number" min="10" max="80" step="1">
+                <p>Tiền cọc dự kiến: <strong id="calculatedDeposit">—</strong></p>
+                <div class="field" id="deposit-reason-field" hidden><label for="deposit-change-reason">Lý do điều chỉnh *</label><textarea id="deposit-change-reason" maxlength="500"></textarea></div>
                 <small>Nhập 0 nếu bạn không yêu cầu đặt cọc.</small>
               </div>
               <p id="seasonCapacity"></p>
@@ -161,11 +163,13 @@
           <section class="panel">
             <div class="panel-title">
               <h2>Phản hồi điều khoản</h2>
+              <label for="term-action">Chọn thao tác</label>
+              <select id="term-action"><option value="reject">Từ chối đề xuất</option><option value="amend">Đề nghị sửa điều khoản</option></select>
             </div>
             <div class="body">
               <div class="grid two">
                 <div class="field">
-                  <label for="contractFeedback"> Lý do từ chối / đề nghị sửa * </label>
+                  <label for="contractFeedback"> Lý do * </label>
                   <textarea
                     id="contractFeedback"
                     maxlength="500"
@@ -173,16 +177,12 @@
                   ></textarea>
                 </div>
                 <div class="field">
-                  <label for="amendmentChanges"> Nội dung đề nghị thay đổi </label>
+                  <label for="amendmentChanges"> Nội dung đề nghị thay đổi *</label>
                   <textarea
                     id="amendmentChanges"
                     placeholder="Ví dụ: chuyển ngày giao đợt 3 sang 25/11/2026"
                   ></textarea>
                 </div>
-              </div>
-              <div id="amendmentDepositField" class="field" hidden>
-                <label for="amendmentDeposit">Mức cọc đề xuất mới (VND)</label>
-                <input id="amendmentDeposit" type="number" min="0" step="1" inputmode="numeric" />
               </div>
               <div class="actions end">
                 <button class="btn" id="clearTerms">Xóa nội dung</button>
@@ -193,7 +193,7 @@
           </section>
           <div class="actions end">
             <button class="btn" data-screen-go="list">← Danh sách hợp đồng</button>
-            <button class="btn" data-screen-go="discrepancy" type="button">Phản hồi chênh lệch</button>
+            <button class="btn" data-screen-go="discrepancy" type="button">Khiếu nại giao hàng</button>
             <button class="btn" data-screen-go="changes" type="button">Điều chỉnh / chấm dứt</button>
             <button class="btn" data-screen-go="history" type="button">Xem lịch sử / tài chính</button>
             <button class="btn primary" data-screen-go="delivery" type="button">Xem lịch giao hàng →</button>
@@ -221,7 +221,8 @@
                     <th>Đợt giao</th>
                     <th>Ngày dự kiến</th>
                     <th>Cam kết</th>
-                    <th>Đã giao / Đã chấp nhận</th>
+                    <th>Đã giao / Đã nghiệm thu</th>
+                    <th>Còn được giao</th>
                     <th>Trạng thái</th>
                   </tr>
                 </thead>
@@ -274,7 +275,7 @@
         >
           <div class="screen-back">
             <button class="btn" data-screen-go="terms" type="button">← Điều khoản</button>
-            <h2>Phản hồi chênh lệch</h2>
+            <h2>Khiếu nại giao hàng</h2>
           </div>
           <section class="panel" data-contract-execution="true">
             <div class="panel-title">
@@ -283,76 +284,26 @@
             </div>
             <div class="body">
               <div class="summary">
-                <label for="disputeTicket"> Chênh lệch / tranh chấp </label>
-                <select id="disputeTicket"></select>
-                <label for="disputeShipment"> Hàng hóa đã kiểm nhận </label>
-                <select id="disputeShipment"></select>
-                <dl class="kv" id="inspectionDetail"></dl>
-                <div id="receivedEvidence"></div>
+                <label for="caseShipment">Chuyến giao</label>
+                <select id="caseShipment"></select><p id="caseCode"></p>
+                <label for="disputeShipment">Lô giao</label><select id="disputeShipment"></select>
+                <dl class="kv" id="inspectionDetail"></dl><div id="receivedEvidence"></div>
               </div>
-              <form id="openDeliveryDisputeForm">
-                <h3>Gửi khiếu nại giao hàng</h3>
-                <div class="grid">
-                  <label>Chuyến giao * <select id="newDisputeShipment" required></select></label>
-                  <label>Lý do * <textarea id="newDisputeReason" maxlength="500" required></textarea></label>
-                  <label>Bằng chứng * <input id="newDisputeFiles" type="file" multiple accept=".jpg,.jpeg,.png,.pdf" required></label>
+              <form id="discrepancyForm" novalidate>
+                <div class="grid two">
+                  <div class="field"><label for="caseSender">Bên gửi</label><select id="caseSender" disabled><option>Nông dân</option></select></div>
+                  <div class="field" id="proposed-quantity-field"><label for="proposedQuantity">Số lượng đề xuất nghiệm thu</label><input id="proposedQuantity" type="number" min="0" step="0.001"></div>
+                  <div class="field wide"><label for="discrepancyExplanation">Nội dung *</label><textarea id="discrepancyExplanation" maxlength="500" required></textarea></div>
+                  <div class="field wide"><label for="discrepancyEvidence" id="case-file-label">Bằng chứng</label><input id="discrepancyEvidence" type="file" multiple accept=".pdf,.jpg,.jpeg,.png"><small class="files" aria-live="polite"></small></div>
                 </div>
-                <div class="actions"><button id="openDisputeButton" type="submit" class="btn">Gửi khiếu nại giao hàng</button></div>
-              </form>
-              <form id="discrepancyForm">
-                <div class="grid local-style-1">
-                  <div class="field">
-                    <label for="proposedQuantity"> Đề xuất số lượng theo đơn vị hợp đồng </label>
-                    <input
-                      id="proposedQuantity"
-                      min="0"
-                      placeholder="Ví dụ: 390"
-                      step="0.01"
-                      type="number"
-                    />
-                  </div>
-                  <div class="field">
-                    <label for="proposedGrade"> Đề xuất chất lượng / phương án * </label>
-                    <input
-                      id="proposedGrade"
-                      placeholder="Ví dụ: giữ loại A cho phần hàng đạt chất lượng"
-                      required=""
-                    />
-                  </div>
-                  <div class="field">
-                    <label for="discrepancyEvidence"> Bằng chứng phản hồi * </label>
-                    <input
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      id="discrepancyEvidence"
-                      multiple=""
-                      required=""
-                      type="file"
-                    />
-                    <small aria-live="polite" class="files"> </small>
-                  </div>
-                  <div class="field wide">
-                    <label for="discrepancyExplanation"> Giải trình * </label>
-                    <textarea
-                      id="discrepancyExplanation"
-                      placeholder="Nhập giải trình về số lượng hoặc chất lượng đã được báo"
-                      required=""
-                    ></textarea>
-                  </div>
-                </div>
-                <div class="actions end">
-                  <button class="btn" type="reset">Hủy nhập</button>
-                  <button class="btn danger" id="escalateDiscrepancy" type="button">
-                    Đề nghị xem xét tranh chấp
-                  </button>
-                  <button class="btn primary" id="submitDiscrepancy" type="submit">
-                    Gửi phản hồi chênh lệch
-                  </button>
-                </div>
+                <div class="actions end"><button class="btn" type="reset">Hủy nhập</button>
+                  <button class="btn" id="accept-case" type="button" hidden>Xác nhận nghiệm thu</button>
+                  <button class="btn primary" id="submitDiscrepancy" type="submit">Gửi phản hồi</button></div>
               </form>
               <p class="muted" id="discrepancyOutcome"></p>
             </div>
           </section>
-        </section>
+        </div>
         <section
           aria-labelledby="screen-label-changes"
           class="screen"
@@ -373,21 +324,14 @@
               <form id="delayForm">
                 <div class="grid">
                   <div class="field">
-                    <label for="delayMilestone"> Nghĩa vụ bị ảnh hưởng * </label>
+                    <label for="delayMilestone"> Đợt giao cần đổi lịch * </label>
                     <select id="delayMilestone" required=""></select>
                   </div>
                   <div class="field">
                     <label for="delayQuantity">
                       Số lượng bị ảnh hưởng theo đơn vị hợp đồng *
                     </label>
-                    <input
-                      id="delayQuantity"
-                      min="0.01"
-                      placeholder="Ví dụ: 200"
-                      required=""
-                      step="0.01"
-                      type="number"
-                    />
+                    <input id="delayQuantity" type="number" readonly />
                   </div>
                   <div class="field">
                     <label for="delayDate"> Ngày giao đề xuất * </label>
@@ -405,7 +349,7 @@
                 <div class="actions end">
                   <button class="btn" type="reset">Hủy nhập</button>
                   <button class="btn primary" id="delayButton" type="submit">
-                    Gửi báo cáo chậm / thiếu hàng
+                    Gửi đề nghị đổi lịch
                   </button>
                 </div>
               </form>
@@ -413,58 +357,15 @@
           </section>
           <section class="panel" data-contract-execution="true">
             <div class="panel-title">
-              <h2>Đề nghị chấm dứt hợp đồng</h2>
+              <h2>Chấm dứt hợp đồng</h2>
             </div>
             <div class="body">
-              <form id="terminationForm">
-                <div class="grid two">
-                  <div class="field">
-                    <label for="terminationKind">Hình thức xử lý *</label>
-                    <select id="terminationKind" required>
-                      <option value="Agreement">Chấm dứt theo thỏa thuận</option>
-                      <option value="Violation">Yêu cầu xem xét vi phạm</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="terminationReason"> Lý do * </label>
-                    <textarea
-                      id="terminationReason"
-                      placeholder="Nhập lý do đề nghị chấm dứt"
-                      required=""
-                    ></textarea>
-                  </div>
-                  <div class="field">
-                    <label for="terminationPlan"> Phương án thanh toán và nghĩa vụ còn lại </label>
-                    <textarea
-                      id="terminationPlan"
-                      placeholder="Đề xuất xử lý các đợt giao, tiền cọc và số tiền chưa thanh toán"
-                    ></textarea>
-                  </div>
-                  <div class="field">
-                    <label for="terminationEvidence"> Bằng chứng * </label>
-                    <input
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      id="terminationEvidence"
-                      type="file"
-                    />
-                    <small aria-live="polite" class="files"> </small>
-                  </div>
-                  <div class="field" id="terminationRefundField">
-                    <label for="terminationRefund">Tiền cọc đề xuất hoàn (VND)</label>
-                    <input id="terminationRefund" type="number" step="1" min="0" inputmode="numeric" />
-                  </div>
-                  <div class="summary">
-                    <strong> Kết quả xem xét </strong>
-                    <p id="terminationResult"></p><section id="terminationCaseEvidence"></section>
-                  </div>
-                </div>
-                <div class="actions end">
-                  <button class="btn" type="reset">Hủy nhập</button>
-                  <button class="btn danger" id="terminationButton" type="submit">
-                    Gửi đề nghị chấm dứt
-                  </button>
-                </div>
+              <form id="terminationForm" novalidate>
+                <p>Dừng giao mới. Phần đã giao và tiền đã xác minh tiếp tục được theo dõi để quyết toán.</p>
+                <div class="field"><label for="terminationReason">Lý do chấm dứt *</label><textarea id="terminationReason" maxlength="500" required></textarea></div>
+                <div class="actions end"><button class="btn" type="reset">Hủy nhập</button><button class="btn danger" id="terminationButton" type="submit">Xác nhận chấm dứt</button></div>
               </form>
+              <div class="summary"><strong>Kết quả chấm dứt và quyết toán</strong><p id="terminationResult"></p><section id="terminationCaseEvidence"></section></div>
               <div id="terminationDecision" hidden>
                 <div class="field">
                   <label for="terminationDecisionReason">Lý do phản hồi</label>
