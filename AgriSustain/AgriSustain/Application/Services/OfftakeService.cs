@@ -574,8 +574,12 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 !items.TryGetValue(x.ItemId, out var item) || x.Received > item.ShippedQuantity))
                 return Result<OfftakeInspectionResult>.Fail("Hãy kiểm nhận đủ các lô và nhập số lượng trong giới hạn đã giao.");
 
+            if (seller.Shipments.Count > 1 && seller.DisputeTickets.Any(x => x.ShipmentId == null
+                && x.DisputeReason == "ContractDeliveryDiscrepancy" && OfftakeContractRules.OpenDispute(x)))
+                return Result<OfftakeInspectionResult>.Fail(OfftakeDisputeMessages.ReconcileFirst, 409);
             var existingDispute = seller.DisputeTickets.FirstOrDefault(x =>
                 x.B2bcontractId == id && x.DisputeReason == "ContractDeliveryDiscrepancy"
+                && (x.ShipmentId == shipmentId || x.ShipmentId == null)
                 && OfftakeContractRules.OpenDispute(x));
             var reportedMismatch = !string.IsNullOrWhiteSpace(input.Reason)
                 || input.Items.Any(x => x.Accepted < items[x.ItemId].ShippedQuantity);
@@ -583,7 +587,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             if (reportedMismatch)
             {
                 if (!OfftakeContractRules.Text(input.Reason, 500) || input.Evidence is not { Count: > 0 }
-                    || input.Evidence.Distinct().Count() != input.Evidence.Count)
+                    || input.Evidence.Count > 5 || input.Evidence.Distinct().Count() != input.Evidence.Count)
                     return Result<OfftakeInspectionResult>.Fail("Vui lòng nhập lý do và đính kèm bằng chứng chênh lệch.");
                 foreach (var url in input.Evidence)
                     if (string.IsNullOrWhiteSpace(url) || !await files.IsValidOwnedAsync(actor.UserId, url, ct))
@@ -614,13 +618,16 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 {
                     ticket = new DisputeTicket
                     {
-                        B2bcontractId = id, SubmittedByUserId = actor.UserId, CreatedAt = now,
+                        B2bcontractId = id, ShipmentId = shipment.ShipmentId, SubmittedByUserId = actor.UserId, CreatedAt = now,
                         DisputeReason = "ContractDeliveryDiscrepancy",
                         Description = input.Reason!.Trim(), TicketStatus = "Open",
                     };
                     seller.DisputeTickets.Add(ticket);
                 }
 
+                ticket.ShipmentId = shipmentId;
+                if (ticket.SupportReferredAt.HasValue && ticket.SupportReferredByUserId != actor.UserId)
+                    ticket.SupportResponseAt ??= now;
                 foreach (var url in input.Evidence ?? [])
                 {
                     ticket.DisputeEvidences.Add(new DisputeEvidence
@@ -696,17 +703,21 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             var milestone = shipment.ContractMilestone!;
             var contract = milestone.ContractVersion.B2bcontract;
             var ticket = shipment.SellerOrder.DisputeTickets.SingleOrDefault(t => t.DisputeTicketId == ticketId
-                && t.B2bcontractId == id && t.DisputeReason == "ContractDeliveryDiscrepancy");
+                && t.B2bcontractId == id && t.DisputeReason == "ContractDeliveryDiscrepancy"
+                && (t.ShipmentId == shipmentId || t.ShipmentId == null && shipment.SellerOrder.Shipments.Count == 1));
             var disputed = shipment.ShipmentItems.Where(i => i.ReconciliationStatus == "Disputed").ToList();
             if (contract.Status is not ("Active" or "Terminated")
                 || milestone.ContractVersion.VersionNo != contract.CurrentVersionNo
-                || ticket is null || !OfftakeContractRules.OpenDispute(ticket) || disputed.Count == 0)
+                || ticket is null || ticket.SupportReferredAt.HasValue || !OfftakeContractRules.OpenDispute(ticket) || disputed.Count == 0)
                 return Result.Fail(conflict, 409);
             var now = clock.GetUtcNow().UtcDateTime;
             var recipients = new List<long> { await repository.FarmerUserIdAsync(contract.FarmerProfileId, ct) };
             var replies = await repository.DiscrepancyRepliesAsync(id, ticketId, ct);
             if (replies.FirstOrDefault()?.At != input.ReplyAt) return Result.Fail(conflict, 409);
             var byItem = replies.DistinctBy(r => r.ShipmentItemId).ToDictionary(r => r.ShipmentItemId);
+            if (disputed.Any(i => byItem.TryGetValue(i.ShipmentItemId, out var proposed)
+                && proposed.Quantity > i.ReceivedQuantity))
+                return Result.Fail(OfftakeDisputeMessages.ProposalExceedsReceipt, 409);
             if (disputed.Any(i => !byItem.TryGetValue(i.ShipmentItemId, out var reply)
                 || i.ReceivedQuantity == null || (reply.Quantity ?? i.AcceptedQuantity) is not decimal quantity
                 || quantity < 0 || quantity > i.ReceivedQuantity))
@@ -901,7 +912,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         var held = await repository.HasOpenDeliveryDisputeAsync(contract.B2bcontractId, null, ct);
         var payouts = held ? [] : OfftakeTermination.QueueFarmerPayout(contract, request, actor.UserId,
             OfftakeWorkflowMessages.FarmerPayoutReason);
-        request.SettlementAmount = payouts.Sum(p => p.Amount);
+        request.SettlementAmount = held ? null : payouts.Sum(p => p.Amount);
         foreach (var notice in OfftakeContractNotices.Create(contract,
                      [contract.FarmerProfile.UserId, actor.UserId], "MSG-OC-28",
                      $"unilateral:{contract.B2bcontractId}", now, reason))

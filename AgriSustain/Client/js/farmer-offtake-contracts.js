@@ -94,8 +94,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function selectedCase() {
     const shipment = current?.shipments.find(row => row.id === Number(value("#caseShipment")));
-    const ticket = shipment && current.disputes.find(row => row.sellerOrderId === shipment.sellerOrderId
-      && row.disputeReason === "ContractDeliveryDiscrepancy");
+    const ticket = shipment && current.disputes.find(row => row.disputeReason === "ContractDeliveryDiscrepancy"
+      && (row.shipmentId === shipment.id || row.shipmentId == null && row.sellerOrderId === shipment.sellerOrderId
+        && current.shipments.filter(item => item.sellerOrderId === shipment.sellerOrderId).length === 1));
     return { shipment, ticket };
   }
 
@@ -108,6 +109,27 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("#disputeShipment").value = items.some(i => String(i.id) === previous) ? previous : items[0]?.id ?? "";
     const item = items.find(i => i.id === Number(value("#disputeShipment")));
     const closed = ticket && ["Resolved", "Closed", "Rejected"].includes(ticket.ticketStatus);
+    const referred = Boolean(ticket?.referred);
+    const action = $("#case-action");
+    action.options[0].disabled = !ticket;
+    if (!ticket) action.value = "refer";
+    const referral = !referred && action.value === "refer";
+    $("#case-action-field").hidden = referred;
+    $("#discrepancyForm").hidden = !shipment || closed;
+    $("#case-conversation-empty").hidden = Boolean(ticket?.messages?.length);
+    text("#case-conversation-empty", workflow.noCaseMessages);
+    const files = ticket?.evidence?.filter(file => file.hasFile) ?? [];
+    const ownEvidence = files.filter(file => file.isOwn);
+    const existing = $("#case-existing");
+    const previouslySelected = new Set([...existing.selectedOptions].map(x => x.value));
+    existing.replaceChildren(...ownEvidence.map((file, i) =>
+      new Option(workflow.evidence + " " + (i + 1), file.disputeEvidenceId, false, previouslySelected.has(String(file.disputeEvidenceId)))));
+    $("#case-existing-field").hidden = !referral || !ownEvidence.length;
+    const proof = (file, label) => '<button type="button" class="btn" data-proof="' + file + '">' + esc(label) + '</button>';
+    $("#case-conversation").innerHTML = (ticket?.messages ?? []).map(message =>
+      '<li><strong>' + esc(workflow.party[message.party]) + ' · ' + esc(ui.date(message.at)) +
+      '</strong><p>' + esc(message.note) + (message.quantity == null ? '' : ' ' + esc(workflow.acceptanceProposal(ui.number(message.quantity)))) +
+      '</p>' + message.evidenceIds.map((id, i) => proof(id, workflow.evidenceFile + ' ' + (i + 1))).join(' ') + '</li>').join("");
     text("#caseCode", ticket ? "DSP-" + ticket.id : "");
     text("#discrepancyStatus", ticket ? workflow.caseStatus[ticket.displayStatus] || workflow.caseWaiting : workflow.caseNone);
     ui.kv("#inspectionDetail", [
@@ -115,18 +137,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       [workflow.shipped, item ? ui.number(item.shippedQuantity) + " " + item.unit : "—"],
       [workflow.accepted, item?.acceptedQuantity == null ? "—" : ui.number(item.acceptedQuantity) + " " + item.unit],
       [workflow.waitingParty, ticket?.waitingForParty ? workflow.party[ticket.waitingForParty] : "—"],
+      [workflow.caseDeadline, ticket?.evidenceDueAt ? ui.date(ticket.evidenceDueAt) : "—"],
     ]);
-    $("#proposedQuantity").max = item?.receivedQuantity ?? "";
-    $("#proposedQuantity").disabled = item?.receivedQuantity == null || !ticket;
+    $("#proposedQuantity").max = item?.shippedQuantity ?? "";
+    $("#proposedQuantity").disabled = item?.receivedQuantity == null || !ticket || referral || referred;
     $("#proposed-quantity-field").hidden = $("#proposedQuantity").disabled;
-    $("#discrepancyEvidence").required = !ticket || Boolean(ticket.evidenceRequired);
+    $("#discrepancyEvidence").required = Boolean(ticket?.evidenceRequired) || referral && !existing.selectedOptions.length;
     text("#case-file-label", workflow.evidence + ($("#discrepancyEvidence").required ? " *" : ""));
-    text("#discrepancyOutcome", ticket?.resolutionNotes || ui.m.noAgreement);
-    $("#receivedEvidence").innerHTML = (ticket?.evidence || []).map((file, index) =>
-      '<button type="button" class="btn" data-proof="' + file.disputeEvidenceId + '">' +
-        esc(workflow.evidenceFile) + ' ' + (index + 1) + '</button>').join("");
-    $("#submitDiscrepancy").textContent = ticket ? workflow.replyCase : workflow.openDispute;
-    $("#accept-case").hidden = !ticket || closed || ticket.ticketStatus !== "Open"
+    text("#discrepancyOutcome", ticket?.resolutionNotes
+      ? [workflow.deliveryFinding[ticket.finding], ticket.resolutionNotes].filter(Boolean).join(" · ")
+      : ui.m.noAgreement);
+    $("#receivedEvidence").innerHTML = files.map((file, index) =>
+      proof(file.disputeEvidenceId, workflow.evidenceFile + ' ' + (index + 1))).join(" ");
+    $("#submitDiscrepancy").textContent = referred ? workflow.addCaseEvidence : referral ? workflow.referToSupport : workflow.replyCase;
+    $("#accept-case").hidden = !ticket || closed || referred || referral || ticket.ticketStatus !== "Open"
       || !items.some(i => i.reconciliationStatus === "Disputed" && i.acceptedQuantity != null);
   }
 
@@ -184,6 +208,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       : row.status === "Expired" ? ui.m.proposalExpired : "");
     $("#farmerDeposit").value = row.depositRatePercent ?? "";
     $("#deposit-change-reason").value = "";
+    const returned = row.pendingAmendment?.depositReturnReason ? row.pendingAmendment
+      : row.depositReturnReason ? { versionNo: row.currentVersionNo, depositReturnReason: row.depositReturnReason } : null;
+    $("#depositReturnReason").hidden = !returned;
+    text("#depositReturnTitle", workflow.buyerDepositReturnTitle);
+    text("#depositReturnText", returned ? workflow.buyerDepositReturnText(returned.versionNo, returned.depositReturnReason) : "");
     updateDepositPreview();
     ui.options(
       "#contractSeason",
@@ -289,6 +318,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       ],
     ]);
     const history = [...row.history];
+    const depositHistory = $("#deposit-return-history");
+    depositHistory.replaceChildren();
+    for (const returned of row.depositHistory ?? []) {
+      const summary = document.createElement("li");
+      summary.textContent = workflow.buyerDepositReturnText(returned.versionNo, returned.depositReturnReason);
+      depositHistory.append(summary);
+    }
     if (row.completedAt && !history.some((item) => item.action === "Completed")) {
       history.unshift({ action: "Completed", occurredAt: row.completedAt });
     }
@@ -449,8 +485,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("#accept-case").disabled = busy || !canRespond;
   }
 
-  async function detail(id, screen = "terms") {
+  async function detail(id, screen = "terms", shouldDisplay = () => true) {
     const row = await ui.request(`${base}/${id}`);
+    if (!shouldDisplay()) return;
     current = row;
     render();
     $("#terminationCaseEvidence").replaceChildren();
@@ -558,17 +595,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       ui.notice(ui.m.selectContract, true);
       return;
     }
+    ui.go(screen);
     if (screen === "history" && !busy) {
+      const id = current.id;
+      const viewingHistory = () => current?.id === id && !$("#screen-history").hidden;
       try {
         const result = await ui.request(`${base}/${current.id}/progress`, {
           method: "POST",
         });
-        await detail(current.id, screen);
-        if (result.status === "Completed") ui.notice(result.message);
+        if (!viewingHistory()) return;
+        await detail(id, screen, viewingHistory);
+        if (viewingHistory() && result.status === "Completed") ui.notice(result.message);
       } catch (error) {
-        ui.notice(error.message, true);
+        if (viewingHistory()) ui.notice(error.message, true);
       }
-    } else ui.go(screen);
+    }
   };
   $("#contractRows").onclick = (event) => {
     const button = event.target.closest("[data-contract]");
@@ -741,29 +782,60 @@ document.addEventListener("DOMContentLoaded", async () => {
       event.currentTarget,
     );
   };
+  const caseAction = $("#case-action");
+  caseAction.add(new Option(workflow.replyToBuyer, "reply"));
+  caseAction.add(new Option(workflow.referToSupport, "refer"));
   $("#caseShipment").onchange = () => {
     $("#discrepancyForm").reset();
+    $("#case-existing").replaceChildren();
     inspection();
     syncButtons();
   };
+  caseAction.onchange = inspection;
+  $("#case-existing").onchange = inspection;
   $("#disputeShipment").onchange = inspection;
   $("#accept-case").onclick = () => {
     const { ticket } = selectedCase();
-    if (ticket) command("delivery-case/accept", { ticketId: ticket.id });
+    if (ticket && !ticket.referred) command("delivery-case/accept", { ticketId: ticket.id });
   };
-  $("#discrepancyForm").onsubmit = (event) => {
+  $("#discrepancyForm").onsubmit = async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;
     const { shipment, ticket } = selectedCase();
-    if (!shipment) return;
-    const common = { reason: value("#discrepancyExplanation"),
-      ...($("#discrepancyEvidence").files.length ? { files: "#discrepancyEvidence" } : {}) };
-    if (!ticket) {
-      command("delivery-disputes", { ...common, shipmentId: shipment.id }, event.currentTarget);
-    } else {
-      command("discrepancy", { ...common, ticketId: ticket.id,
-        shipmentItemId: Number(value("#disputeShipment")),
+    if (!shipment || busy) return;
+    const reason = value("#discrepancyExplanation");
+    const referral = !ticket?.referred && (caseAction.value === "refer" || !ticket);
+    const upload = $("#discrepancyEvidence").files.length > 0;
+    if (!referral && ticket && !ticket.referred && !$("#proposedQuantity").disabled) {
+      await command("discrepancy", {
+        reason, ticketId: ticket.id, shipmentItemId: Number(value("#disputeShipment")),
         proposedQuantity: value("#proposedQuantity") === "" ? null : Number(value("#proposedQuantity")),
-      }, event.currentTarget);
+        ...(upload ? { files: "#discrepancyEvidence" } : {}),
+      }, form);
+      return;
+    }
+    if (!ui.fields.validateForm(form, contractFieldMessage)) return;
+    if (referral && !await ui.confirm(workflow.confirmReferral)) return;
+    const contractId = current.id;
+    busy = true;
+    syncButtons();
+    try {
+      const evidence = upload ? await ui.upload("#discrepancyEvidence") : [];
+      const response = await ui.request(referral ? "/offtake/disputes/referrals" : "/offtake/disputes/" + ticket.id + "/evidence", {
+        method:"POST", body:referral
+          ? { contractId, shipmentId:shipment.id, note:reason, evidence,
+            existingEvidenceIds:[...$("#case-existing").selectedOptions].map(x=>Number(x.value)) }
+          : { note:reason, evidence },
+      });
+      form.reset();
+      await detail(contractId, "discrepancy");
+      ui.notice(response.message);
+    } catch (error) {
+      if (!ui.fields.applyServerErrors(error, { note:"#discrepancyExplanation", evidence:"#discrepancyEvidence" }))
+        ui.notice(error.message, true);
+    } finally {
+      busy = false;
+      syncButtons();
     }
   };
   $("#terminationForm").onsubmit = (event) => {
@@ -784,7 +856,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
   $("#acceptTermination").onclick = () => decideTermination(true);
   $("#rejectTermination").onclick = () => decideTermination(false);
-  $("#receivedEvidence").onclick = async (event) => {
+  async function viewCaseEvidence(event) {
     const button = event.target.closest("[data-proof]");
     if (!button) return;
     try {
@@ -800,6 +872,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       ui.notice(error.message, true);
     }
   };
+  $("#receivedEvidence").onclick = viewCaseEvidence;
+  $("#case-conversation").onclick = viewCaseEvidence;
   for (const option of $("#contractStatus").options) {
     if (option.value) option.textContent = statusLabel(option.value);
   }

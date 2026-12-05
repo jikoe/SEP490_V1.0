@@ -247,6 +247,7 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                     || (x.SellerOrder != null && x.SellerOrder.B2bcontractId == id)
                 )
                 .Include(x => x.DisputeEvidences)
+                .Include(x => x.DisputeEvidenceRequests)
                 .ToListAsync(ct),
             History = await db
                 .AuditLogs.Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == id)

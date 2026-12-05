@@ -8,14 +8,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgriSustain.Application.Services;
 
-/// <summary>
-/// UC-WB-07 delivery dispute (DSP) between the Farmer and the WholesaleBuyer. One ticket exists per shipment.
-/// The two parties exchange explanations and evidence on the same ticket and settle it themselves; there is
-/// no Customer Support escalation. The 48-hour window only reminds the party that owes a reply: passing it
-/// marks the case "Unresolved" and never settles quantities on its own.
-/// </summary>
 public sealed class OfftakeDisputeService(
     OfftakeDisputeRepository repository,
+    IOfftakeRepository contracts,
     IUseCaseUnitOfWork unitOfWork,
     ICurrentActor actor,
     IFarmerComplaintFiles files,
@@ -24,143 +19,222 @@ public sealed class OfftakeDisputeService(
     public const string MessageAction = "DeliveryDisputeMessage";
     public static readonly TimeSpan ReplyWindow = TimeSpan.FromHours(48);
 
-    /// <summary>
-    /// UC-WB-07: either party adds a message (and up to 5 files) to the shared ticket. The other party is notified.
-    /// </summary>
+    public async Task<FeatureResult<object>> ReferAsync(OfftakeDisputeReferral input, CancellationToken ct)
+    {
+        var note = input.Note?.Trim();
+        if (note is not { Length: >= 1 and <= 500 }) return Field("note", OfftakeDisputeMessages.ReferralNote);
+        var references = input.Evidence ?? [];
+        var existing = input.ExistingEvidenceIds ?? [];
+        if (references.Count + existing.Count is < 1 or > 5 || existing.Distinct().Count() != existing.Count
+            || !await FileReferencesValid(references, ct))
+            return Field("evidence", OfftakeDisputeMessages.ReferralEvidence);
+
+        try
+        {
+            await using var tx = await unitOfWork.BeginAsync(ct);
+            if (!await repository.LockContractAsync(input.ContractId, ct)
+                || await repository.ContractAsync(input.ContractId, ct) is not { } contract
+                || !IsParty(contract))
+                return Fail("NOT_FOUND", OfftakeDisputeMessages.NotFound);
+            var shipment = await contracts.FindShipmentForInspectionAsync(contract.WholesaleBuyerProfileId,
+                input.ContractId, input.ShipmentId, ct);
+            if (shipment?.ShippedAt is null || shipment.ContractMilestone is not { } milestone
+                || contract.Status is not ("Active" or "Terminated"))
+                return Fail("CONFLICT", OfftakeDisputeMessages.Stale);
+
+            var order = shipment.SellerOrder;
+            var tickets = order.DisputeTickets.Where(t => t.DisputeReason == OfftakeDisputeRepository.Reason).ToList();
+            var ticket = tickets.SingleOrDefault(t => t.ShipmentId == input.ShipmentId);
+            var unlinked = tickets.Where(t => t.ShipmentId == null).ToList();
+            if (ticket is null && unlinked.Count > 0)
+            {
+                if (unlinked.Count != 1 || await repository.SingleShipmentAsync(order.SellerOrderId, ct) != shipment.ShipmentId)
+                    return Fail("CONFLICT", OfftakeDisputeMessages.ReconcileFirst);
+                ticket = unlinked[0];
+            }
+            if (ticket is not null && !OfftakeContractRules.OpenDispute(ticket))
+                return Fail("CONFLICT", OfftakeDisputeMessages.Closed);
+            if (ticket?.SupportReferredAt.HasValue == true)
+                return FeatureResult<object>.Ok(new { id = ticket.DisputeTicketId, message = OfftakeDisputeMessages.Referred });
+            if (shipment.ShipmentItems.Count == 0 || shipment.ShipmentItems.All(i => i.ReconciliationStatus is "Accepted" or "Resolved")
+                || milestone.Invoices.Any(i => i.InvoiceStatus != "Cancelled" && i.InvoiceLines.Any(l =>
+                    l.ShipmentItemId is long lineId && shipment.ShipmentItems.Any(s => s.ShipmentItemId == lineId))))
+                return Fail("CONFLICT", OfftakeDisputeMessages.ReconcileFirst);
+            var reused = ticket?.DisputeEvidences.Where(e => e.SubmittedByUserId == actor.UserId
+                && existing.Contains(e.DisputeEvidenceId) && !string.IsNullOrWhiteSpace(e.FileUrl)).ToList() ?? [];
+            if (reused.Count != existing.Count
+                || reused.Any(e => !string.IsNullOrWhiteSpace(e.FileUrl) && references.Contains(e.FileUrl)))
+                return Field("evidence", OfftakeDisputeMessages.ReferralEvidence);
+
+            var now = clock.GetUtcNow().UtcDateTime;
+            if (ticket is null)
+            {
+                ticket = new DisputeTicket
+                {
+                    B2bcontractId = contract.B2bcontractId, SubmittedByUserId = actor.UserId,
+                    CreatedAt = now, DisputeReason = OfftakeDisputeRepository.Reason, Description = note,
+                };
+                order.DisputeTickets.Add(ticket);
+            }
+            ticket.ShipmentId = shipment.ShipmentId;
+            ticket.SupportReferredAt = now;
+            ticket.SupportReferredByUserId = actor.UserId;
+            ticket.TicketStatus = DisputeTicket.StatusOpen;
+            var uploaded = Attach(ticket, references, note, now, null);
+            await unitOfWork.SaveChangesAsync(ct);
+
+            var id = ticket.DisputeTicketId;
+            repository.AddAudit(Audit(contract.B2bcontractId, OfftakeDisputeConversation.ReferralAction,
+                new(id, references.Count + reused.Count, note, null,
+                    uploaded.Select(e => e.DisputeEvidenceId).Concat(existing).ToArray()), now));
+            var recipients = (await repository.ReviewersAsync(ct)).Append(OtherParty(contract));
+            foreach (var notice in OfftakeContractNotices.Create(contract, recipients, "MSG158",
+                $"delivery-dsp:{id}:refer", now, $"DSP-{id}. {note}"))
+                repository.AddNotification(notice);
+            await unitOfWork.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return FeatureResult<object>.Ok(new { id, message = OfftakeDisputeMessages.Referred });
+        }
+        catch (DbUpdateException)
+        {
+            return Fail("CONFLICT", OfftakeDisputeMessages.Stale);
+        }
+    }
+
     public async Task<FeatureResult<object>> SubmitPartyEvidenceAsync(
         long id, OfftakeDisputePartyEvidenceInput input, CancellationToken ct)
     {
         var note = input.Note?.Trim();
-        if (note is not { Length: >= 1 and <= 2000 })
-            return Field(nameof(input.Note), OfftakeDisputeMessages.PartyNote);
-        var evidence = input.Evidence ?? [];
-        if (evidence.Count > 5 || evidence.Distinct().Count() != evidence.Count)
-            return Field(nameof(input.Evidence), OfftakeDisputeMessages.PartyFiles);
+        if (note is not { Length: >= 1 and <= 500 })
+            return Field("note", OfftakeDisputeMessages.PartyNote);
+        var references = input.Evidence ?? [];
+        if (!await FileReferencesValid(references, ct))
+            return Field("evidence", OfftakeDisputeMessages.PartyFiles);
+
         try
         {
             await using var tx = await unitOfWork.BeginAsync(ct);
-            if (!await repository.LockAsync(id, ct))
-                return Fail("NOT_FOUND", OfftakeDisputeMessages.NotFound);
-            var ticket = await repository.FindAsync(id, tracked: true, ct);
-            var contract = ticket?.B2bcontract;
-            if (ticket is null || contract is null
-                || (contract.FarmerProfile.UserId != actor.UserId && contract.WholesaleBuyerProfile.UserId != actor.UserId))
+            if (!await repository.LockAsync(id, ct)
+                || await repository.FindAsync(id, tracked: true, ct) is not { B2bcontract: { } contract } ticket
+                || !IsParty(contract))
                 return Fail("NOT_FOUND", OfftakeDisputeMessages.NotFound);
             if (!OfftakeContractRules.OpenDispute(ticket))
                 return Fail("CONFLICT", OfftakeDisputeMessages.Closed);
-            foreach (var url in evidence)
-            {
-                if (string.IsNullOrWhiteSpace(url) || !await files.IsValidOwnedAsync(actor.UserId, url, ct))
-                    return Field(nameof(input.Evidence), OfftakeDisputeMessages.PartyFiles);
-            }
-
             var now = clock.GetUtcNow().UtcDateTime;
-            var open = ticket.DisputeEvidenceRequests.Where(r => r.IsOpenFor(actor.UserId)
-                && (r.DueAt == null || r.DueAt > now)).OrderBy(r => r.RequestedAt).ToList();
-            if (open.Count > 0 && evidence.Count == 0)
-                return Field(nameof(input.Evidence), OfftakeWorkflowMessages.SharedDeliveryEvidence);
+            var open = ticket.DisputeEvidenceRequests.FirstOrDefault(r => r.IsOpenFor(actor.UserId)
+                && (r.DueAt == null || r.DueAt > now));
+            if (open is not null && references.Count == 0)
+                return Field("evidence", OfftakeDisputeMessages.SupplementRequired);
+
+            var uploaded = Attach(ticket, references, note, now, open);
+            open?.MarkAnswered(now);
+            if (ticket.SupportReferredAt.HasValue && ticket.SupportReferredByUserId != actor.UserId)
+                ticket.SupportResponseAt ??= now;
+            if (ticket.TicketStatus == DisputeTicket.StatusWaitingInfo && !PendingEvidence(ticket, now).Any())
+                ticket.TicketStatus = DisputeTicket.StatusUnderReview;
             ticket.LastPartyReplyAt = now;
             ticket.LastPartyReplyByUserId = actor.UserId;
+            await unitOfWork.SaveChangesAsync(ct);
 
-            // The message itself is kept in the audit trail; only uploaded files become DisputeEvidence rows.
-            foreach (var url in evidence)
-            {
-                ticket.DisputeEvidences.Add(new DisputeEvidence
-                {
-                    SubmittedByUserId = actor.UserId,
-                    FileUrl = url,
-                    Description = note,
-                    SubmittedAt = now,
-                });
-            }
-            var otherParty = actor.UserId == contract.FarmerProfile.UserId
-                ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId;
-            foreach (var notice in OfftakeContractNotices.Create(contract, [otherParty], "MSG-OC-27",
-                $"delivery-dispute:{id}:party:{now.Ticks}", now, $"DSP-{id}. {note}"))
-                repository.AddNotification(notice);
             repository.AddAudit(Audit(contract.B2bcontractId, MessageAction,
-                new { Input = new { TicketId = id, Files = evidence.Count } }, note, now));
+                new(id, references.Count, note, null, uploaded.Select(e => e.DisputeEvidenceId).ToArray()), now));
+            foreach (var notice in OfftakeContractNotices.Create(contract, [OtherParty(contract)], "MSG-OC-27",
+                $"delivery-dsp:{id}:reply:{now.Ticks}", now, $"DSP-{id}. {note}"))
+                repository.AddNotification(notice);
+            if (ticket.SupportReferredAt.HasValue)
+            {
+                var reviewers = ticket.AssignedStaffUserId is long staff ? [staff] : await repository.ReviewersAsync(ct);
+                foreach (var notice in OfftakeContractNotices.Create(contract, reviewers, "MSG-OC-18",
+                    $"delivery-dsp:{id}:support-reply:{now.Ticks}", now, $"DSP-{id}. {note}"))
+                    repository.AddNotification(notice);
+            }
             await unitOfWork.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return FeatureResult<object>.Ok(new { message = OfftakeWorkflowMessages.EvidenceReceived });
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException)
         {
             return Fail("CONFLICT", OfftakeDisputeMessages.Stale);
         }
-        catch (DbUpdateException)
-        {
-            return Fail("SAVE_FAILED", OfftakeDisputeMessages.SaveFailed);
-        }
     }
 
-    internal static DateTime? PartyReplyDeadline(DisputeTicket ticket) =>
-        OfftakeContractRules.OpenDispute(ticket) ? (ticket.LastPartyReplyAt ?? ticket.CreatedAt).Add(ReplyWindow) : null;
+    private bool IsParty(B2bcontract contract) => contract.FarmerProfile.UserId == actor.UserId
+        || contract.WholesaleBuyerProfile.UserId == actor.UserId;
 
-    internal static string? WaitingParty(DisputeTicket ticket, long farmerUserId) =>
-        !OfftakeContractRules.OpenDispute(ticket) ? null
-            : (ticket.LastPartyReplyByUserId ?? ticket.SubmittedByUserId) == farmerUserId
-                ? "WholesaleBuyer" : "Farmer";
+    private long OtherParty(B2bcontract contract) => contract.FarmerProfile.UserId == actor.UserId
+        ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId;
+
+    private async Task<bool> FileReferencesValid(IReadOnlyList<string> evidence, CancellationToken ct)
+    {
+        if (evidence.Count > 5 || evidence.Distinct().Count() != evidence.Count) return false;
+        foreach (var url in evidence)
+            if (string.IsNullOrWhiteSpace(url) || !await files.IsValidOwnedAsync(actor.UserId, url, ct)) return false;
+        return true;
+    }
+
+    private List<DisputeEvidence> Attach(DisputeTicket ticket, IReadOnlyList<string> references,
+        string note, DateTime now, DisputeEvidenceRequest? request)
+    {
+        var uploads = references.Select(url => new DisputeEvidence
+        {
+            SubmittedByUserId = actor.UserId, FileUrl = url, Description = note, SubmittedAt = now,
+            EvidenceRequest = request,
+        }).ToList();
+        foreach (var item in uploads) ticket.DisputeEvidences.Add(item);
+        return uploads;
+    }
+
+    private AuditLog Audit(long contractId, string action, DisputeEntryAudit value, DateTime now) => new()
+    {
+        PerformedByUserId = actor.UserId, EntityType = "FarmerOfftakeContract", EntityId = contractId,
+        Action = action, NewValue = JsonSerializer.Serialize(new { Input = value }),
+        Reason = value.Note is { } note ? note[..Math.Min(note.Length, 500)] : null, OccurredAt = now,
+    };
+
+    internal static IEnumerable<DisputeEvidenceRequest> PendingEvidence(DisputeTicket ticket, DateTime now) =>
+        ticket.DisputeEvidenceRequests.Where(r => r.IsOpenFor(r.RequestedPartyUserId)
+            && (r.DueAt ?? r.RequestedAt.Add(ReplyWindow)) > now);
+
+    internal static bool InitialResponsePending(DisputeTicket ticket, DateTime now) =>
+        ticket.SupportReferredAt is DateTime at && ticket.SupportResponseAt == null && at.Add(ReplyWindow) > now;
+
+    internal static DateTime? PartyReplyDeadline(DisputeTicket ticket, DateTime now)
+    {
+        if (!OfftakeContractRules.OpenDispute(ticket)) return null;
+        if (ticket.SupportReferredAt.HasValue)
+        {
+            var requests = PendingEvidence(ticket, now).Select(r => r.DueAt ?? r.RequestedAt.Add(ReplyWindow)).ToList();
+            if (InitialResponsePending(ticket, now)) requests.Add(ticket.SupportReferredAt.Value.Add(ReplyWindow));
+            return requests.Count == 0 ? null : requests.Min();
+        }
+        return (ticket.LastPartyReplyAt ?? ticket.CreatedAt).Add(ReplyWindow);
+    }
+
+    internal static string? WaitingParty(DisputeTicket ticket, long farmerId, DateTime now)
+    {
+        if (!OfftakeContractRules.OpenDispute(ticket)) return null;
+        if (ticket.SupportReferredAt.HasValue)
+        {
+            var parties = PendingEvidence(ticket, now).Select(r => r.RequestedPartyUserId).Distinct().ToList();
+            if (parties.Count > 1) return "Both";
+            if (parties.Count == 1) return parties[0] == farmerId ? "Farmer" : "WholesaleBuyer";
+            return InitialResponsePending(ticket, now)
+                ? ticket.SupportReferredByUserId == farmerId ? "WholesaleBuyer" : "Farmer" : null;
+        }
+        return (ticket.LastPartyReplyByUserId ?? ticket.SubmittedByUserId) == farmerId ? "WholesaleBuyer" : "Farmer";
+    }
 
     internal static string PartyDisplayStatus(DisputeTicket ticket, DateTime now)
     {
         if (!OfftakeContractRules.OpenDispute(ticket))
-            return "Agreed";
-        if (IsReviewable(ticket))
-            return "UnderReview";
-        if (PartyReplyDeadline(ticket) <= now)
-            return "Unresolved";
-        return ticket.LastPartyReplyAt.HasValue ? "Discussing" : "Waiting";
+            return !ticket.SupportReferredAt.HasValue && ticket.TicketStatus == "Resolved"
+                && ticket.AssignedStaffUserId == null ? "Agreed" : "Resolved";
+        if (ticket.SupportReferredAt is null) return "Discussing";
+        if (ticket.TicketStatus == DisputeTicket.StatusOpen) return "PendingReview";
+        return PendingEvidence(ticket, now).Any() ? "WaitingEvidence" : "UnderReview";
     }
-
-    internal static bool IsReviewable(DisputeTicket ticket) =>
-        ticket.TicketStatus is "UnderReview" or DisputeTicket.StatusWaitingInfo;
-
-    internal static string DisplayStatus(string ticketStatus, bool waiting) => ticketStatus switch
-    {
-        "UnderReview" or DisputeTicket.StatusWaitingInfo => waiting ? "WaitingEvidence" : "UnderReview",
-        "Resolved" or "Closed" or "Rejected" => "Resolved",
-        _ => ticketStatus,
-    };
-
-    /// <summary>
-    /// Buyer-facing status of a DSP case: Resolved; Open (Farmer has not answered yet); Discussing; or Unresolved
-    /// when the party that owes a reply let 48 hours pass. Also returns that party and the reminder deadline.
-    /// </summary>
-    public static (string Status, DateTime? DueAt, string? AwaitingParty) Describe(
-        DisputeTicket ticket, long farmerUserId, IEnumerable<DateTime> farmerReplies,
-        IEnumerable<(bool FromBuyer, DateTime At)> messages, DateTime now)
-    {
-        if (!OfftakeContractRules.OpenDispute(ticket))
-            return ("Resolved", null, null);
-        var farmerAt = farmerReplies
-            .Concat(ticket.DisputeEvidences.Where(e => e.SubmittedByUserId == farmerUserId).Select(e => e.SubmittedAt))
-            .Concat(messages.Where(m => !m.FromBuyer).Select(m => m.At))
-            .Select(Utc).DefaultIfEmpty(DateTime.MinValue).Max();
-        var buyerAt = ticket.DisputeEvidences.Where(e => e.SubmittedByUserId != farmerUserId)
-            .Select(e => e.SubmittedAt).Concat(messages.Where(m => m.FromBuyer).Select(m => m.At))
-            .Select(Utc).Append(Utc(ticket.CreatedAt)).Max();
-        var farmerOwes = farmerAt < buyerAt;
-        var due = (farmerOwes ? buyerAt : farmerAt).Add(ReplyWindow);
-        var status = due <= now ? "Unresolved" : farmerAt == DateTime.MinValue ? "Open" : "Discussing";
-        return (status, due, farmerOwes ? "Farmer" : "WholesaleBuyer");
-    }
-
-    private AuditLog Audit(long contractId, string action, object value, string? reason, DateTime now) => new()
-    {
-        PerformedByUserId = actor.UserId,
-        EntityType = "FarmerOfftakeContract",
-        EntityId = contractId,
-        Action = action,
-        NewValue = JsonSerializer.Serialize(value),
-        Reason = reason,
-        OccurredAt = now,
-    };
-
-    private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
     private static FeatureResult<object> Fail(string code, string message) => FeatureResult<object>.Fail(code, message);
-
     private static FeatureResult<object> Field(string field, string message) =>
         new(null, new FeatureError("INVALID", message, new Dictionary<string, string[]> { [field] = [message] }));
 }

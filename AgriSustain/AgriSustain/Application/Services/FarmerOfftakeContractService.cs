@@ -528,11 +528,13 @@ public sealed class FarmerOfftakeContractService(
                     .SingleOrDefault(x => x.ShipmentItemId == input.ShipmentItemId);
                 if (
                     ticket == null
+                    || ticket.DisputeReason != "ContractDeliveryDiscrepancy"
+                    || ticket.SupportReferredAt.HasValue
                     || !OfftakeContractRules.OpenDispute(ticket)
                     || item?.ReceivedQuantity == null
                     || (
                         ticket.SellerOrderId.HasValue
-                        && item.Shipment.SellerOrderId != ticket.SellerOrderId
+                        && !MatchesShipment(ticket, item.Shipment)
                     )
                     || (
                         ticket.DisputeReason == "ContractDeliveryDiscrepancy"
@@ -544,7 +546,7 @@ public sealed class FarmerOfftakeContractService(
                     !OfftakeContractRules.Text(input.Reason, 500)
                     || input.ProposedResolution?.Trim().Length > 500
                     || input.ProposedQuantity < 0
-                    || input.ProposedQuantity > item.ReceivedQuantity
+                    || input.ProposedQuantity > item.ShippedQuantity
                     || (
                         input.ProposedQuantity is decimal proposed
                         && decimal.Round(proposed, 3) != proposed
@@ -577,6 +579,10 @@ public sealed class FarmerOfftakeContractService(
         );
     }
 
+    private static bool MatchesShipment(DisputeTicket ticket, Shipment shipment) =>
+        ticket.ShipmentId == shipment.ShipmentId || (ticket.ShipmentId is null
+            && ticket.SellerOrderId == shipment.SellerOrderId && shipment.SellerOrder.Shipments.Count == 1);
+
     public async Task<FeatureResult<ContractActionResult>> OpenDeliveryDisputeAsync(
         long actor, long id, OpenDeliveryDisputeRequest input, CancellationToken ct)
     {
@@ -600,13 +606,14 @@ public sealed class FarmerOfftakeContractService(
             }
 
             var ticket = context.Disputes.FirstOrDefault(x =>
-                x.SellerOrderId == shipment.SellerOrderId
-                && x.DisputeReason == "ContractDeliveryDiscrepancy" && OfftakeContractRules.OpenDispute(x));
+                MatchesShipment(x, shipment)
+                && x.DisputeReason == "ContractDeliveryDiscrepancy");
             if (ticket is null)
             {
                 ticket = new DisputeTicket
                 {
                     B2bcontractId = id,
+                    ShipmentId = shipment.ShipmentId,
                     SubmittedByUserId = actor,
                     CreatedAt = DateTime.UtcNow,
                     DisputeReason = "ContractDeliveryDiscrepancy",
@@ -615,7 +622,10 @@ public sealed class FarmerOfftakeContractService(
                 shipment.SellerOrder.DisputeTickets.Add(ticket);
             }
 
+            if (ticket.SupportReferredAt.HasValue || !OfftakeContractRules.OpenDispute(ticket) && !string.IsNullOrEmpty(ticket.TicketStatus))
+                return "MSG131";
             if (string.IsNullOrEmpty(ticket.TicketStatus)) ticket.TicketStatus = "Open";
+            ticket.ShipmentId = shipment.ShipmentId;
             foreach (var file in input.Evidence)
             {
                 ticket.DisputeEvidences.Add(new DisputeEvidence
@@ -641,9 +651,9 @@ public sealed class FarmerOfftakeContractService(
         {
             var contract = context.Contract;
             var ticket = context.Disputes.SingleOrDefault(t => t.DisputeTicketId == input.TicketId
-                && t.DisputeReason == "ContractDeliveryDiscrepancy" && t.TicketStatus == "Open");
+                && t.DisputeReason == "ContractDeliveryDiscrepancy" && t.TicketStatus == "Open" && t.SupportReferredAt == null);
             var shipment = contract.SellerOrders.SelectMany(s => s.Shipments)
-                .SingleOrDefault(s => ticket != null && s.SellerOrderId == ticket.SellerOrderId);
+                .SingleOrDefault(s => ticket != null && MatchesShipment(ticket, s));
             var milestone = shipment?.ContractMilestone;
             if (ticket is null || shipment is null || milestone is null
                 || contract.Status is not ("Active" or "Terminated")
@@ -984,7 +994,7 @@ public sealed class FarmerOfftakeContractService(
         var recipients = new List<long> { contract.WholesaleBuyerProfile.UserId };
         if (includeFarmer)
             recipients.Add(contract.FarmerProfile.UserId);
-        if (action is "TerminationDecision" or "UnilateralTermination")
+        if (action is "TerminationDecision" or "UnilateralTermination" or "AcceptInspection")
         {
             recipients.Add(contract.FarmerProfile.UserId);
         }
@@ -1161,21 +1171,33 @@ public sealed class FarmerOfftakeContractService(
                         i.ReconciliationStatus,
                     }),
                 }),
-            disputes = context.Disputes.Select(x => new
+            depositHistory = contract.ContractVersions.Where(v => v.DepositReturnReason != null)
+                .OrderByDescending(v => v.VersionNo).Select(v => new { v.VersionNo, v.DepositReturnReason }),
+            disputes = context.Disputes.Where(x => x.DisputeReason == "ContractDeliveryDiscrepancy").Select(x => new
             {
                 id = x.DisputeTicketId,
                 x.SellerOrderId,
+                x.ShipmentId,
+                referred = x.SupportReferredAt.HasValue,
+                evidenceRequests = x.DisputeEvidenceRequests.Select(e => new
+                {
+                    party = e.RequestedPartyUserId == contract.FarmerProfile.UserId ? "Farmer" : "WholesaleBuyer",
+                    e.DueAt, e.Instructions, e.RespondedAt,
+                }),
+                messages = OfftakeDisputeConversation.Entries(context.History, x,
+                    contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId),
                 x.DisputeReason,
                 x.SubmittedByUserId,
                 openedAt = Utc(x.CreatedAt),
                 displayStatus = OfftakeDisputeService.PartyDisplayStatus(x, DateTime.UtcNow),
-                waitingForParty = OfftakeDisputeService.WaitingParty(x, contract.FarmerProfile.UserId),
-                evidenceDueAt = Utc(OfftakeDisputeService.PartyReplyDeadline(x)),
+                waitingForParty = OfftakeDisputeService.WaitingParty(x, contract.FarmerProfile.UserId, DateTime.UtcNow),
+                evidenceDueAt = Utc(OfftakeDisputeService.PartyReplyDeadline(x, DateTime.UtcNow)),
                 evidenceRequired = x.DisputeEvidenceRequests.Any(e => e.IsOpenFor(contract.FarmerProfile.UserId)
                     && (!e.DueAt.HasValue || e.DueAt > DateTime.UtcNow)),
                 x.Description,
                 x.TicketStatus,
                 x.ResolutionNotes,
+                finding = x.SupportReferredAt.HasValue ? x.FaultParty : null,
                 x.RefundAmount,
                 x.ResolvedAt,
                 evidence = x.DisputeEvidences.Select(e => new
@@ -1183,7 +1205,9 @@ public sealed class FarmerOfftakeContractService(
                     e.DisputeEvidenceId,
                     e.SubmittedByUserId,
                     e.Description,
-                    e.FileUrl,
+                    e.SubmittedAt,
+                    hasFile = !string.IsNullOrWhiteSpace(e.FileUrl),
+                    isOwn = e.SubmittedByUserId == contract.FarmerProfile.UserId,
                 }),
             }),
             refundableDeposit = OfftakeTermination.Refundable(contract),

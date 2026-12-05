@@ -135,7 +135,8 @@
               </div>
               <div class="wide summary">
                 <strong> Xác nhận điều khoản </strong>
-                <p id="confirmationState"></p><p id="depositReturnReason" hidden></p>
+                <p id="confirmationState"></p>
+                <div class="notice" id="depositReturnReason" hidden><strong id="depositReturnTitle"></strong><p id="depositReturnText"></p></div>
                 <p id="responseDeadline" role="status"></p>
                 <span id="depositState"> </span>
                 <p id="depositDeadline"></p>
@@ -149,7 +150,7 @@
                 <label for="farmerDeposit">Tỷ lệ đặt cọc (%) *</label>
                 <input id="farmerDeposit" type="number" min="10" max="80" step="1">
                 <p>Tiền cọc dự kiến: <strong id="calculatedDeposit">—</strong></p>
-                <div class="field" id="deposit-reason-field" hidden><label for="deposit-change-reason">Lý do điều chỉnh *</label><textarea id="deposit-change-reason" maxlength="500"></textarea></div>
+                <div class="field" id="deposit-reason-field" hidden><label for="deposit-change-reason">Lý do nông dân điều chỉnh mức cọc *</label><textarea id="deposit-change-reason" maxlength="500"></textarea></div>
                 <small>Nhập 0 nếu bạn không yêu cầu đặt cọc.</small>
               </div>
               <p id="seasonCapacity"></p>
@@ -163,11 +164,16 @@
           <section class="panel">
             <div class="panel-title">
               <h2>Phản hồi điều khoản</h2>
-              <label for="term-action">Chọn thao tác</label>
-              <select id="term-action"><option value="reject">Từ chối đề xuất</option><option value="amend">Đề nghị sửa điều khoản</option></select>
             </div>
             <div class="body">
-              <div class="grid two">
+              <div class="grid terms-response">
+                <div class="field">
+                  <label for="term-action">Chọn thao tác</label>
+                  <select id="term-action">
+                    <option value="reject">Từ chối đề xuất</option>
+                    <option value="amend">Đề nghị sửa điều khoản</option>
+                  </select>
+                </div>
                 <div class="field">
                   <label for="contractFeedback"> Lý do * </label>
                   <textarea
@@ -176,7 +182,7 @@
                     placeholder="Nhập ít nhất 20 ký tự sau khi bỏ khoảng trắng đầu và cuối"
                   ></textarea>
                 </div>
-                <div class="field">
+                <div class="field terms-response-amendment">
                   <label for="amendmentChanges"> Nội dung đề nghị thay đổi *</label>
                   <textarea
                     id="amendmentChanges"
@@ -289,12 +295,25 @@
                 <label for="disputeShipment">Lô giao</label><select id="disputeShipment"></select>
                 <dl class="kv" id="inspectionDetail"></dl><div id="receivedEvidence"></div>
               </div>
+              <section class="summary" aria-labelledby="case-conversation-title">
+                <h3 id="case-conversation-title">Trao đổi giữa hai bên</h3>
+                <ol class="history" id="case-conversation"></ol>
+                <p id="case-conversation-empty" class="muted" hidden></p>
+              </section>
               <form id="discrepancyForm" novalidate>
                 <div class="grid two">
+                  <div class="field" id="case-action-field">
+                    <label for="case-action">Thao tác</label>
+                    <select id="case-action"></select>
+                  </div>
                   <div class="field"><label for="caseSender">Bên gửi</label><select id="caseSender" disabled><option>Nông dân</option></select></div>
                   <div class="field" id="proposed-quantity-field"><label for="proposedQuantity">Số lượng đề xuất nghiệm thu</label><input id="proposedQuantity" type="number" min="0" step="0.001"></div>
                   <div class="field wide"><label for="discrepancyExplanation">Nội dung *</label><textarea id="discrepancyExplanation" maxlength="500" required></textarea></div>
                   <div class="field wide"><label for="discrepancyEvidence" id="case-file-label">Bằng chứng</label><input id="discrepancyEvidence" type="file" multiple accept=".pdf,.jpg,.jpeg,.png"><small class="files" aria-live="polite"></small></div>
+                  <div class="field wide" id="case-existing-field" hidden>
+                    <label for="case-existing">Bằng chứng đã nộp có thể dùng lại</label>
+                    <select id="case-existing" multiple size="3"></select>
+                  </div>
                 </div>
                 <div class="actions end"><button class="btn" type="reset">Hủy nhập</button>
                   <button class="btn" id="accept-case" type="button" hidden>Xác nhận nghiệm thu</button>
@@ -303,7 +322,7 @@
               <p class="muted" id="discrepancyOutcome"></p>
             </div>
           </section>
-        </div>
+        </section>
         <section
           aria-labelledby="screen-label-changes"
           class="screen"
@@ -414,6 +433,7 @@
               <h2>Lịch sử hợp đồng</h2>
             </div>
             <div class="body">
+              <ul class="history" id="deposit-return-history"></ul>
               <ul class="history" id="contractHistory"></ul>
             </div>
           </section>
