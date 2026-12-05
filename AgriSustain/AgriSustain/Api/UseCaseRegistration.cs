@@ -85,6 +85,7 @@ public static class UseCaseRegistration
         services.AddScoped<AgriSustain.Application.Services.PreOrders.FarmerPreOrderCampaignService>();
         services.AddScoped<AgriSustain.Application.Services.PreOrders.RetailPreOrderService>();
         services.AddScoped<AgriSustain.Application.Services.PreOrders.PreOrderLifecycleService>();
+        services.AddScoped<AgriSustain.Application.Services.PreOrders.PreOrderStockHold>();
         services.AddScoped<IAuthorizationHandler, ActiveAccountHandler>();
         services.AddAuthorization(options =>
         {

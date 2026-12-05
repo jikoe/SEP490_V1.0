@@ -90,7 +90,7 @@
           <td class="nw">${Utils.formatVND(r.amount)}</td>
           <td class="nw">${when(r.orderDate)}<div class="acc-hint">${r.paidAt ? `Đã trả ${when(r.paidAt)}` : 'Chưa thanh toán'}</div></td>
           <td class="nw">${r.deliveryFrom ? `${day(r.deliveryFrom)}<div class="acc-hint">đến ${day(r.deliveryTo)}</div>` : '—'}</td>
-          <td class="nw">${badge(r.group)}</td>
+          <td class="nw">${badge(r.group)}${r.queuePosition ? `<div class="acc-hint">Thứ tự giao #${r.queuePosition}</div>` : ''}</td>
           <td class="nw">${action(r)}</td></tr>`).join('')}</tbody></table></div>`;
     const pages = Math.max(1, Math.ceil((page.total || 0) / state.pageSize));
     document.getElementById('pager').innerHTML = `<span class="muted">Trang ${state.page}/${pages} · ${page.total || 0} đơn</span>

@@ -684,8 +684,8 @@ public sealed class PreOrderAllocationTests
         var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(("Pending", "Pending"), (first.OrderStatus, second.OrderStatus));
-        Assert.Equal("Pending", first.SellerOrders.Single().Status);
+        Assert.Equal(("Processing", "Processing"), (first.OrderStatus, second.OrderStatus));
+        Assert.Equal(PreOrderAllocation.ReadyToShip, first.SellerOrders.Single().Status);
         var item = first.SellerOrders.Single().OrderItems.Single();
         Assert.Equal((4m, 900L, PreOrderAllocation.ItemAllocated), (item.OrderItemBatchAllocations.Sum(x => x.AllocatedQuantity), item.HarvestBatchId!.Value, item.ItemStatus));
         Assert.Equal((3m, 7m), (batch.AvailableQuantity, batch.ReservedQuantity));
@@ -702,7 +702,7 @@ public sealed class PreOrderAllocationTests
         var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(("Pending", PreOrderRules.AwaitingHarvest), (first.OrderStatus, second.OrderStatus));
+        Assert.Equal(("Processing", PreOrderRules.AwaitingHarvest), (first.OrderStatus, second.OrderStatus));
     }
 
     [Fact(DisplayName = "[BR-PRE-04] Not enough for the next pre-order before the last harvest")]
@@ -730,7 +730,7 @@ public sealed class PreOrderAllocationTests
         var refund = Assert.Single(second.PaymentTransactions.Single().RefundTransactions);
         Assert.Equal(100_000m, refund.Amount);
         Assert.StartsWith("preorder-shortfall:", refund.RequestKey);
-        Assert.Equal("Pending", second.OrderStatus);
+        Assert.Equal("Processing", second.OrderStatus);
         Assert.Equal(5m, _world.Campaign.CommittedYield);
     }
 
@@ -742,7 +742,7 @@ public sealed class PreOrderAllocationTests
 
         await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(true, null), default);
 
-        Assert.Equal(("Pending", "Cancelled"), (first.OrderStatus, second.OrderStatus));
+        Assert.Equal(("Processing", "Cancelled"), (first.OrderStatus, second.OrderStatus));
         Assert.Equal(180_000m, second.PaymentTransactions.Single().RefundTransactions.Single().Amount);
     }
 
@@ -783,5 +783,273 @@ public sealed class PreOrderAllocationTests
         await service.RunAsync(default);
 
         Assert.Equal(PreOrderRules.Completed, _world.Campaign.Status);
+    }
+}
+
+/// <summary>UC-FAR-05 stock hold: the harvest of a pre-order season stays off sale until the Farmer opens it.</summary>
+public sealed class PreOrderStockHoldTests
+{
+    private readonly PreOrderWorld _world = new();
+
+    private HarvestBatch HeldBatch(decimal quantity, long id = 900)
+    {
+        var batch = new HarvestBatch
+        {
+            HarvestBatchId = id, ProductId = 20, CropSeasonId = 40, BatchCode = $"B{id}", Status = "Available",
+            ActualHarvestDate = new DateOnly(2026, 12, 1), StockEnteredAt = PreOrderWorld.T0.UtcDateTime.AddDays(-1),
+            HarvestYield = quantity, AvailableQuantity = quantity
+        };
+        _world.Store.Batches.Add(batch);
+        new PreOrderStockHold(_world.Store).HoldAsync(batch, default).GetAwaiter().GetResult();
+        return batch;
+    }
+
+    private async Task<(Order First, Order Second)> TwoPaidAsync()
+    {
+        var first = await _world.PaidPreOrderAsync(4m);
+        var second = await _world.PaidPreOrderAsync(3m);
+        _world.Campaign.Status = PreOrderRules.Closed;
+        return (first, second);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] A batch of a season with a campaign is kept for the pre-orders, off sale")]
+    public void Hold_NewBatch_KeptOffSale()
+    {
+        var batch = HeldBatch(10m);
+
+        Assert.Equal((0m, 10m, 100L), (batch.AvailableQuantity, batch.PreOrderHeldQuantity, batch.PreOrderCampaignId!.Value));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] After the Farmer opened the stock, new batches are ordinary stock")]
+    public void Hold_AfterRelease_NotHeld()
+    {
+        _world.Campaign.StockReleasedAt = PreOrderWorld.T0.UtcDateTime;
+
+        var batch = HeldBatch(10m);
+
+        Assert.Equal((10m, 0m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] A Draft or cancelled campaign does not keep the harvest")]
+    public void Hold_DraftCampaign_NotHeld()
+    {
+        _world.Campaign.Status = PreOrderRules.Draft;
+
+        var batch = HeldBatch(10m);
+
+        Assert.Equal(10m, batch.AvailableQuantity);
+    }
+
+    [Fact(DisplayName = "[BR-PRE-04] Allocation takes the kept quantity; the rest stays kept")]
+    public async Task Allocate_FromHold()
+    {
+        await TwoPaidAsync();
+        var batch = HeldBatch(10m);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((0m, 3m, 7m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Preview counts the kept quantity")]
+    public async Task Preview_CountsHold()
+    {
+        await TwoPaidAsync();
+        HeldBatch(5m);
+
+        var preview = (await _world.Farmer().AllocationPreviewAsync(100, default)).Value!;
+
+        Assert.Equal((5m, 5m), (preview.AvailableQuantity, preview.Batches.Single().HeldQuantity));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Open for sale is refused while a paid pre-order still waits")]
+    public async Task Release_Waiting_Refused()
+    {
+        await TwoPaidAsync();
+        var batch = HeldBatch(5m);
+        await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        var result = await _world.Farmer().ReleaseStockAsync(100, new PreOrderReleaseStockRequest(null), default);
+
+        Assert.Equal("PREORDERS_WAITING", result.Error?.Code);
+        Assert.Equal((0m, 1m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Open for sale is refused while the campaign still sells")]
+    public async Task Release_Active_Refused()
+    {
+        HeldBatch(5m);
+
+        var result = await _world.Farmer().ReleaseStockAsync(100, new PreOrderReleaseStockRequest(null), default);
+
+        Assert.Equal("CAMPAIGN_NOT_CLOSED", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] After serving every pre-order the rest goes on sale")]
+    public async Task Release_AllServed_Opens()
+    {
+        await TwoPaidAsync();
+        var batch = HeldBatch(10m);
+        await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(false, null), default);
+
+        var result = await _world.Farmer().ReleaseStockAsync(100, new PreOrderReleaseStockRequest(null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((3m, 0m, 7m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+        Assert.NotNull(_world.Campaign.StockReleasedAt);
+        Assert.DoesNotContain("releaseStock", result.Value!.Campaign.Actions);
+        var again = await _world.Farmer().ReleaseStockAsync(100, new PreOrderReleaseStockRequest(null), default);
+        Assert.Equal("STOCK_RELEASED", again.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Cancelling the campaign puts the kept harvest on sale")]
+    public async Task Cancel_ReleasesHold()
+    {
+        await _world.PaidPreOrderAsync(4m);
+        var batch = HeldBatch(10m);
+
+        var result = await _world.Farmer().CancelAsync(100,
+            new PreOrderCampaignCancelRequest("Thời tiết xấu, vườn mất mùa toàn bộ", null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((10m, 0m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity));
+    }
+
+    [Fact(DisplayName = "[JOB-14] A completed campaign puts what is still kept on sale")]
+    public async Task Lifecycle_Completed_ReleasesHold()
+    {
+        var order = await _world.PaidPreOrderAsync(4m);
+        var batch = HeldBatch(10m);
+        _world.Campaign.Status = PreOrderRules.Fulfilling;
+        order.SellerOrders.Single().Status = "Completed";
+
+        await new PreOrderLifecycleService(_world.Store, _world.UnitOfWork, _world.Clock).RunAsync(default);
+
+        Assert.Equal((10m, 0m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-04] Recalculating a kept batch keeps it off sale")]
+    public void CalculateAvailable_KeepsHold()
+    {
+        var batch = HeldBatch(10m);
+
+        batch.CalculateAvailable(-2m, 0m, 0m);
+
+        Assert.Equal((0m, 8m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Pre-orders list shows the earliest payment first with its queue position")]
+    public async Task List_EarliestPaymentFirst()
+    {
+        var (first, second) = await TwoPaidAsync();
+        first.PaymentTransactions.Single().PaidAt = PreOrderWorld.T0.UtcDateTime.AddHours(2);
+        second.PaymentTransactions.Single().PaidAt = PreOrderWorld.T0.UtcDateTime.AddHours(1);
+
+        var page = (await _world.Farmer().ListPreOrdersAsync(new FarmerPreOrderQuery(null, null, null), default)).Value!;
+
+        Assert.Equal([(second.OrderId, (int?)1), (first.OrderId, 2)], page.Items.Select(x => (x.OrderId, x.QueuePosition)));
+    }
+}
+
+/// <summary>UC-FAR-05 allocate one pre-order at a time (Farmer's choice; the list shows the earliest payment first).</summary>
+public sealed class PreOrderAllocateOrderTests
+{
+    private readonly PreOrderWorld _world = new();
+
+    private HarvestBatch HeldBatch(decimal quantity, long id = 900)
+    {
+        var batch = new HarvestBatch
+        {
+            HarvestBatchId = id, ProductId = 20, CropSeasonId = 40, BatchCode = $"B{id}", Status = "Available",
+            ActualHarvestDate = new DateOnly(2026, 12, 1), StockEnteredAt = PreOrderWorld.T0.UtcDateTime.AddDays(-1),
+            HarvestYield = quantity, AvailableQuantity = quantity
+        };
+        _world.Store.Batches.Add(batch);
+        new PreOrderStockHold(_world.Store).HoldAsync(batch, default).GetAwaiter().GetResult();
+        return batch;
+    }
+
+    private async Task<(Order First, Order Second)> TwoPaidAsync()
+    {
+        var first = await _world.PaidPreOrderAsync(4m);
+        var second = await _world.PaidPreOrderAsync(3m);
+        _world.Campaign.Status = PreOrderRules.Closed;
+        return (first, second);
+    }
+
+    private static PreOrderAllocateRequest Normal => new(false, null);
+    private static PreOrderAllocateRequest Last => new(true, null);
+
+    [Fact(DisplayName = "[UC-FAR-05] Enough stock: the chosen pre-order goes straight to Ready to Ship")]
+    public async Task Enough_ReadyToShip()
+    {
+        var (first, second) = await TwoPaidAsync();
+        var batch = HeldBatch(10m);
+
+        var result = await _world.Farmer().AllocateOrderAsync(100, second.OrderId, Normal, default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((PreOrderAllocation.ReadyToShip, "Processing", PreOrderRules.AwaitingHarvest),
+            (second.SellerOrders.Single().Status, second.OrderStatus, first.OrderStatus));
+        Assert.Equal((7m, 3m), (batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+        Assert.Contains(_world.Store.Notifications, x => x.UserId == second.BuyerUserId && x.Content!.Contains("chuẩn bị giao"));
+        Assert.Equal(PreOrderRules.Fulfilling, _world.Campaign.Status);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Not enough stock without Last harvest is refused with stock/need")]
+    public async Task NotEnough_Refused()
+    {
+        var (first, _) = await TwoPaidAsync();
+        HeldBatch(3m);
+
+        var result = await _world.Farmer().AllocateOrderAsync(100, first.OrderId, Normal, default);
+
+        Assert.Equal("NOT_ENOUGH_HARVEST", result.Error?.Code);
+        Assert.Contains("3/4", result.Error!.Message);
+        Assert.Equal(PreOrderRules.AwaitingHarvest, first.OrderStatus);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Last harvest: partial delivery, shortfall refunded, other waiting pre-orders cancelled")]
+    public async Task Last_PartialAndOthersCancelled()
+    {
+        var (first, second) = await TwoPaidAsync();
+        var batch = HeldBatch(3m);
+
+        var result = await _world.Farmer().AllocateOrderAsync(100, first.OrderId, Last, default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var item = first.SellerOrders.Single().OrderItems.Single();
+        Assert.Equal((3m, PreOrderAllocation.ReadyToShip), (item.Quantity, first.SellerOrders.Single().Status));
+        Assert.Equal(50_000m, first.PaymentTransactions.Single().RefundTransactions.Single().Amount);
+        Assert.Equal("Cancelled", second.OrderStatus);
+        Assert.NotNull(_world.Campaign.StockReleasedAt);
+        Assert.Equal((0m, 0m, 3m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+        Assert.Contains(_world.Store.Notifications, x => x.UserId == first.BuyerUserId && x.Content!.Contains("xin lỗi"));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] A pre-order already allocated cannot be allocated again")]
+    public async Task AlreadyAllocated_Refused()
+    {
+        var (first, _) = await TwoPaidAsync();
+        HeldBatch(10m);
+        await _world.Farmer().AllocateOrderAsync(100, first.OrderId, Normal, default);
+
+        var again = await _world.Farmer().AllocateOrderAsync(100, first.OrderId, Normal, default);
+
+        Assert.Equal("NOT_WAITING", again.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Preview lists waiting pre-orders, earliest payment first")]
+    public async Task Preview_Queue()
+    {
+        var (first, second) = await TwoPaidAsync();
+        first.PaymentTransactions.Single().PaidAt = PreOrderWorld.T0.UtcDateTime.AddHours(2);
+        second.PaymentTransactions.Single().PaidAt = PreOrderWorld.T0.UtcDateTime.AddHours(1);
+        HeldBatch(5m);
+
+        var preview = (await _world.Farmer().AllocationPreviewAsync(100, default)).Value!;
+
+        Assert.Equal([(second.OrderId, 1), (first.OrderId, 2)], preview.Queue!.Select(x => (x.OrderId, x.Position)));
     }
 }

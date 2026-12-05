@@ -70,6 +70,19 @@ public sealed class FarmerPreOrderCampaignsController(FarmerPreOrderCampaignServ
         CancellationToken cancellationToken) =>
         Respond(await service.AllocateAsync(id, request, cancellationToken));
 
+    /// <summary>POST {id}/orders/{orderId}/allocate — allocate one pre-order; LastHarvest serves what is left and
+    /// refunds the shortfall.</summary>
+    [HttpPost("{id:long}/orders/{orderId:long}/allocate")]
+    public async Task<IActionResult> AllocateOrder(long id, long orderId, PreOrderAllocateRequest request,
+        CancellationToken cancellationToken) =>
+        Respond(await service.AllocateOrderAsync(id, orderId, request, cancellationToken));
+
+    /// <summary>POST {id}/release-stock — open the harvest kept for the pre-orders for ordinary sale.</summary>
+    [HttpPost("{id:long}/release-stock")]
+    public async Task<IActionResult> ReleaseStock(long id, PreOrderReleaseStockRequest request,
+        CancellationToken cancellationToken) =>
+        Respond(await service.ReleaseStockAsync(id, request, cancellationToken));
+
     /// <summary>POST {id}/cancel — cancel the campaign and refund every paid pre-order in full (MSG204).</summary>
     [HttpPost("{id:long}/cancel")]
     public async Task<IActionResult> Cancel(long id, PreOrderCampaignCancelRequest request,

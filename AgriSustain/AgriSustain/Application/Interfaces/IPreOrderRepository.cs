@@ -37,7 +37,7 @@ public interface IPreOrderRepository
     /// <summary>Tracked pre-orders of a campaign with seller orders, items, reservations, payments and refunds.</summary>
     Task<IReadOnlyList<Order>> CampaignOrdersAsync(long campaignId, CancellationToken cancellationToken);
 
-    /// <summary>All pre-orders sold by the farm, newest first, with buyer, payments and campaign.</summary>
+    /// <summary>All pre-orders sold by the farm, with buyer, payments and campaign.</summary>
     Task<IReadOnlyList<Order>> FarmerPreOrdersAsync(long farmerProfileId, CancellationToken cancellationToken);
 
     /// <summary>Paid pre-orders per campaign (Awaiting Harvest or later, not cancelled).</summary>
@@ -75,8 +75,16 @@ public interface IPreOrderRepository
     /// <summary>Tracked Upcoming and Active campaigns, with product and farm (JOB-14).</summary>
     Task<IReadOnlyList<PreOrderCampaign>> OpenCampaignsAsync(CancellationToken cancellationToken);
 
-    /// <summary>Tracked harvest batches of the product and crop season that a checkout could reserve today, oldest
-    /// harvest first (BR-PRE-04).</summary>
+    /// <summary>Tracked campaign of the product and crop season that still keeps its harvest for pre-orders
+    /// (PreOrderRules.HoldsStock), newest first.</summary>
+    Task<PreOrderCampaign?> StockHoldCampaignAsync(long productId, long cropSeasonId,
+        CancellationToken cancellationToken);
+
+    /// <summary>Tracked harvest batches with a quantity still kept for the campaign's pre-orders.</summary>
+    Task<IReadOnlyList<HarvestBatch>> HeldBatchesAsync(long campaignId, CancellationToken cancellationToken);
+
+    /// <summary>Tracked harvest batches of the product and crop season with stock a checkout could reserve today or
+    /// a quantity kept for pre-orders, oldest harvest first (BR-PRE-04).</summary>
     Task<IReadOnlyList<HarvestBatch>> SeasonBatchesAsync(long productId, long cropSeasonId, DateOnly today,
         CancellationToken cancellationToken);
 

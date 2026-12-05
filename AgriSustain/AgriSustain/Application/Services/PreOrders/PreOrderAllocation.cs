@@ -72,9 +72,14 @@ public static class PreOrderAllocation
         return decisions;
     }
 
+    /// <summary>Quantity of a batch the campaign can allocate: its hold for the campaign plus ordinary stock.</summary>
+    public static decimal Usable(HarvestBatch batch, long campaignId) =>
+        batch.AvailableQuantity + (batch.PreOrderCampaignId == campaignId ? batch.PreOrderHeldQuantity : 0);
+
     /// <summary>
-    /// Reserves <paramref name="quantity"/> of the item from the batches (oldest harvest first), records a Reserve
-    /// inventory movement for each part and returns the movements. The item then follows the ordinary fulfilment flow.
+    /// Reserves <paramref name="quantity"/> of the item from the batches (oldest harvest first, the quantity kept for
+    /// the campaign before ordinary stock), records a Reserve inventory movement for each part and returns the
+    /// movements. The item then follows the ordinary fulfilment flow.
     /// </summary>
     public static IReadOnlyList<InventoryMovement> Reserve(Order order, OrderItem item, decimal quantity,
         IReadOnlyList<HarvestBatch> batches, long actorUserId, DateTime nowUtc, DateOnly today)
@@ -82,14 +87,24 @@ public static class PreOrderAllocation
         var movements = new List<InventoryMovement>();
         var remaining = quantity;
         var sequence = item.OrderItemBatchAllocations.Count;
-        foreach (var batch in batches.Where(x => x.AvailableQuantity > 0))
+        var campaignId = item.PreOrderReservation?.PreOrderCampaignId ?? item.PreOrderCampaignId ?? 0;
+        foreach (var batch in batches.Where(x => Usable(x, campaignId) > 0))
         {
             if (remaining <= 0)
             {
                 break;
             }
-            var take = Math.Min(remaining, batch.AvailableQuantity);
-            batch.Reserve(take, today);
+            var fromHold = batch.PreOrderCampaignId == campaignId ? Math.Min(remaining, batch.PreOrderHeldQuantity) : 0;
+            if (fromHold > 0)
+            {
+                batch.AllocateHeld(fromHold);
+            }
+            var fromStock = Math.Min(remaining - fromHold, batch.AvailableQuantity);
+            if (fromStock > 0)
+            {
+                batch.Reserve(fromStock, today);
+            }
+            var take = fromHold + fromStock;
             var allocation = new OrderItemBatchAllocation
             {
                 HarvestBatchId = batch.HarvestBatchId, HarvestBatch = batch, AllocatedQuantity = take,
@@ -132,7 +147,10 @@ public static class PreOrderAllocation
         return difference;
     }
 
-    /// <summary>Moves an allocated pre-order to the Farmer's ordinary queue (seller order Pending, with history).</summary>
+    /// <summary>
+    /// Moves an allocated pre-order to the Farmer's ordinary order list, straight to Ready to Ship: a pre-order needs
+    /// no confirmation step, the Farmer committed to it when opening the campaign (seller order history kept).
+    /// </summary>
     public static void Release(Order order, OrderItem item, long actorUserId, DateTime nowUtc)
     {
         item.ItemStatus = ItemAllocated;
@@ -141,11 +159,14 @@ public static class PreOrderAllocation
         {
             seller.OrderStatusHistories.Add(new OrderStatusHistory
             {
-                OldStatus = seller.Status, NewStatus = "Pending", OccurredAt = nowUtc, ChangedByUserId = actorUserId,
-                Reason = "Đã phân bổ hàng thu hoạch cho đơn đặt trước, chờ nông trại xác nhận"
+                OldStatus = seller.Status, NewStatus = ReadyToShip, OccurredAt = nowUtc, ChangedByUserId = actorUserId,
+                Reason = "Đã phân bổ hàng thu hoạch cho đơn đặt trước, sẵn sàng giao"
             });
-            seller.Status = "Pending";
+            seller.Status = ReadyToShip;
         }
-        order.OrderStatus = "Pending";
+        FulfillmentRules.Aggregate(order);
     }
+
+    /// <summary>Seller-order status an allocated pre-order starts from in UC-FAR-06.</summary>
+    public const string ReadyToShip = "ReadyToShip";
 }

@@ -204,14 +204,31 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
             .Include(x => x.Product).ThenInclude(x => x.FarmerProfile)
             .OrderBy(x => x.PreOrderCampaignId).Take(200).ToListAsync(cancellationToken);
 
+    public Task<PreOrderCampaign?> StockHoldCampaignAsync(long productId, long cropSeasonId,
+        CancellationToken cancellationToken) =>
+        // Same test as PreOrderRules.HoldsStock.
+        context.PreOrderCampaigns
+            .Where(x => x.ProductId == productId && x.CropSeasonId == cropSeasonId && x.StockReleasedAt == null
+                && (x.Status == PreOrderRules.Upcoming || x.Status == PreOrderRules.Active
+                    || x.Status == PreOrderRules.Closed || x.Status == PreOrderRules.Fulfilling))
+            .OrderByDescending(x => x.PreOrderCampaignId).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<HarvestBatch>> HeldBatchesAsync(long campaignId,
+        CancellationToken cancellationToken) =>
+        await context.HarvestBatches
+            .Where(x => x.PreOrderCampaignId == campaignId && x.PreOrderHeldQuantity > 0)
+            .OrderBy(x => x.ActualHarvestDate).ThenBy(x => x.HarvestBatchId)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<HarvestBatch>> SeasonBatchesAsync(long productId, long cropSeasonId,
         DateOnly today, CancellationToken cancellationToken) =>
-        // Same test as HarvestBatch.IsReservableForCheckout.
+        // Same test as HarvestBatch.IsReservableForCheckout, plus the quantity kept for pre-orders.
         await context.HarvestBatches
             .Where(x => x.ProductId == productId && x.CropSeasonId == cropSeasonId
                 && (x.Status == "Available" || x.Status == "InStock")
                 && x.ActualHarvestDate != null && x.StockEnteredAt != null
-                && (x.ExpirationDate == null || x.ExpirationDate >= today) && x.AvailableQuantity > 0)
+                && (x.ExpirationDate == null || x.ExpirationDate >= today)
+                && (x.AvailableQuantity > 0 || x.PreOrderHeldQuantity > 0))
             .OrderBy(x => x.ActualHarvestDate).ThenBy(x => x.HarvestBatchId)
             .ToListAsync(cancellationToken);
 

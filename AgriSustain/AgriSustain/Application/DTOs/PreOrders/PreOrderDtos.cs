@@ -29,13 +29,21 @@ public sealed record PreOrderCampaignCancelRequest(string? Reason, string? Versi
 /// <summary>BR-PRE-04: LastHarvest = true serves pre-orders in part and refunds every quantity not served.</summary>
 public sealed record PreOrderAllocateRequest(bool LastHarvest, string? Version);
 
+/// <summary>AvailableQuantity = what the campaign can allocate; HeldQuantity = part of it kept off the marketplace.</summary>
 public sealed record PreOrderBatchRow(long HarvestBatchId, string BatchCode, DateOnly? ActualHarvestDate,
-    decimal AvailableQuantity);
+    decimal AvailableQuantity, decimal HeldQuantity = 0);
+
+/// <summary>Open the harvest kept for the campaign for ordinary sale.</summary>
+public sealed record PreOrderReleaseStockRequest(string? Version);
 
 /// <summary>What an allocation would use and serve now.</summary>
 public sealed record PreOrderAllocationPreview(decimal AvailableQuantity, decimal WaitingQuantity, int WaitingOrders,
     decimal ServedNow, int ServedOrdersNow, string Unit, IReadOnlyList<PreOrderBatchRow> Batches,
-    string? SeasonStatus = null, long? CropSeasonId = null);
+    string? SeasonStatus = null, long? CropSeasonId = null, IReadOnlyList<PreOrderQueueRow>? Queue = null);
+
+/// <summary>A paid pre-order waiting for harvest, earliest payment first (Position 1).</summary>
+public sealed record PreOrderQueueRow(long OrderId, string OrderCode, string CustomerName, decimal Quantity,
+    DateTime? PaidAt, int Position);
 
 public sealed record PreOrderCampaignQuery(string? Keyword, string? Status, long? ProductId, int Page = 1,
     int PageSize = 10);
@@ -76,7 +84,8 @@ public sealed record PreOrderCampaignDto(
     string? CancelReason,
     int PaidPreOrders,
     string Version,
-    IReadOnlyList<string> Actions);
+    IReadOnlyList<string> Actions,
+    DateTime? StockReleasedAt = null);
 
 public sealed record PreOrderCampaignPage(IReadOnlyList<PreOrderCampaignDto> Items, int Total, int Page,
     int PageSize);
@@ -93,7 +102,7 @@ public sealed record FarmerPreOrderQuery(string? Keyword, string? Group, long? C
 public sealed record FarmerPreOrderRow(long OrderId, string OrderCode, long SellerOrderId, string SellerOrderCode,
     long CampaignId, string CampaignName, string ProductName, string Unit, string CustomerName, decimal Quantity,
     decimal Amount, DateTime OrderDate, DateTime? PaidAt, string Status, string Group, DateOnly? DeliveryFrom,
-    DateOnly? DeliveryTo);
+    DateOnly? DeliveryTo, int? QueuePosition = null);
 
 public sealed record FarmerPreOrderPage(IReadOnlyList<FarmerPreOrderRow> Items, int Total, int Page, int PageSize,
     IReadOnlyDictionary<string, int> Counts);

@@ -6,7 +6,7 @@ namespace AgriSustain.Application.Services.PreOrders;
 /// <summary>
 /// JOB-14 Pre-Order Campaign Lifecycle: Upcoming campaigns whose start day has come become Active; Active campaigns
 /// past their cut-off day or with the target committed become Closed; Fulfilling campaigns whose pre-orders have all
-/// finished become Completed. JOB-15 (late pre-order notice) runs in the same pass. Each change is audited and the Farmer is
+/// finished become Completed (opening any harvest still kept for them for ordinary sale). JOB-15 (late pre-order notice) runs in the same pass. Each change is audited and the Farmer is
 /// notified in-system. A campaign already changed is not changed twice.
 /// </summary>
 public sealed class PreOrderLifecycleService(IPreOrderRepository repository, IUseCaseUnitOfWork unitOfWork,
@@ -73,6 +73,8 @@ public sealed class PreOrderLifecycleService(IPreOrderRepository repository, IUs
             }
             campaign.Status = PreOrderRules.Completed;
             campaign.UpdatedAt = now;
+            // Every pre-order is finished: what is still kept for them goes on sale if the Farmer has not opened it.
+            await PreOrderStockHold.ReleaseAsync(repository, campaign, now, cancellationToken);
             changed++;
             repository.AddAudit(new AuditLog
             {

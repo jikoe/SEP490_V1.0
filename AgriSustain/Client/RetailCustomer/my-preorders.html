@@ -51,8 +51,13 @@
     /* UC-RC-09: my pre-orders; Cancel Pre-order shows MSG209 with the BR-PRE-05 refund, then MSG210. */
     const STATUS = {
       PendingPayment: ['Chờ thanh toán', '#fdf6e3', '#b7791f'], AwaitingHarvest: ['Chờ thu hoạch', '#fff3dc', '#9a5b00'],
-      Pending: ['Đã phân bổ hàng', '#e6f3fa', '#1d5f8a'], Cancelled: ['Đã hủy', '#fbeee9', '#c2533c']
+      Pending: ['Đã phân bổ hàng', '#e6f3fa', '#1d5f8a'], Processing: ['Đã có hàng · Chờ giao', '#e6f3fa', '#1d5f8a'],
+      Shipping: ['Đang vận chuyển', '#e6f3fa', '#1976d2'], DeliveryFailed: ['Giao thất bại', '#fbeee9', '#c2533c'],
+      Delivered: ['Đã giao', '#eaf4e9', '#1e6546'], Completed: ['Hoàn thành', '#eaf4e9', '#1e6546'],
+      Cancelled: ['Đã hủy', '#fbeee9', '#c2533c']
     };
+    // Once the harvest is allocated the pre-order follows the ordinary delivery flow (detail, "Đã nhận được hàng").
+    const DELIVERY = ['Pending', 'Processing', 'Shipping', 'DeliveryFailed', 'Delivered', 'Completed'];
     const esc = (v) => Utils.escapeHtml(v == null ? '' : String(v));
     const clean = (v) => String(v ?? '').replace(/\bMSG\d+\b:?\s*/g, '').trim();
     const day = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
@@ -74,10 +79,12 @@
             <span class="po-status" style="background:${s[1]}; color:${s[2]};">● ${esc(s[0])}</span></div>
           <p style="margin:10px 0 0;">Tổng ${Utils.formatVND(o.finalAmount)} (gồm phí giao ${Utils.formatVND(o.deliveryFee)}) · Giao dự kiến ${day(o.deliveryFrom)} – ${day(o.deliveryTo)} · Hạn chót đặt ${day(o.cutOffDate)}</p>
           ${o.rescheduled ? `<div class="po-warn">Nông trại đã dời lịch giao: ${esc(o.rescheduleReason)}. Bạn có thể tiếp tục chờ hoặc hủy để được hoàn 100%.</div>` : ''}
+          ${DELIVERY.includes(o.orderStatus) ? '<div class="acc-hint" style="margin-top:8px;">Đơn đã được phân bổ hàng thu hoạch và đang đi theo luồng giao hàng như đơn thường.</div>' : ''}
           ${o.late ? '<div class="po-warn">Đơn đặt trước đang trễ so với khung giao. Từ 7 ngày sau ngày giao đến, bạn có thể hủy để được hoàn 100%.</div>' : ''}
           <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
             ${o.orderStatus === 'PendingPayment' && o.paymentExpiresAt ? `<a class="acc-btn primary" href="payment.html?orderCode=${encodeURIComponent(o.orderCode)}&amount=${encodeURIComponent(o.finalAmount)}&method=SePay&orderId=${encodeURIComponent(o.orderCode)}&expiresAt=${encodeURIComponent(o.paymentExpiresAt)}">💳 Thanh toán</a>` : ''}
             ${o.canCancel ? `<button type="button" class="acc-btn" data-cancel="${o.orderId}">Hủy đơn đặt trước</button>` : ''}
+            <a class="acc-btn${o.orderStatus === 'Shipping' || o.orderStatus === 'Delivered' ? ' primary' : ''}" href="orders.html?orderId=${encodeURIComponent(o.orderId)}">${o.orderStatus === 'Shipping' || o.orderStatus === 'Delivered' ? 'Xem chi tiết · Xác nhận đã nhận hàng' : 'Xem chi tiết'}</a>
           </div></article>`;
       }).join('');
     }

@@ -245,7 +245,7 @@ const Components = {
       : config.navItems;
     const navButtons = businessNavigation.map(item => {
       const fullLink = `${root}${item.path}`;
-      const isSelected = currentPath.endsWith(item.path.split('/').pop().toLowerCase())
+      const isSelected = currentPath.endsWith('/' + item.path.split('/').pop().toLowerCase())
         || (item.path.includes('dashboard.html') && currentPath.includes('kyc.html'))
         || (item.key === 'wholesale-contracts'
           && ['/offtake-proposal.html', '/offtake-termination.html'].some(path => currentPath.endsWith(path)))
@@ -320,7 +320,7 @@ const Components = {
     const navButtons = businessNavigation.map(item => {
         const fullLink = `${root}${item.path}`;
         const itemFilename = item.path.split('/').pop().toLowerCase();
-        const isSelected = currentPath.endsWith(itemFilename)
+        const isSelected = currentPath.endsWith('/' + itemFilename)
           || (itemFilename === 'cart.html' && currentPath.endsWith('checkout.html'));
 
         return `

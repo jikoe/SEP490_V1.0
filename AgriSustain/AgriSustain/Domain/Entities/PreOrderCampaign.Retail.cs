@@ -21,4 +21,8 @@ public partial class PreOrderCampaign
     public DateTime? CreatedAt { get; set; }
 
     public DateTime? UpdatedAt { get; set; }
+
+    /// <summary>When the farm opened the held harvest for ordinary sale (20261206-preorder-stock-hold.sql); null while
+    /// the season's batches are still kept for the pre-orders.</summary>
+    public DateTime? StockReleasedAt { get; set; }
 }

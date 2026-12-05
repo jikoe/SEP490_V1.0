@@ -505,6 +505,9 @@
         loadOrders();
       };
       loadOrders();
+      // Deep link from "Đơn đặt trước" (my-preorders.html): open that order's detail directly.
+      const openId = Number(new URLSearchParams(location.search).get('orderId'));
+      if (openId > 0) openDetail(openId);
     });
   </script>
 </body>

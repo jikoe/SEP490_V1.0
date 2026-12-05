@@ -58,6 +58,13 @@ public static class PreOrderRules
     public const string Released = "Released";
     public const string ReservationCancelled = "Cancelled";
 
+    /// <summary>
+    /// A campaign keeps the harvest of its season for the pre-orders (off the marketplace) from Upcoming until the
+    /// Farmer opens it for ordinary sale, the campaign is cancelled or it is completed.
+    /// </summary>
+    public static bool HoldsStock(PreOrderCampaign campaign) =>
+        campaign.StockReleasedAt is null && campaign.Status is Upcoming or Active or Closed or Fulfilling;
+
     /// <summary>Crop season stages that can still be sold in advance (BR-PRE-01).</summary>
     public static bool EligibleSeasonStatus(string status) =>
         status is "Planned" or "Planning" or "Planting" or "Growing";

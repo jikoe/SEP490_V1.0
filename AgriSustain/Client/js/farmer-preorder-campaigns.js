@@ -52,13 +52,13 @@
           return `<tr>
             <td><strong>${esc(c.campaignName)}</strong><div class="acc-hint">Bán ${day(c.startDate)} – ${day(c.cutOffDate)}</div></td>
             <td>${esc(c.productName)}<div class="acc-hint">${esc(c.seasonName)} · thu hoạch ${day(c.estimatedHarvestDate)}</div></td>
-            <td>${badge(c.status)}${c.rescheduled ? '<div class="acc-hint">Đã dời lịch giao</div>' : ''}</td>
+            <td>${badge(c.status)}${c.rescheduled ? '<div class="acc-hint">Đã dời lịch giao</div>' : ''}${stockHint(c)}</td>
             <td>${Utils.formatVND(c.preOrderPrice)}<div class="acc-hint">/ ${esc(c.unit)}</div></td>
             <td>${qty(c.committedQuantity)} / ${qty(c.targetQuantity)} ${esc(c.unit)}<div class="po-progress"><span style="width:${pct}%"></span></div>
               ${c.heldQuantity > 0 ? `<div class="acc-hint">Đang giữ chờ thanh toán: ${qty(c.heldQuantity)}</div>` : ''}</td>
             <td>${day(c.deliveryFrom)} – ${day(c.deliveryTo)}</td>
             <td><div class="po-actions"><button type="button" class="acc-btn" data-act="view" data-id="${c.id}">Xem</button>
-              ${(c.actions || []).map((a) => `<button type="button" class="acc-btn" data-act="${esc(a)}" data-id="${c.id}">${{ edit: 'Sửa', close: 'Đóng sớm', reschedule: 'Dời lịch', cancel: 'Hủy', allocate: 'Phân bổ hàng' }[a] || esc(a)}</button>`).join('')}</div></td>
+              ${(c.actions || []).map((a) => `<button type="button" class="acc-btn" data-act="${esc(a)}" data-id="${c.id}">${{ edit: 'Sửa', close: 'Đóng sớm', reschedule: 'Dời lịch', cancel: 'Hủy', allocate: 'Phân bổ hàng', releaseStock: 'Mở bán thường' }[a] || esc(a)}</button>`).join('')}</div></td>
           </tr>`;
         }).join('')}</tbody></table></div>`;
     }
@@ -284,40 +284,117 @@
     load();
   }
 
-  // ---------- close / reschedule / cancel ----------
+  // Harvest of a pre-order season stays off the marketplace until the Farmer opens it (UC-FAR-05).
+  function stockHint(c) {
+    if (c.stockReleasedAt) return '<div class="acc-hint">Đã mở bán thường</div>';
+    return ['Upcoming', 'Active', 'Closed', 'Fulfilling'].includes(c.status)
+      ? '<div class="acc-hint">Hàng thu hoạch đang giữ cho đặt trước</div>' : '';
+  }
+
+  // ---------- close / reschedule / cancel / allocate / open for sale ----------
+
+  // In-page confirmation (no browser alert): resolves true when the Farmer agrees.
+  function askConfirm(title, html, okLabel, danger) {
+    const dialog = document.getElementById('confirm-dialog');
+    document.getElementById('confirm-title').textContent = title;
+    document.getElementById('confirm-body').innerHTML = html;
+    const ok = document.getElementById('confirm-ok');
+    ok.textContent = okLabel || 'Đồng ý';
+    ok.style.background = danger ? '#ad6955' : '';
+    ok.style.borderColor = danger ? '#ad6955' : '';
+    return new Promise((resolve) => {
+      const done = (value) => { dialog.onclick = null; dialog.oncancel = null; dialog.close(); resolve(value); };
+      dialog.onclick = (event) => {
+        const button = event.target.closest('[data-confirm]');
+        if (button) done(button.dataset.confirm === 'yes');
+      };
+      dialog.oncancel = (event) => { event.preventDefault(); done(false); };
+      dialog.showModal();
+    });
+  }
+
+  // Allocate one pre-order at a time (UC-FAR-05): the Farmer picks the order; the list shows the earliest payment first.
+  function renderAllocation(body) {
+    const preview = state.preview;
+    const u = esc(preview.unit);
+    const queue = preview.queue || [];
+    const stock = preview.availableQuantity;
+    body.innerHTML = `<p style="margin-top:0;">Chọn đơn để phân bổ. Danh sách xếp ai thanh toán trước lên đầu. Đơn được phân bổ chuyển sang <a href="orders.html">Xử lý đơn hàng</a> ở trạng thái <strong>Sẵn sàng giao</strong>. Hàng của mùa vụ đang được giữ cho đơn đặt trước (trên sàn hiển thị hết hàng); khi xử lý xong các đơn, bấm <strong>Mở bán thường</strong> để bán phần còn dư.</p>
+      <div class="po-capacity">Tồn kho cho đặt trước: <strong>${qty(stock)} ${u}</strong> · Đơn chờ: <strong>${preview.waitingOrders}</strong> (${qty(preview.waitingQuantity)} ${u})</div>
+      ${preview.batches.length ? `<p class="acc-hint">Lô: ${preview.batches.map((b) => `${esc(b.batchCode)} (${qty(b.availableQuantity)} ${u}${b.heldQuantity > 0 ? `, giữ cho đặt trước ${qty(b.heldQuantity)}` : ''})`).join(', ')}</p>` : noStockHint(preview)}
+      ${!queue.length ? '<p class="muted">Không còn đơn đặt trước nào chờ hàng.</p>' : `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Thứ tự</th><th>Đơn / khách</th><th>Thanh toán lúc</th><th class="nw">Kho / cần</th><th>Thao tác</th></tr></thead><tbody>
+        ${queue.map((r) => {
+          const enough = stock >= r.quantity;
+          return `<tr><td>#${r.position}</td><td>${esc(r.orderCode)}<div class="acc-hint">${esc(r.customerName)}</div></td>
+            <td>${r.paidAt ? esc(new Date(r.paidAt.endsWith('Z') ? r.paidAt : `${r.paidAt}Z`).toLocaleString('vi-VN')) : '—'}</td>
+            <td class="nw"><strong style="color:${enough ? '#2f6b4f' : '#ad6955'};">${qty(Math.min(stock, r.quantity))}/${qty(r.quantity)} ${u}</strong></td>
+            <td><div class="po-actions">${enough
+              ? `<button type="button" class="acc-btn primary" data-alloc="${r.orderId}">Phân bổ</button>`
+              : `<button type="button" class="acc-btn" data-alloc="${r.orderId}" data-last="1">Phân bổ – lô cuối</button>`}</div></td></tr>`;
+        }).join('')}
+      </tbody></table></div>`}
+      <p class="po-note" style="margin-top:10px;">"Phân bổ – lô cuối": giao phần còn trong kho, hoàn 100% tiền phần thiếu; các đơn còn chờ khác sẽ bị hủy và hoàn 100% vì không còn thu hoạch nữa.</p>`;
+  }
+
+  async function allocateOne(orderId, last) {
+    const { campaign } = state.action;
+    const preview = state.preview;
+    const queue = preview.queue || [];
+    const row = queue.find((r) => r.orderId === orderId);
+    if (!row) return;
+    const earlier = queue.filter((r) => r.position < row.position);
+    if (earlier.length && !(await askConfirm('Bỏ qua đơn thanh toán trước?',
+      `<p style="margin-top:0;">Đơn <strong>#${earlier[0].position}</strong> của <strong>${esc(earlier[0].customerName)}</strong> thanh toán trước vẫn chưa được phân bổ.</p><p>Vẫn phân bổ cho đơn <strong>#${row.position}</strong> (${esc(row.customerName)})?</p>`,
+      `Phân bổ đơn #${row.position}`))) return;
+    if (last) {
+      const served = Math.max(0, Math.min(preview.availableQuantity, row.quantity));
+      const others = queue.length - 1;
+      const u = esc(preview.unit);
+      const html = (served > 0
+        ? `<p style="margin-top:0;">Đây là <strong>lô cuối</strong> của mùa vụ. Đơn <strong>${esc(row.orderCode)}</strong> (${esc(row.customerName)}) sẽ nhận <strong>${qty(served)}/${qty(row.quantity)} ${u}</strong>.</p>
+           <div class="po-capacity">Phần thiếu <strong>${qty(row.quantity - served)} ${u}</strong> được hoàn 100% cho khách, kèm thông báo xin lỗi. Đơn chuyển sang <strong>Sẵn sàng giao</strong>.</div>`
+        : `<p style="margin-top:0;">Kho đã hết: đơn <strong>${esc(row.orderCode)}</strong> (${esc(row.customerName)}) sẽ bị <strong>hủy và hoàn 100%</strong>.</p>`)
+        + (others > 0 ? `<p class="po-note">${others} đơn còn chờ khác cũng sẽ bị hủy và hoàn 100% vì không còn thu hoạch nữa.</p>` : '')
+        + '<p class="acc-hint">Sau bước này không thể giữ hàng cho đặt trước nữa.</p>';
+      if (!(await askConfirm('Phân bổ – lô cuối', html, 'Xác nhận lô cuối', true))) return;
+    }
+    const res = await API.request(`${BASE}/${campaign.id}/orders/${orderId}/allocate`,
+      { method: 'POST', body: { lastHarvest: !!last, version: campaign.version }, suppressErrorToast: true });
+    if (!res.success) {
+      Utils.showToast(clean(res.error), 'error');
+      if (res.code === 'MSG122') { document.getElementById('action-dialog').close(); load(); }
+      return;
+    }
+    Utils.showToast(clean(res.data.message), 'success');
+    state.action.campaign = res.data.campaign;
+    const refreshed = await API.request(`${BASE}/${campaign.id}/allocation`, { suppressErrorToast: true });
+    if (refreshed.success) { state.preview = refreshed.data; renderAllocation(document.getElementById('action-body')); }
+    load();
+  }
 
   async function openAction(kind, campaign) {
     let preview = null;
-    if (kind === 'allocate') {
+    if (kind === 'allocate' || kind === 'releaseStock') {
       const res = await API.request(`${BASE}/${campaign.id}/allocation`, { suppressErrorToast: true });
       if (!res.success) { Utils.showToast(clean(res.error), 'error'); return; }
       preview = res.data;
     }
     state.preview = preview;
     state.action = { kind, campaign };
-    const title = { close: 'Đóng sớm chiến dịch', reschedule: 'Dời lịch giao', cancel: 'Hủy chiến dịch', allocate: 'Phân bổ hàng thu hoạch' }[kind];
+    const title = { close: 'Đóng sớm chiến dịch', reschedule: 'Dời lịch giao', cancel: 'Hủy chiến dịch', allocate: 'Phân bổ hàng thu hoạch', releaseStock: 'Mở bán thường' }[kind];
     document.getElementById('action-title').textContent = `${title}: ${campaign.campaignName}`;
     const body = document.getElementById('action-body');
     if (kind === 'close') {
       body.innerHTML = '<p>Chiến dịch sẽ ngừng nhận đặt trước mới. Các đơn đặt trước hiện có được giữ nguyên điều khoản.</p>';
     } else if (kind === 'allocate') {
+      renderAllocation(body);
+    } else if (kind === 'releaseStock') {
       const u = esc(preview.unit);
-      body.innerHTML = `<p style="margin-top:0;">Hàng trong kho của mùa vụ được giao cho các đơn đặt trước đã thanh toán, theo thứ tự ai thanh toán trước. Đơn đã phân bổ chuyển sang <a href="orders.html">Xử lý đơn hàng</a> để xác nhận và giao như đơn thường. Phần còn dư trong lô vẫn bán như hàng thường.</p>
-        <div class="po-capacity">Tồn kho khả dụng: <strong>${qty(preview.availableQuantity)} ${u}</strong> · Đơn chờ: <strong>${preview.waitingOrders}</strong> (${qty(preview.waitingQuantity)} ${u})<br>
-        Nếu phân bổ bây giờ: đủ hàng cho <strong>${preview.servedOrdersNow}</strong> đơn (${qty(preview.servedNow)} ${u}).</div>
-        ${preview.batches.length ? `<p class="acc-hint">Lô: ${preview.batches.map((b) => `${esc(b.batchCode)} (${qty(b.availableQuantity)} ${u})`).join(', ')}</p>` : noStockHint(preview)}
-        <label style="display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" name="lastHarvest" style="margin-top:4px;">
-        <span>Đây là lần thu hoạch cuối của mùa vụ: đơn kế tiếp được giao phần còn lại, mọi phần thiếu được hoàn 100% cho khách.</span></label>
-        <p class="po-note" id="last-warning" style="display:none; margin-top:8px;"></p>`;
-      const tick = body.querySelector('[name="lastHarvest"]');
-      tick.onchange = () => {
-        const warn = document.getElementById('last-warning');
-        const refunded = preview.waitingQuantity - Math.min(preview.availableQuantity, preview.waitingQuantity);
-        warn.style.display = tick.checked && refunded > 0 ? 'block' : 'none';
-        warn.innerHTML = preview.availableQuantity <= 0
-          ? `<strong>Kho đang trống:</strong> cả ${preview.waitingOrders} đơn (${qty(preview.waitingQuantity)} ${u}) sẽ bị hủy và hoàn 100% tiền cho khách. Chỉ chọn khi mùa vụ thật sự mất mùa.`
-          : `Phần thiếu ${qty(refunded)} ${u} sẽ được hoàn 100% cho khách.`;
-      };
+      const held = preview.batches.reduce((sum, b) => sum + (b.heldQuantity || 0), 0);
+      body.innerHTML = preview.waitingOrders > 0
+        ? `<p class="po-note" style="margin-top:0;">Còn <strong>${preview.waitingOrders}</strong> đơn đặt trước đang chờ hàng (${qty(preview.waitingQuantity)} ${u}). Hãy phân bổ hàng cho các đơn này, hoặc dùng "Phân bổ – lô cuối" để hoàn tiền phần thiếu, rồi mới mở bán thường.</p>`
+        : `<p style="margin-top:0;">Các đơn đặt trước đã được xử lý. Phần hàng còn lại sẽ hiện trên sàn để mọi khách hàng mua như hàng thường; các lô thu hoạch sau của mùa vụ cũng bán như hàng thường. Không thể giữ lại hàng cho đặt trước sau bước này.</p>
+          <div class="po-capacity">Sẽ mở bán: <strong>${qty(held)} ${u}</strong></div>`;
     } else if (kind === 'reschedule') {
       body.innerHTML = `<p class="muted" style="margin-top:0;">Chỉ được dời lịch một lần, sang khung giao kết thúc muộn hơn ${day(campaign.deliveryTo)}. Khách có đơn đang chờ sẽ được thông báo và có thể hủy để được hoàn 100%.</p>
         <div class="acc-grid"><label class="field"><span>Giao từ ngày *</span><input type="date" name="deliveryFrom" value="${esc(campaign.deliveryFrom || '')}"><small class="acc-err" data-error="deliveryFrom"></small></label>
@@ -327,7 +404,9 @@
       body.innerHTML = `<p>Mọi đơn đặt trước chưa thanh toán sẽ bị hủy; <strong>${Number(campaign.paidPreOrders || 0)}</strong> đơn đã thanh toán sẽ bị hủy và được tạo yêu cầu hoàn 100% (gồm phí giao) gửi bộ phận tài chính.</p>
         <label class="field"><span>Lý do (tối thiểu 20 ký tự) *</span><textarea name="reason" rows="3" maxlength="500"></textarea><small class="acc-err" data-error="reason"></small></label>`;
     }
-    document.getElementById('action-submit').textContent = kind === 'cancel' ? 'Hủy chiến dịch' : kind === 'allocate' ? 'Phân bổ' : 'Xác nhận';
+    document.getElementById('action-submit').textContent = kind === 'cancel' ? 'Hủy chiến dịch' : kind === 'allocate' ? 'Phân bổ' : kind === 'releaseStock' ? 'Mở bán thường' : 'Xác nhận';
+    document.getElementById('action-submit').disabled = kind === 'releaseStock' && preview.waitingOrders > 0;
+    document.getElementById('action-submit').style.display = kind === 'allocate' ? 'none' : '';
     document.getElementById('action-dialog').showModal();
   }
 
@@ -343,11 +422,6 @@
       if (!body.deliveryTo) e.deliveryTo = 'Trường này là bắt buộc.';
       else if (campaign.deliveryTo && body.deliveryTo <= campaign.deliveryTo) e.deliveryTo = 'Phải muộn hơn ngày giao đến hiện tại.';
     }
-    if (kind === 'allocate') {
-      body.lastHarvest = form.lastHarvest.checked;
-      if (body.lastHarvest && state.preview && state.preview.availableQuantity <= 0
-        && !window.confirm('Kho đang trống. Xác nhận hủy tất cả đơn đặt trước đang chờ và hoàn 100% tiền cho khách?')) return;
-    }
     if (kind === 'reschedule' || kind === 'cancel') {
       body.reason = form.reason.value.trim();
       if (body.reason.length < 20) e.reason = 'Lý do gồm ít nhất 20 ký tự.';
@@ -356,7 +430,8 @@
     if (Object.keys(e).length) return;
     const button = document.getElementById('action-submit');
     button.disabled = true;
-    const res = await API.request(`${BASE}/${campaign.id}/${kind}`, { method: 'POST', body, suppressErrorToast: true });
+    const path = kind === 'releaseStock' ? 'release-stock' : kind;
+    const res = await API.request(`${BASE}/${campaign.id}/${path}`, { method: 'POST', body, suppressErrorToast: true });
     button.disabled = false;
     if (!res.success) {
       setErrors(form, fieldErrors(res));
@@ -380,9 +455,11 @@
       <p>Giá ${Utils.formatVND(c.preOrderPrice)} / ${esc(c.unit)} · Đã đặt ${qty(c.committedQuantity)} / ${qty(c.targetQuantity)} ${esc(c.unit)} · Còn nhận ${qty(c.remainingQuantity)} ${esc(c.unit)}</p>
       <p>Bán ${day(c.startDate)} – ${day(c.cutOffDate)} · Giao ${day(c.deliveryFrom)} – ${day(c.deliveryTo)}${c.rescheduled ? ` · <em>Đã dời lịch: ${esc(c.rescheduleReason)}</em>` : ''}</p>
       ${c.cancelReason ? `<p style="color:#ad6955;">Lý do hủy: ${esc(c.cancelReason)}</p>` : ''}
+      ${c.stockReleasedAt ? `<p>Đã mở bán thường lúc ${esc(new Date(c.stockReleasedAt.endsWith('Z') ? c.stockReleasedAt : `${c.stockReleasedAt}Z`).toLocaleString('vi-VN'))}.</p>`
+        : stockHint(c) ? '<p class="acc-hint">Hàng thu hoạch của mùa vụ đang được giữ cho đơn đặt trước (trên sàn hiển thị hết hàng) cho đến khi bạn bấm Mở bán thường.</p>' : ''}
       <h3 style="margin:18px 0 8px;">Đơn đặt trước (${rows.length})</h3>
-      ${!rows.length ? '<p class="muted">Chưa có đơn đặt trước.</p>' : `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Số lượng</th><th>Thành tiền</th><th>Thanh toán lúc</th><th>Trạng thái</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td>${esc(r.orderCode)}</td><td>${esc(r.customerName)}</td><td>${qty(r.quantity)} ${esc(c.unit)}</td><td>${Utils.formatVND(r.amount)}</td>
+      ${!rows.length ? '<p class="muted">Chưa có đơn đặt trước.</p>' : `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Thứ tự</th><th>Mã đơn</th><th>Khách hàng</th><th>Số lượng</th><th>Thành tiền</th><th>Thanh toán lúc</th><th>Trạng thái</th></tr></thead><tbody>
+        ${rows.map((r, i) => `<tr><td>${r.status === 'AwaitingHarvest' ? `#${rows.slice(0, i + 1).filter((x) => x.status === 'AwaitingHarvest').length}` : '—'}</td><td>${esc(r.orderCode)}</td><td>${esc(r.customerName)}</td><td>${qty(r.quantity)} ${esc(c.unit)}</td><td>${Utils.formatVND(r.amount)}</td>
           <td>${r.paidAt ? esc(new Date(r.paidAt.endsWith('Z') ? r.paidAt : `${r.paidAt}Z`).toLocaleString('vi-VN')) : '—'}</td><td>${esc(ORDER_STATUS[r.status] || r.status)}</td></tr>`).join('')}
       </tbody></table></div>`}`;
     document.getElementById('detail-dialog').showModal();
@@ -418,6 +495,12 @@
     form.addEventListener('input', recheck);
     form.addEventListener('change', recheck);
     document.getElementById('action-form').onsubmit = submitAction;
+    document.getElementById('action-body').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-alloc]');
+      if (!button) return;
+      button.disabled = true;
+      allocateOne(Number(button.dataset.alloc), button.dataset.last === '1').finally(() => { button.disabled = false; });
+    });
     document.querySelectorAll('dialog [data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
     document.getElementById('campaign-list').addEventListener('click', (event) => {
       const button = event.target.closest('button[data-act]');

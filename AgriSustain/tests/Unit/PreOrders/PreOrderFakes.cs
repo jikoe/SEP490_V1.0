@@ -280,10 +280,20 @@ internal sealed class PreOrderStore : IPreOrderRepository
         Task.FromResult<IReadOnlyList<PreOrderCampaign>>(Campaigns
             .Where(x => x.Status is PreOrderRules.Upcoming or PreOrderRules.Active).ToList());
 
+    public Task<PreOrderCampaign?> StockHoldCampaignAsync(long productId, long cropSeasonId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Campaigns.Where(x => x.ProductId == productId && x.CropSeasonId == cropSeasonId
+            && PreOrderRules.HoldsStock(x)).OrderByDescending(x => x.PreOrderCampaignId).FirstOrDefault());
+
+    public Task<IReadOnlyList<HarvestBatch>> HeldBatchesAsync(long campaignId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<HarvestBatch>>(Batches
+            .Where(x => x.PreOrderCampaignId == campaignId && x.PreOrderHeldQuantity > 0).ToList());
+
     public Task<IReadOnlyList<HarvestBatch>> SeasonBatchesAsync(long productId, long cropSeasonId, DateOnly today,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<HarvestBatch>>(Batches.Where(x => x.ProductId == productId
-                && x.CropSeasonId == cropSeasonId && x.IsReservableForCheckout(today) && x.AvailableQuantity > 0)
+                && x.CropSeasonId == cropSeasonId && x.IsReservableForCheckout(today)
+                && (x.AvailableQuantity > 0 || x.PreOrderHeldQuantity > 0))
             .OrderBy(x => x.ActualHarvestDate).ThenBy(x => x.HarvestBatchId).ToList());
 
     public Task<IReadOnlyList<Order>> LatePreOrdersAsync(DateOnly today, CancellationToken cancellationToken) =>
