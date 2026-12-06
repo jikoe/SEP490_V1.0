@@ -121,14 +121,11 @@ public sealed class OfftakeDisputeService(
             if (!OfftakeContractRules.OpenDispute(ticket))
                 return Fail("CONFLICT", OfftakeDisputeMessages.Closed);
             var now = clock.GetUtcNow().UtcDateTime;
-            var isBuyer = contract.WholesaleBuyerProfile.UserId == actor.UserId;
-            var open = isBuyer
-                ? PendingEvidence(ticket, now).FirstOrDefault(r => r.RequestedPartyUserId == actor.UserId
-                    && (input.RequestId == null || r.EvidenceRequestId == input.RequestId))
-                : ticket.DisputeEvidenceRequests.FirstOrDefault(r => r.IsOpenFor(actor.UserId)
-                    && (r.DueAt == null || r.DueAt > now));
-            if (isBuyer && input.RequestId.HasValue && open is null)
-                return Fail("CONFLICT", OfftakeDisputeMessages.Stale);
+            var open = PendingEvidence(ticket, now).FirstOrDefault(request =>
+                request.RequestedPartyUserId == actor.UserId
+                && (!input.RequestId.HasValue || request.EvidenceRequestId == input.RequestId));
+            if (input.RequestId.HasValue && open is null)
+                return Fail("CONFLICT", OfftakeDisputeMessages.RequestUnavailable);
             if (open is not null && references.Count == 0)
                 return Field("evidence", OfftakeDisputeMessages.SupplementRequired);
 

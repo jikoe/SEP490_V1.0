@@ -20,6 +20,8 @@ public sealed record OfftakeDeliveryEvidenceRequest(string? Party, string? Note,
 public sealed record OfftakeDeliveryDecision(string? Finding, string? Reason, string? Version,
     IReadOnlyList<OfftakeDeliveryDecisionLot>? Lots);
 
+public sealed record OfftakeDeliveryReviewNote(string? Reason, string? Version);
+
 public sealed record OfftakeDeliveryDecisionLot(long ItemId, decimal Received, decimal Accepted);
 
 public sealed record OfftakeDeliveryLotDecision(long ItemId, decimal? PreviousReceived, decimal? PreviousAccepted,

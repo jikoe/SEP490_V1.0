@@ -10,7 +10,11 @@ public static class OfftakeDisputeMessages
     public const string PartyFiles = "Đính kèm tối đa 5 tệp bằng chứng hợp lệ (JPG, PNG, PDF).";
     public const string Closed = "Hồ sơ tranh chấp đã được chốt.";
     public const string ProposalExceedsReceipt = "Số lượng đề xuất vượt số thực nhận đang ghi nhận. Vui lòng chuyển hồ sơ đến Bộ phận hỗ trợ để xác minh.";
-    public const string InvalidDecision = "Vui lòng chọn kết luận và nhập lý do quyết định.";
+    public const string InvalidDecision = "Vui lòng chọn Theo nông dân hoặc Theo doanh nghiệp và nhập lý do quyết định.";
+    public const string InvalidReviewNote = "Nhập lý do cần tiếp tục xem xét, tối đa 500 ký tự.";
+    public const string ReviewDeferred = "Đã lưu lý do tiếp tục xem xét. Số liệu giao hàng được giữ nguyên.";
+    public const string RequestUnavailable = "Yêu cầu bổ sung đã hết hạn, đã được phản hồi hoặc đã thay đổi. Vui lòng tải lại hồ sơ.";
+    public const string DecisionNotice = "Đã ghi nhận kết luận khiếu nại giao hàng. Mở hồ sơ để xem kết luận, lý do và kết quả từng lô.";
     public const string InvalidQuantity = "Kiểm tra số lượng từng lô. Số nghiệm thu không vượt số thực nhận đã xác minh.";
     public const string DecisionSaved = "Đã ghi nhận kết quả xử lý hồ sơ giao hàng.";
     public const string NoMatches = "Không có khiếu nại giao hàng phù hợp với bộ lọc.";
@@ -22,7 +26,7 @@ public static class OfftakeDisputeMessages
     public const string Waiting = "Hồ sơ còn chờ phản hồi hoặc bổ sung bằng chứng.";
     public const string Taken = "Đã tiếp nhận hồ sơ.";
     public const string NotAssigned = "Hãy tiếp nhận hồ sơ trước khi xử lý.";
-    public const string EvidenceRequest = "Chọn bên cần bổ sung, nhập nội dung và chọn hạn phản hồi hợp lệ.";
+    public const string EvidenceRequest = "Chọn bên cần bổ sung và nhập nội dung yêu cầu, tối đa 500 ký tự.";
     public const string DuplicateRequest = "Bên được chọn đã có yêu cầu bổ sung bằng chứng chưa xử lý.";
     public const string EvidenceRequested = "Đã gửi yêu cầu bổ sung bằng chứng.";
     public const string ReconcileFirst = "Lô đã được ghi nhận vào hóa đơn hoặc dữ liệu chưa nhất quán. Cần đối soát trước khi điều chỉnh.";

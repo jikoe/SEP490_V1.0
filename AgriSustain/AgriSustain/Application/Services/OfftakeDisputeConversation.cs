@@ -9,6 +9,12 @@ internal static class OfftakeDisputeConversation
     internal const string ReferralAction = "OfftakeDeliveryReferral";
     internal const string DecisionAction = "OfftakeDeliveryDecision";
 
+    internal static string RequestStatus(DisputeEvidenceRequest request, DateTime now) =>
+        request.RespondedAt.HasValue ? "Answered"
+        : request.RequestStatus == DisputeTicket.EvidenceRequestExpired ? "Expired"
+        : !request.IsOpenFor(request.RequestedPartyUserId) ? "Closed"
+        : request.ResponseDeadline <= now ? "Expired" : "Pending";
+
     internal static T? Input<T>(AuditLog log)
     {
         if (log.NewValue is null) return default;
@@ -61,11 +67,13 @@ internal static class OfftakeDisputeConversation
         return messages;
     }
 
-    internal static OfftakeDisputeDecision? Decision(IEnumerable<AuditLog> newestFirst, DisputeTicket ticket)
+    internal static OfftakeDisputeDecision? Decision(IEnumerable<AuditLog> history, DisputeTicket ticket)
     {
-        foreach (var log in newestFirst)
+        if (OfftakeContractRules.OpenDispute(ticket)) return null;
+        foreach (var log in history.Where(log => log.Action == DecisionAction)
+                     .OrderByDescending(log => log.OccurredAt).ThenByDescending(log => log.AuditLogId))
         {
-            if (log.Action == DecisionAction && Input<OfftakeDeliveryDecisionAudit>(log) is { } decision
+            if (Input<OfftakeDeliveryDecisionAudit>(log) is { } decision
                 && decision.TicketId == ticket.DisputeTicketId)
                 return new(decision.Finding, log.Reason ?? ticket.ResolutionNotes,
                     DateTime.SpecifyKind(log.OccurredAt, DateTimeKind.Utc), decision.Lots);

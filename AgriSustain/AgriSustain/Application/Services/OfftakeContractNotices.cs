@@ -26,7 +26,7 @@ internal static class OfftakeContractNotices
             code switch
             {
                 "MSG158" => OfftakeDisputeMessages.Referred,
-                "MSG-CS-10" => OfftakeDisputeMessages.DecisionSaved,
+                "MSG-CS-10" => OfftakeDisputeMessages.DecisionNotice,
                 "MSG-OC-14" => OfftakeWorkflowMessages.RefundReady,
                 "MSG-OC-15" => OfftakeWorkflowMessages.DepositReturned,
                 "MSG-OC-16" => OfftakeWorkflowMessages.ScheduleDecision,

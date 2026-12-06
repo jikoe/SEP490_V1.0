@@ -27,6 +27,10 @@ public sealed class OfftakeDeliveryDisputeSupportController(OfftakeDeliveryDispu
     public async Task<IActionResult> RequestEvidence(long id, OfftakeDeliveryEvidenceRequest input, CancellationToken ct) =>
         Respond(await service.RequestEvidenceAsync(id, input, ct));
 
+    [HttpPost("{id:long}/review-note")]
+    public async Task<IActionResult> Defer(long id, OfftakeDeliveryReviewNote input, CancellationToken ct) =>
+        Respond(await service.DeferAsync(id, input, ct));
+
     [HttpPost("{id:long}/decision")]
     public async Task<IActionResult> Decide(long id, OfftakeDeliveryDecision input, CancellationToken ct) =>
         Respond(await service.DecideAsync(id, input, ct));

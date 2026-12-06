@@ -1017,6 +1017,9 @@ public sealed class FarmerOfftakeContractService(
         var (terms, proposedChanges) = OfftakeContractRules.SplitAmendment(
             version.TermsAndConditions
         );
+        var now = DateTime.UtcNow;
+        var shipmentItems = contract.SellerOrders.SelectMany(order => order.Shipments)
+            .SelectMany(shipment => shipment.ShipmentItems).ToDictionary(item => item.ShipmentItemId);
         return new
         {
             today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)),
@@ -1179,21 +1182,46 @@ public sealed class FarmerOfftakeContractService(
                 x.SellerOrderId,
                 x.ShipmentId,
                 referred = x.SupportReferredAt.HasValue,
-                evidenceRequests = x.DisputeEvidenceRequests.Select(e => new
+                evidenceRequests = x.DisputeEvidenceRequests.OrderBy(e => e.RequestedAt).Select(e => new
                 {
+                    id = e.EvidenceRequestId,
                     party = e.RequestedPartyUserId == contract.FarmerProfile.UserId ? "Farmer" : "WholesaleBuyer",
-                    e.DueAt, e.Instructions, e.RespondedAt,
+                    requestedAt = Utc(e.RequestedAt),
+                    dueAt = e.ResponseDeadline,
+                    e.Instructions,
+                    respondedAt = Utc(e.RespondedAt),
+                    status = OfftakeDisputeConversation.RequestStatus(e, now),
                 }),
+                decision = x.SupportReferredAt.HasValue
+                    && OfftakeDisputeConversation.Decision(context.History, x) is { } decision
+                        ? new
+                        {
+                            decision.Finding,
+                            decision.Reason,
+                            decidedAt = decision.ResolvedAt,
+                            lots = decision.Lots.Select(lot =>
+                            {
+                                shipmentItems.TryGetValue(lot.ItemId, out var item);
+                                return new
+                                {
+                                    lot.ItemId,
+                                    batch = item?.OrderItemBatchAllocation?.HarvestBatch?.BatchCode,
+                                    unit = item?.OrderItemBatchAllocation?.OrderItem?.UnitSnapshot,
+                                    lot.Received,
+                                    lot.Accepted,
+                                };
+                            }).ToList(),
+                        } : null,
                 messages = OfftakeDisputeConversation.Entries(context.History, x,
                     contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId),
                 x.DisputeReason,
                 x.SubmittedByUserId,
                 openedAt = Utc(x.CreatedAt),
-                displayStatus = OfftakeDisputeService.PartyDisplayStatus(x, DateTime.UtcNow),
-                waitingForParty = OfftakeDisputeService.WaitingParty(x, contract.FarmerProfile.UserId, DateTime.UtcNow),
-                evidenceDueAt = Utc(OfftakeDisputeService.PartyReplyDeadline(x, DateTime.UtcNow)),
-                evidenceRequired = x.DisputeEvidenceRequests.Any(e => e.IsOpenFor(contract.FarmerProfile.UserId)
-                    && (!e.DueAt.HasValue || e.DueAt > DateTime.UtcNow)),
+                displayStatus = OfftakeDisputeService.PartyDisplayStatus(x, now),
+                waitingForParty = OfftakeDisputeService.WaitingParty(x, contract.FarmerProfile.UserId, now),
+                evidenceDueAt = Utc(OfftakeDisputeService.PartyReplyDeadline(x, now)),
+                evidenceRequired = OfftakeDisputeService.PendingEvidence(x, now)
+                    .Any(e => e.RequestedPartyUserId == contract.FarmerProfile.UserId),
                 x.Description,
                 x.TicketStatus,
                 x.ResolutionNotes,

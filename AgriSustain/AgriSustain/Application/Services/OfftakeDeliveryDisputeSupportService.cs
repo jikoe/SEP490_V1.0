@@ -18,7 +18,7 @@ public sealed class OfftakeDeliveryDisputeSupportService(
     IFarmerComplaintFiles files,
     TimeProvider clock)
 {
-    private static readonly string[] Findings = ["Farmer", "WholesaleBuyer", "Partial", "Unchanged"];
+    private static readonly string[] Findings = ["Farmer", "WholesaleBuyer"];
     private const int PageSize = 10;
 
     public async Task<FeatureResult<object>> ListAsync(OfftakeDeliveryDisputeQuery input, CancellationToken ct)
@@ -50,8 +50,8 @@ public sealed class OfftakeDeliveryDisputeSupportService(
         active = status switch
         {
             "PendingReview" => active.Where(x => x.Ticket.TicketStatus == "Open"),
-            "WaitingEvidence" => active.Where(x => x.Ticket.TicketStatus != "Open" && x.Waiting
-                && x.Ticket.TicketStatus != "Resolved"),
+            "WaitingEvidence" => active.Where(x => (x.Ticket.TicketStatus == "UnderReview"
+                || x.Ticket.TicketStatus == "WaitingCustomerInfo") && x.Waiting),
             "UnderReview" => active.Where(x => (x.Ticket.TicketStatus == "UnderReview"
                 || x.Ticket.TicketStatus == "WaitingCustomerInfo") && !x.Waiting),
             "Resolved" => active.Where(x => x.Ticket.TicketStatus == "Resolved" || x.Ticket.TicketStatus == "Closed"
@@ -87,8 +87,8 @@ public sealed class OfftakeDeliveryDisputeSupportService(
         var farmerId = contract.FarmerProfile.UserId;
         var buyerId = contract.WholesaleBuyerProfile.UserId;
         var messages = OfftakeDisputeConversation.Entries(history, ticket, farmerId, buyerId);
-        var decision = history.Where(a => a.Action == OfftakeDisputeConversation.DecisionAction)
-            .Select(OfftakeDisputeConversation.Input<OfftakeDeliveryDecisionAudit>).LastOrDefault(x => x?.TicketId == id);
+        var decision = OfftakeDisputeConversation.Decision(history, ticket);
+        var reviewNote = await repository.LatestReviewNoteAsync(id, ct);
         var decisionLots = decision?.Lots.ToDictionary(l => l.ItemId) ?? [];
         var activeLots = shipment.ShipmentItems.Where(i => IsAffected(i) || decisionLots.ContainsKey(i.ShipmentItemId));
         return FeatureResult<object>.Ok(new
@@ -101,14 +101,17 @@ public sealed class OfftakeDeliveryDisputeSupportService(
             canTake = ticket.TicketStatus == DisputeTicket.StatusOpen,
             canRequest = CanReview(ticket),
             canDecide = CanReview(ticket) && CanDecide(ticket, now),
-            version = Version(ticket, history, shipment),
+            reviewNote = ticket.IsAwaitingDecision && reviewNote is not null
+                ? new { reason = reviewNote.Reason, at = Utc(reviewNote.OccurredAt) } : null,
+            version = Version(ticket, history, shipment, reviewNote?.AuditLogId),
             evidence = ticket.DisputeEvidences.Where(e => !string.IsNullOrWhiteSpace(e.FileUrl)).OrderBy(e => e.SubmittedAt)
                 .Select(e => new { id = e.DisputeEvidenceId, e.Description, at = Utc(e.SubmittedAt),
                     party = e.SubmittedByUserId == farmerId ? "Farmer" : "WholesaleBuyer" }),
             requests = ticket.DisputeEvidenceRequests.OrderBy(r => r.RequestedAt).Select(r => new
             {
                 party = r.RequestedPartyUserId == farmerId ? "Farmer" : "WholesaleBuyer",
-                r.Instructions, dueAt = Utc(r.DueAt), respondedAt = Utc(r.RespondedAt),
+                r.Instructions, requestedAt = Utc(r.RequestedAt), dueAt = r.ResponseDeadline,
+                respondedAt = Utc(r.RespondedAt), status = OfftakeDisputeConversation.RequestStatus(r, now),
             }),
             messages,
             lots = activeLots.OrderBy(i => i.ShipmentItemId).Select(i =>
@@ -125,7 +128,7 @@ public sealed class OfftakeDeliveryDisputeSupportService(
             }).ToList(),
             result = decision is null ? null : new
             {
-                finding = decision.Finding, reason = ticket.ResolutionNotes, decidedAt = Utc(ticket.DecisionAt),
+                decision.Finding, decision.Reason, decidedAt = decision.ResolvedAt,
                 reviewer = ticket.AssignedStaffUserId is long staff ? await repository.ReviewerNameAsync(staff, ct) : null,
                 remaining = contract.Status == "Terminated" ? (decimal?)null :
                     Math.Max(0, (shipment.ContractMilestone!.DeliveryQuantity ?? 0) - shipment.ContractMilestone.AcceptedQuantity),
@@ -149,8 +152,8 @@ public sealed class OfftakeDeliveryDisputeSupportService(
         {
             if (!CanReview(ticket)) return Task.FromResult(Stale());
             var note = input.Note?.Trim();
-            var due = input.Deadline?.UtcDateTime ?? now.Add(OfftakeDisputeService.ReplyWindow);
-            if (note is not { Length: >= 1 and <= 500 } || due <= now
+            var due = now.Add(OfftakeDisputeService.ReplyWindow);
+            if (note is not { Length: >= 1 and <= 500 }
                 || input.Party is not ("Farmer" or "WholesaleBuyer" or "Both"))
                 return Task.FromResult(Field("note", OfftakeDisputeMessages.EvidenceRequest));
             long[] target = input.Party switch
@@ -173,27 +176,60 @@ public sealed class OfftakeDeliveryDisputeSupportService(
             return Task.FromResult(Ok(OfftakeDisputeMessages.EvidenceRequested));
         }, ct);
 
+    public Task<FeatureResult<object>> DeferAsync(long id, OfftakeDeliveryReviewNote input, CancellationToken ct) =>
+        ChangeAsync(id, async (ticket, contract, now) =>
+        {
+            if (!CanReview(ticket)) return Stale();
+            if (!CanDecide(ticket, now)) return Fail("CONFLICT", OfftakeDisputeMessages.Waiting);
+            var reason = input.Reason?.Trim();
+            if (reason is not { Length: >= 1 and <= 500 })
+                return Field("reason", OfftakeDisputeMessages.InvalidReviewNote);
+
+            var shipment = await ShipmentAsync(ticket, contract, ct);
+            if (shipment is null) return Fail("CONFLICT", OfftakeDisputeMessages.ReconcileFirst);
+            var history = await repository.HistoryAsync(contract.B2bcontractId, ct);
+            var reviewNote = await repository.LatestReviewNoteAsync(id, ct);
+            if (input.Version != Version(ticket, history, shipment, reviewNote?.AuditLogId)) return Stale();
+
+            ticket.TicketStatus = DisputeTicket.StatusUnderReview;
+            if (reviewNote?.Reason != reason)
+            {
+                repository.AddAudit(new AuditLog
+                {
+                    EntityType = OfftakeDisputeRepository.ReviewAuditEntity,
+                    EntityId = id,
+                    PerformedByUserId = actor.UserId,
+                    Action = OfftakeDisputeRepository.ReviewDeferredAction,
+                    Reason = reason,
+                    OccurredAt = now,
+                });
+            }
+            return Ok(OfftakeDisputeMessages.ReviewDeferred);
+        }, ct);
+
     public Task<FeatureResult<object>> DecideAsync(long id, OfftakeDeliveryDecision input, CancellationToken ct) =>
         ChangeAsync(id, async (ticket, contract, now) =>
         {
             if (!CanReview(ticket)) return Stale();
             if (!CanDecide(ticket, now)) return Fail("CONFLICT", OfftakeDisputeMessages.Waiting);
             var reason = input.Reason?.Trim();
-            if (!Findings.Contains(input.Finding ?? "") || reason is not { Length: >= 1 and <= 500 })
+            if (!Findings.Contains(input.Finding ?? ""))
+                return Field("finding", OfftakeDisputeMessages.InvalidDecision);
+            if (reason is not { Length: >= 1 and <= 500 })
                 return Field("reason", OfftakeDisputeMessages.InvalidDecision);
             var shipment = await ShipmentAsync(ticket, contract, ct);
             if (shipment?.ContractMilestone is not { } milestone || contract.Status is not ("Active" or "Terminated"))
                 return Fail("CONFLICT", OfftakeDisputeMessages.ReconcileFirst);
             var history = await repository.HistoryAsync(contract.B2bcontractId, ct);
-            if (input.Version != Version(ticket, history, shipment)) return Stale();
+            var reviewNote = await repository.LatestReviewNoteAsync(id, ct);
+            if (input.Version != Version(ticket, history, shipment, reviewNote?.AuditLogId)) return Stale();
             var affected = shipment.ShipmentItems.Where(IsAffected).ToDictionary(i => i.ShipmentItemId);
             var lines = input.Lots ?? [];
             if (affected.Count == 0 || lines.Count != affected.Count
                 || lines.Select(l => l.ItemId).Distinct().Count() != lines.Count
                 || lines.Any(l => !affected.TryGetValue(l.ItemId, out var item)
                     || l.Accepted < 0 || l.Received < l.Accepted || l.Received > item.ShippedQuantity
-                    || decimal.Round(l.Received, 3) != l.Received || decimal.Round(l.Accepted, 3) != l.Accepted
-                    || input.Finding == "Unchanged" && (l.Received != item.ReceivedQuantity || l.Accepted != item.AcceptedQuantity)))
+                    || decimal.Round(l.Received, 3) != l.Received || decimal.Round(l.Accepted, 3) != l.Accepted))
                 return Field("lots", OfftakeDisputeMessages.InvalidQuantity);
             if (milestone.Invoices.Any(i => i.InvoiceStatus != "Cancelled"
                 && i.InvoiceLines.Any(l => l.ShipmentItemId is long itemId && affected.ContainsKey(itemId))))
@@ -215,6 +251,9 @@ public sealed class OfftakeDeliveryDisputeSupportService(
             shipment.SellerOrder.ReceivedAt ??= now;
             shipment.SellerOrder.Status = "Received";
             shipment.SellerOrder.Order.OrderStatus = "Received";
+            foreach (var request in ticket.DisputeEvidenceRequests.Where(r =>
+                r.IsOpenFor(r.RequestedPartyUserId) && r.ResponseDeadline <= now))
+                request.RequestStatus = DisputeTicket.EvidenceRequestExpired;
             ticket.RecordDecision("Resolved", input.Finding!, null, reason, actor.UserId, now);
             OfftakeService.FinalizeInspection(milestone, lines.Sum(l => l.Accepted), now, false);
             repository.AddAudit(new AuditLog
@@ -276,7 +315,7 @@ public sealed class OfftakeDeliveryDisputeSupportService(
         !OfftakeDisputeService.InitialResponsePending(t, now) && !OfftakeDisputeService.PendingEvidence(t, now).Any();
     private static bool IsAffected(ShipmentItem i) => i.ReconciliationStatus is "Pending" or "Disputed";
     private static DateTime? Utc(DateTime? value) => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
-    private static string Version(DisputeTicket t, IEnumerable<AuditLog> history, Shipment shipment)
+    private static string Version(DisputeTicket t, IEnumerable<AuditLog> history, Shipment shipment, long? reviewNoteId)
     {
         var stamp = JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -288,6 +327,7 @@ public sealed class OfftakeDeliveryDisputeSupportService(
             }),
             LastCaseAction = history.Where(a => OfftakeDisputeConversation.Input<DisputeEntryAudit>(a)?.TicketId == t.DisputeTicketId)
                 .Select(a => a.AuditLogId).DefaultIfEmpty().Max(),
+            LastReviewNote = reviewNoteId,
         });
         return Convert.ToHexString(SHA256.HashData(stamp));
     }

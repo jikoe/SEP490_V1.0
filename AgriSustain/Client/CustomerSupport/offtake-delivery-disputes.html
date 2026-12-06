@@ -39,7 +39,7 @@
             <form id="dsp-request">
               <label>Bên cần bổ sung<select name="party" required></select></label>
               <label>Nội dung yêu cầu<textarea name="note" maxlength="500" required></textarea></label>
-              <label>Hạn phản hồi<input name="deadline" type="datetime-local" required></label>
+              <label>Hạn phản hồi<input name="deadline" type="text" readonly></label>
               <button class="cs-btn primary" type="submit">Gửi yêu cầu bổ sung</button>
             </form>
           </section>
@@ -55,6 +55,12 @@
             <label>Lý do quyết định *<textarea name="reason" maxlength="500" required></textarea></label>
             <div id="dsp-lots"></div><p id="dsp-decision-error" class="termination-error" role="alert" hidden></p>
             <button type="submit" class="cs-btn primary">Xem lại và xác nhận</button>
+          </form>
+          <form class="cs-card termination-form" id="dsp-review-note" hidden>
+            <h2 id="dsp-review-title"></h2>
+            <label><span id="dsp-review-label"></span><textarea name="reason" maxlength="500" required></textarea></label>
+            <p id="dsp-review-status" role="status" hidden></p>
+            <button type="submit" class="cs-btn" id="dsp-review-save"></button>
           </form>
           <section class="cs-card termination-form" id="dsp-result" hidden><h2>Kết quả xử lý</h2><div id="dsp-result-text"></div></section>
         </section>

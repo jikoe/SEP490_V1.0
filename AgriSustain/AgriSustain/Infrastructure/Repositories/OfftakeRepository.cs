@@ -365,11 +365,7 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                         r.RequestedPartyUserId == farmer.UserId ? "Farmer" : "WholesaleBuyer", r.Instructions,
                         DateTime.SpecifyKind(r.RequestedAt, DateTimeKind.Utc),
                         r.ResponseDeadline,
-                        r.RespondedAt.HasValue ? "Answered"
-                            : r.RequestStatus == "Expired" ? "Expired"
-                            : r.RequestStatus != DisputeTicket.EvidenceRequestPending ? "Closed"
-                            : r.ResponseDeadline <= now ? "Expired"
-                            : "Pending")).ToList(),
+                        OfftakeDisputeConversation.RequestStatus(r, now))).ToList(),
                 };
             }).ToList(),
             FeedbackReason = version?.FeedbackReason,

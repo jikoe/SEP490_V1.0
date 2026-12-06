@@ -9,6 +9,8 @@ namespace AgriSustain.Infrastructure.Repositories;
 public sealed class OfftakeDisputeRepository(AgriSustainContext db)
 {
     public const string Reason = "ContractDeliveryDiscrepancy";
+    internal const string ReviewAuditEntity = "OfftakeDeliveryDispute";
+    internal const string ReviewDeferredAction = "OfftakeDeliveryReviewDeferred";
 
     public IQueryable<DisputeTicket> Tickets() =>
         db.DisputeTickets.Where(x => x.DisputeReason == Reason && x.B2bcontractId != null);
@@ -54,6 +56,12 @@ public sealed class OfftakeDisputeRepository(AgriSustainContext db)
                 && (a.Action == "Discrepancy" || a.Action == OfftakeDisputeService.MessageAction
                     || a.Action == OfftakeDisputeConversation.ReferralAction || a.Action == OfftakeDisputeConversation.DecisionAction))
             .OrderBy(a => a.OccurredAt).ThenBy(a => a.AuditLogId).ToListAsync(ct);
+
+    public Task<AuditLog?> LatestReviewNoteAsync(long ticketId, CancellationToken ct) =>
+        db.AuditLogs.AsNoTracking()
+            .Where(log => log.EntityType == ReviewAuditEntity && log.EntityId == ticketId
+                && log.Action == ReviewDeferredAction)
+            .OrderByDescending(log => log.AuditLogId).FirstOrDefaultAsync(ct);
 
     public Task<List<long>> ReviewersAsync(CancellationToken ct) =>
         db.Users.Where(u => u.Status == "Active" && OfftakeReviewRepository.SupportRoles.Contains(u.Role))

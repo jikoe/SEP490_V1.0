@@ -7,6 +7,8 @@ const endpoint = "/support/offtake-delivery-disputes";
 const filters = byId("dsp-filters");
 const evidenceForm = byId("dsp-request");
 const decision = byId("dsp-decision");
+const reviewForm = byId("dsp-review-note");
+const findings = ["Farmer", "WholesaleBuyer"];
 const dialog = byId("dsp-confirm");
 const output = byId("dsp-notice");
 let current, draft, pending;
@@ -31,7 +33,10 @@ const partyField = evidenceForm.elements.party;
 partyField.add(new Option(msg.select, ""));
 for (const key of ["Farmer", "WholesaleBuyer", "Both"]) partyField.add(new Option(party(key), key));
 decision.elements.finding.add(new Option(msg.select, ""));
-for (const [key, value] of Object.entries(workflow.deliveryFinding)) decision.elements.finding.add(new Option(value, key));
+for (const key of findings) decision.elements.finding.add(new Option(workflow.deliveryFinding[key], key));
+byId("dsp-review-title").textContent = msg.furtherReview;
+byId("dsp-review-label").textContent = msg.furtherReviewReason;
+byId("dsp-review-save").textContent = msg.saveFurtherReview;
 
 async function list(next = 1) {
   pending?.abort();
@@ -79,7 +84,12 @@ function render(data, retainInput) {
     [group.dataset.item, [...group.querySelectorAll("input")].map(input => input.value)])) : new Map();
   if (!retainInput) decision.reset();
   evidenceForm.reset();
-  evidenceForm.elements.deadline.value = new Date(Date.now() + 55 * 60 * 60 * 1000).toISOString().slice(0,16);
+  evidenceForm.elements.deadline.value = msg.requestWindow;
+  reviewForm.hidden = !data.canDecide;
+  reviewForm.elements.reason.value = data.reviewNote?.reason ?? "";
+  byId("dsp-review-status").hidden = !data.reviewNote;
+  byId("dsp-review-status").textContent = data.reviewNote
+    ? label(data.status) + " · " + localTime(data.reviewNote.at) : "";
   byId("dsp-list").hidden = true;
   byId("dsp-detail").hidden = false;
   byId("dsp-take").hidden = !data.canTake;
@@ -96,9 +106,11 @@ function render(data, retainInput) {
   byId("dsp-files").innerHTML = data.evidence.map((item, index) =>
     '<p><button class="cs-btn" type="button" data-evidence="' + esc(item.id) + '">' + esc(workflow.evidenceFile) +
     " " + (index + 1) + "</button> " + esc(party(item.party) + " · " + localTime(item.at)) + "</p>").join("");
-  byId("dsp-requests").innerHTML = data.requests.map(r => fact(party(r.party),
-    (r.respondedAt ? msg.answered : Date.parse(r.dueAt) <= Date.now() ? msg.expired : msg.requested)
-    + " · " + localTime(r.dueAt) + " · " + r.instructions)).join("");
+  byId("dsp-requests").innerHTML = data.requests.map(r =>
+    fact(party(r.party), workflow.requestStatus[r.status] ?? label(r.status))
+      + fact(workflow.caseRequestInstructions, r.instructions)
+      + fact(workflow.caseRequestSentAt, localTime(r.requestedAt))
+      + fact(workflow.caseDeadline, localTime(r.dueAt))).join("");
   byId("dsp-original").innerHTML = data.lots.map(i => row([i.batch, qty(i.shipped, i.unit),
     qty(i.received, i.unit), qty(i.accepted, i.unit)])).join("");
   byId("dsp-lots").innerHTML = data.lots.map(i => {
@@ -109,10 +121,10 @@ function render(data, retainInput) {
   showDecisionError(data.canRequest && !data.canDecide ? msg.waiting : "");
   byId("dsp-result").hidden = !data.result;
   byId("dsp-result-text").innerHTML = !data.result ? "" :
-    fact("Kết luận", workflow.deliveryFinding[data.result.finding]) + fact("Lý do", data.result.reason)
+    fact(workflow.caseFinding, workflow.deliveryFinding[data.result.finding]) + fact(workflow.caseDecisionReason, data.result.reason)
     + data.lots.map(i => fact(i.batch, msg.verified + " " + qty(i.finalReceived,i.unit)
       + " · " + msg.accepted + " " + qty(i.finalAccepted,i.unit))).join("")
-    + fact(msg.reviewer, data.result.reviewer) + fact("Thời điểm", localTime(data.result.decidedAt))
+    + fact(msg.reviewer, data.result.reviewer) + fact(workflow.caseDecidedAt, localTime(data.result.decidedAt))
     + fact(msg.remaining, qty(data.result.remaining, data.lots[0]?.unit));
 }
 
@@ -137,7 +149,7 @@ async function submitAction(path, body, button, retainInput = false) {
     if (path === "/decision") showDecisionError(error.message);
     else showNotice(output, error.message);
   } finally {
-    button.disabled = button.form === decision && !current?.canDecide;
+    button.disabled = (button.form === decision || button.form === reviewForm) && !current?.canDecide;
   }
 }
 
@@ -150,26 +162,29 @@ byId("dsp-take").onclick = event => submitAction("/take", undefined, event.curre
 evidenceForm.onsubmit = event => {
   event.preventDefault();
   const data = new FormData(evidenceForm);
-  const deadline = new Date(data.get("deadline") + ":00+07:00");
-  if (!Number.isFinite(deadline.getTime()) || deadline <= Date.now()) {
-    showNotice(output, msg.invalidDeadline);
+  void submitAction("/evidence-requests", {
+    party: data.get("party"), note: data.get("note"),
+  }, event.submitter, true);
+};
+reviewForm.onsubmit = event => {
+  event.preventDefault();
+  const reason = reviewForm.elements.reason.value.trim();
+  if (!reason) {
+    showNotice(output, msg.invalidReviewNote);
     return;
   }
-  void submitAction("/evidence-requests", {
-    party: data.get("party"), note: data.get("note"), deadline: deadline.toISOString(),
-  }, event.submitter, true);
+  void submitAction("/review-note", { reason, version: current.version }, event.submitter, true);
 };
 decision.onsubmit = event => {
   event.preventDefault();
   const data = new FormData(decision);
   const finding = data.get("finding"), reason = String(data.get("reason") ?? "").trim();
-  if (!finding || !reason) { showDecisionError(msg.invalidDecision); return; }
+  if (!findings.includes(finding) || !reason) { showDecisionError(msg.invalidDecision); return; }
   const rows = [...byId("dsp-lots").querySelectorAll("[data-item]")];
-  const lots = rows.map((group,i) => {
-    const [received, accepted] = [...group.querySelectorAll("input")];
-    return { itemId:Number(group.dataset.item), received:finding === "Unchanged" ? current.lots[i].received : received.valueAsNumber,
-      accepted:finding === "Unchanged" ? current.lots[i].accepted : accepted.valueAsNumber,
-      valid:finding === "Unchanged" ? current.lots[i].received != null && current.lots[i].accepted != null : received.validity.valid && accepted.validity.valid };
+  const lots = rows.map(group => {
+    const [received, accepted] = group.querySelectorAll("input");
+    return { itemId:Number(group.dataset.item), received:received.valueAsNumber, accepted:accepted.valueAsNumber,
+      valid:received.validity.valid && accepted.validity.valid };
   });
   if (!lots.length || lots.some(item => !item.valid || item.accepted > item.received)) { showDecisionError(msg.invalidQuantity); return; }
   draft = { finding, reason, version:current.version, lots:lots.map(({valid,...lot}) => lot) };

@@ -300,6 +300,18 @@
                 <ol class="history" id="case-conversation"></ol>
                 <p id="case-conversation-empty" class="muted" hidden></p>
               </section>
+              <section class="summary" id="case-evidence-requests" aria-labelledby="case-evidence-requests-title" hidden>
+                <h3 id="case-evidence-requests-title"></h3>
+                <div id="case-evidence-request-list"></div>
+              </section>
+              <section class="summary" id="case-decision-result" aria-labelledby="case-decision-title" hidden>
+                <h3 id="case-decision-title"></h3>
+                <dl id="case-decision-detail" class="kv"></dl>
+                <table>
+                  <thead><tr><th id="case-lot-title"></th><th id="case-verified-title"></th><th id="case-final-title"></th></tr></thead>
+                  <tbody id="case-decision-lots"></tbody>
+                </table>
+              </section>
               <form id="discrepancyForm" novalidate>
                 <div class="grid two">
                   <div class="field" id="case-action-field">
