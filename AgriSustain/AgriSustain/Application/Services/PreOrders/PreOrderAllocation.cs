@@ -24,6 +24,36 @@ public static class PreOrderAllocation
 
     public sealed record Decision(Order Order, OrderItem Item, decimal Allocated, decimal Shortfall, Outcome Outcome);
 
+    /// <summary>Quantity already reserved for the item (kept for the customer by a "deliver later" proposal).</summary>
+    public static decimal Allocated(OrderItem item) =>
+        item.OrderItemBatchAllocations.Where(x => x.AllocationStatus == "Reserved").Sum(x => x.AllocatedQuantity);
+
+    /// <summary>Quantity the pre-order still needs from the harvest.</summary>
+    public static decimal Need(OrderItem item) => Math.Max(0, item.Quantity - Allocated(item));
+
+    /// <summary>
+    /// Gives back what was kept for the item (a cancelled pre-order): to the campaign's hold while it holds stock,
+    /// otherwise to ordinary stock.
+    /// </summary>
+    public static void Unreserve(OrderItem item, PreOrderCampaign campaign, DateTime nowUtc)
+    {
+        foreach (var allocation in item.OrderItemBatchAllocations.Where(x => x.AllocationStatus == "Reserved"))
+        {
+            var batch = allocation.HarvestBatch;
+            batch.ReservedQuantity = Math.Max(0, batch.ReservedQuantity - allocation.AllocatedQuantity);
+            if (PreOrderRules.HoldsStock(campaign) && batch.PreOrderCampaignId == campaign.PreOrderCampaignId)
+            {
+                batch.PreOrderHeldQuantity += allocation.AllocatedQuantity;
+            }
+            else
+            {
+                batch.AvailableQuantity += allocation.AllocatedQuantity;
+            }
+            allocation.AllocationStatus = "Released";
+            allocation.ReleasedAt = nowUtc;
+        }
+    }
+
     /// <summary>Paid pre-orders still waiting, in payment order (then order id).</summary>
     public static IReadOnlyList<(Order Order, OrderItem Item)> Queue(IEnumerable<Order> orders) =>
         orders.Where(x => x.OrderStatus == PreOrderRules.AwaitingHarvest)
@@ -48,7 +78,7 @@ public static class PreOrderAllocation
         var stopped = false;
         foreach (var (order, item) in queue)
         {
-            var need = item.Quantity;
+            var need = Need(item);
             if (!stopped && left >= need)
             {
                 decisions.Add(new Decision(order, item, need, 0, Outcome.Full));
@@ -63,6 +93,11 @@ public static class PreOrderAllocation
             {
                 decisions.Add(new Decision(order, item, left, need - left, Outcome.Partial));
                 left = 0;
+            }
+            else if (Allocated(item) > 0)
+            {
+                // Part of it was already kept for the customer (deliver-later proposal): deliver that part.
+                decisions.Add(new Decision(order, item, 0, need, Outcome.Partial));
             }
             else
             {

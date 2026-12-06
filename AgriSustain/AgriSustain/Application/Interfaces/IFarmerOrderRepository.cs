@@ -62,4 +62,7 @@ public interface IFarmerOrderRepository
         GetOwnedAsync(actorId, id, ct);
     Task SaveFulfillmentAsync(SellerOrder order, IUnitOfWork unitOfWork, CancellationToken ct) =>
         unitOfWork.CommitAsync(ct);
+
+    /// <summary>UC-RC-09: loads the pre-order campaign of each pre-order item of the seller order (navigation fix-up).</summary>
+    Task LoadPreOrderCampaignsAsync(SellerOrder order, CancellationToken ct) => Task.CompletedTask;
 }

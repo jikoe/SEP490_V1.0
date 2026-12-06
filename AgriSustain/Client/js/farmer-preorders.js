@@ -3,7 +3,7 @@
   const BASE = '/farmer/preorder-campaigns';
   const GROUPS = [
     ['', 'Tất cả'], ['AwaitingPayment', 'Chờ thanh toán'], ['AwaitingHarvest', 'Chờ thu hoạch'],
-    ['Processing', 'Đang xử lý'], ['Done', 'Hoàn tất'], ['Cancelled', 'Đã hủy']
+    ['Processing', 'Đang xử lý'], ['Done', 'Hoàn tất'], ['Cancelled', 'Đã hủy'], ['CancelRequested', 'Khách yêu cầu hủy']
   ];
   const COLORS = {
     AwaitingPayment: ['#fbf3dc', '#8b6b26'], AwaitingHarvest: ['#fff3e0', '#9a5b00'],
@@ -36,7 +36,12 @@
     return `<span class="po-badge" style="background:${c[0]}; color:${c[1]};">● ${esc(label)}</span>`;
   }
 
+  const asked = (row) => row.cancelRequestStatus === 'Requested' && row.group === 'Processing';
+
   function action(row) {
+    if (asked(row)) {
+      return `<a class="po-link" style="color:#b3261e; font-weight:600;" href="orders.html?sellerOrderId=${encodeURIComponent(row.sellerOrderId)}">Xử lý yêu cầu hủy →</a>`;
+    }
     if (row.group === 'Processing' || row.group === 'Done') {
       return `<a class="po-link" href="orders.html" title="Tìm theo mã ${esc(row.sellerOrderCode)}">Xử lý đơn →</a>`;
     }
@@ -47,7 +52,7 @@
   }
 
   function renderTabs(counts) {
-    const total = Object.values(counts || {}).reduce((a, b) => a + b, 0);
+    const total = Object.entries(counts || {}).filter(([k]) => k !== 'CancelRequested').reduce((a, [, b]) => a + b, 0);
     document.getElementById('group-tabs').innerHTML = GROUPS.map(([key, label]) =>
       `<button type="button" data-group="${key}" class="${state.group === key ? 'active' : ''}">${esc(label)}<b>${key ? (counts?.[key] || 0) : total}</b></button>`).join('');
   }
@@ -82,7 +87,7 @@
       ? '<p class="muted" style="padding:20px;">Chưa có đơn đặt trước nào phù hợp.</p>'
       : `<div class="table-wrap" style="min-height:0;"><table class="po-table"><thead><tr>
         <th>Mã đơn</th><th>Khách hàng</th><th>Sản phẩm / chiến dịch</th><th class="nw">Số lượng</th><th class="nw">Thành tiền</th><th>Đặt / thanh toán</th><th>Khung giao</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-        ${items.map((r) => `<tr>
+        ${items.map((r) => `<tr${asked(r) ? ' style="background:#fff8ec;"' : ''}>
           <td class="nw"><strong title="${esc(r.sellerOrderCode)}">${esc(shortCode(r.sellerOrderCode))}</strong></td>
           <td class="nw">${esc(r.customerName)}</td>
           <td class="po-wide"><strong>${esc(r.productName)}</strong><div class="acc-hint" title="${esc(r.campaignName)}">${esc(r.campaignName)}</div></td>
@@ -90,7 +95,7 @@
           <td class="nw">${Utils.formatVND(r.amount)}</td>
           <td class="nw">${when(r.orderDate)}<div class="acc-hint">${r.paidAt ? `Đã trả ${when(r.paidAt)}` : 'Chưa thanh toán'}</div></td>
           <td class="nw">${r.deliveryFrom ? `${day(r.deliveryFrom)}<div class="acc-hint">đến ${day(r.deliveryTo)}</div>` : '—'}</td>
-          <td class="nw">${badge(r.group)}${r.queuePosition ? `<div class="acc-hint">Thứ tự giao #${r.queuePosition}</div>` : ''}</td>
+          <td class="nw">${badge(r.group)}${r.queuePosition ? `<div class="acc-hint">Thứ tự giao #${r.queuePosition}</div>` : ''}${r.group === 'AwaitingHarvest' && r.deliveryTo && String(r.deliveryTo).slice(0, 10) < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) ? '<div class="acc-hint" style="color:#ad3b2b; font-weight:600;">Đơn bị trễ</div>' : ''}${asked(r) ? '<div><span class="po-badge" style="background:#fbf3dc; color:#8b6b26; margin-top:4px;">● Khách yêu cầu hủy</span></div>' : ''}</td>
           <td class="nw">${action(r)}</td></tr>`).join('')}</tbody></table></div>`;
     const pages = Math.max(1, Math.ceil((page.total || 0) / state.pageSize));
     document.getElementById('pager').innerHTML = `<span class="muted">Trang ${state.page}/${pages} · ${page.total || 0} đơn</span>

@@ -501,4 +501,12 @@ public sealed class OrderRepository(
             )
             .Select(user => user.UserId)
             .ToListAsync(ct);
+
+    /// <summary>UC-RC-09: tracked reservations get their campaign (and its product) through navigation fix-up.</summary>
+    public Task LoadPreOrderCampaignsAsync(SellerOrder order, CancellationToken ct) =>
+        context
+            .PreOrderReservations.Where(x => x.OrderItem.SellerOrderId == order.SellerOrderId)
+            .Include(x => x.PreOrderCampaign)
+            .ThenInclude(x => x.Product)
+            .LoadAsync(ct);
 }

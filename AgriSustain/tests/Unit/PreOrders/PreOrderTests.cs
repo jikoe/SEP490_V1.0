@@ -13,7 +13,7 @@ public sealed class PreOrderRulesTests
     {
         Status = status, StartDate = new DateTime(2026, 12, 1), EndDate = new DateTime(2026, 12, 31),
         TargetYield = 100m, CommittedYield = 20m, DeliveryFrom = new DateOnly(2027, 1, 25),
-        DeliveryTo = new DateOnly(2027, 2, 5)
+        DeliveryTo = new DateOnly(2027, 1, 27)
     };
 
     [Theory(DisplayName = "[BR-PRE-01] Campaign status follows the start and cut-off days (JOB-14)")]
@@ -57,8 +57,8 @@ public sealed class PreOrderRulesTests
     [InlineData("2026-12-31", false, 100)]   // up to the cut-off day
     [InlineData("2027-01-01", false, 90)]    // after the cut-off day
     [InlineData("2027-01-01", true, 100)]    // delivery rescheduled after the pre-order
-    [InlineData("2027-02-12", false, 90)]    // 7 days after delivery-to is still 90%
-    [InlineData("2027-02-13", false, 100)]   // later than 7 days after delivery-to
+    [InlineData("2027-01-27", false, 90)]    // last day of the delivery window is still 90%
+    [InlineData("2027-01-28", false, 100)]   // late (after delivery-to): 100%
     public void RefundPercent_ByRule(string today, bool rescheduled, int expected)
     {
         var campaign = Campaign();
@@ -133,7 +133,7 @@ public sealed class PreOrderRulesTests
     {
         var today = new DateOnly(2026, 12, 4);
         var errors = PreOrderRules.ValidateTerms("Xoài Tết", 50_000m, 10m, 20m, today, today.AddDays(10),
-            today.AddDays(20), today.AddDays(25), today.AddDays(30), today, false);
+            today.AddDays(20), today.AddDays(25), today.AddDays(27), today, false);
 
         Assert.Equal("maxPerCustomer", Assert.Single(errors.Keys));
     }
@@ -408,7 +408,7 @@ public sealed class FarmerPreOrderCampaignServiceTests
     private static PreOrderCampaignSaveRequest Request(decimal target = 400m, bool open = true,
         DateOnly? start = null, decimal price = 50_000m) =>
         new("Xoài Tết 2027", 20, 40, price, target, 10m, start ?? PreOrderWorld.Today, new DateOnly(2026, 12, 31),
-            new DateOnly(2027, 1, 25), new DateOnly(2027, 2, 5), open, null);
+            new DateOnly(2027, 1, 25), new DateOnly(2027, 1, 27), open, null);
 
     [Fact(DisplayName = "[UC-FAR-05 MSG197] Opening a campaign that starts today makes it Active")]
     public async Task Save_OpenToday_Active()
@@ -539,16 +539,16 @@ public sealed class FarmerPreOrderCampaignServiceTests
     {
         _world.Campaign.Status = PreOrderRules.Active;
         await _world.PaidPreOrderAsync(4m);
-        var request = new PreOrderRescheduleRequest(new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 15),
+        var request = new PreOrderRescheduleRequest(new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 3),
             "Mưa lớn kéo dài làm xoài chín muộn hơn dự kiến.", null);
 
         var first = await _world.Farmer().RescheduleAsync(100, request, default);
-        var second = await _world.Farmer().RescheduleAsync(100, request with { DeliveryTo = new DateOnly(2027, 2, 20) },
+        var second = await _world.Farmer().RescheduleAsync(100, request with { DeliveryTo = new DateOnly(2027, 2, 4) },
             default);
 
         Assert.StartsWith("MSG201", first.Value!.Message);
         Assert.Equal(1, first.Value.AffectedOrders);
-        Assert.Equal(new DateOnly(2027, 2, 15), _world.Campaign.DeliveryTo);
+        Assert.Equal(new DateOnly(2027, 2, 3), _world.Campaign.DeliveryTo);
         Assert.Contains(_world.Store.Notifications, x => x.UserId == PreOrderWorld.BuyerId && x.DeliveryChannel == "Email");
         Assert.Equal("MSG202", second.Error?.Code);
     }
@@ -762,7 +762,7 @@ public sealed class PreOrderAllocationTests
     public async Task Lifecycle_Late_NotifiedOnce()
     {
         var order = await _world.PaidPreOrderAsync(4m);
-        _world.Clock.Now = new DateTimeOffset(2027, 2, 6, 3, 0, 0, TimeSpan.Zero);
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 28, 3, 0, 0, TimeSpan.Zero);
         var service = new PreOrderLifecycleService(_world.Store, _world.UnitOfWork, _world.Clock);
 
         await service.RunAsync(default);
@@ -1051,5 +1051,301 @@ public sealed class PreOrderAllocateOrderTests
         var preview = (await _world.Farmer().AllocationPreviewAsync(100, default)).Value!;
 
         Assert.Equal([(second.OrderId, 1), (first.OrderId, 2)], preview.Queue!.Select(x => (x.OrderId, x.Position)));
+    }
+}
+
+/// <summary>UC-FAR-05 / UC-RC-09 late pre-orders: keep for the order, late choices, late-delivery proposal, settlement.</summary>
+public sealed class PreOrderLateTests
+{
+    private readonly PreOrderWorld _world = new();
+    private static readonly DateTimeOffset LateDay = new(2027, 1, 28, 3, 0, 0, TimeSpan.Zero);   // day after Giao đến (27/01)
+    private static readonly DateOnly Promised = new(2027, 1, 29);
+
+    private HarvestBatch HeldBatch(decimal quantity, long id = 900, DateOnly? expires = null)
+    {
+        var batch = new HarvestBatch
+        {
+            HarvestBatchId = id, ProductId = 20, CropSeasonId = 40, BatchCode = $"B{id}", Status = "Available",
+            ActualHarvestDate = new DateOnly(2026, 12, 1), StockEnteredAt = PreOrderWorld.T0.UtcDateTime.AddDays(-1),
+            HarvestYield = quantity, AvailableQuantity = quantity, ExpirationDate = expires
+        };
+        _world.Store.Batches.Add(batch);
+        new PreOrderStockHold(_world.Store).HoldAsync(batch, default).GetAwaiter().GetResult();
+        return batch;
+    }
+
+    private async Task<(Order First, Order Second)> TwoPaidAsync()
+    {
+        var first = await _world.PaidPreOrderAsync(4m);
+        var second = await _world.PaidPreOrderAsync(3m);
+        _world.Campaign.Status = PreOrderRules.Closed;
+        return (first, second);
+    }
+
+    /// <summary>Two paid pre-orders (4 then 3), 3 kept for the first inside the window, then the day after Giao đến.</summary>
+    private async Task<(Order First, Order Second, HarvestBatch Batch)> KeptThenLateAsync()
+    {
+        var (first, second) = await TwoPaidAsync();
+        var batch = HeldBatch(3m);
+        var keep = await _world.Farmer().KeepAsync(100, first.OrderId, new PreOrderKeepRequest(null), default);
+        Assert.True(keep.IsSuccess, keep.Error?.Message);
+        _world.Clock.Now = LateDay;
+        return (first, second, batch);
+    }
+
+    private async Task<(Order First, Order Second, HarvestBatch Batch)> ProposedAsync()
+    {
+        var (first, second, batch) = await KeptThenLateAsync();
+        var result = await _world.Farmer().ProposeAsync(100, first.OrderId,
+            new PreOrderProposeRequest(Promised, "Mưa lớn, dâu chín chậm", null), default);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        return (first, second, batch);
+    }
+
+    private PreOrderLifecycleService Job() => new(_world.Store, _world.UnitOfWork, _world.Clock);
+    private static PreOrderProposalReplyRequest Reply(string choice) => new(choice);
+    private static OrderItem Item(Order order) => order.SellerOrders.Single().OrderItems.Single();
+
+    [Fact(DisplayName = "[BR-PRE-07] The delivery window is at most 3 days")]
+    public async Task Window_MaxThreeDays()
+    {
+        _world.Campaign.Status = PreOrderRules.Cancelled;
+        var request = new PreOrderCampaignSaveRequest("Xoài Tết 2027", 20, 40, 50_000m, 400m, 10m, PreOrderWorld.Today,
+            new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 25), new DateOnly(2027, 1, 28), true, null);
+
+        var result = await _world.Farmer().SaveAsync(null, request, default);
+
+        Assert.Contains("deliveryTo", result.Error!.Fields!.Keys);
+    }
+
+    [Theory(DisplayName = "[BR-PRE-09] A batch is fresh enough when it still has 5 days after 2 days of delivery")]
+    [InlineData("2027-02-03", true)]
+    [InlineData("2027-02-02", false)]
+    public void FreshEnough_Rule(string expires, bool fresh)
+    {
+        var batch = new HarvestBatch { ExpirationDate = DateOnly.Parse(expires) };
+
+        Assert.Equal(fresh, PreOrderRules.FreshEnough(batch, new DateOnly(2027, 1, 27)));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Keep for the order inside the window: no notice; the rest is allocated later, one shipment")]
+    public async Task Keep_ThenAllocateRest()
+    {
+        var (first, _) = await TwoPaidAsync();
+        var batch = HeldBatch(3m);
+        var notices = _world.Store.Notifications.Count;
+
+        var keep = await _world.Farmer().KeepAsync(100, first.OrderId, new PreOrderKeepRequest(null), default);
+        HeldBatch(1m, 901);
+        var allocate = await _world.Farmer().AllocateOrderAsync(100, first.OrderId, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.True(keep.IsSuccess, keep.Error?.Message);
+        Assert.True(allocate.IsSuccess, allocate.Error?.Message);
+        Assert.Equal(notices + 2, _world.Store.Notifications.Count);   // only the "ready to ship" notice (in-app + email)
+        Assert.Equal((4m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
+        Assert.Equal((0m, 3m), (batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-09] A batch that would arrive with less than 5 days of shelf life is not kept")]
+    public async Task Keep_StaleBatch_Refused()
+    {
+        var (first, _) = await TwoPaidAsync();
+        HeldBatch(3m, expires: new DateOnly(2027, 2, 2));   // Giao đến 27/01 + 2 + 5 = 03/02
+
+        var keep = await _world.Farmer().KeepAsync(100, first.OrderId, new PreOrderKeepRequest(null), default);
+
+        Assert.Equal("KEEP_NOT_NEEDED", keep.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] A customer cancelling inside the window gives the part kept back to the hold")]
+    public async Task CancelInWindow_ReturnsKept()
+    {
+        var (first, _) = await TwoPaidAsync();
+        var batch = HeldBatch(3m);
+        await _world.Farmer().KeepAsync(100, first.OrderId, new PreOrderKeepRequest(null), default);
+
+        var result = await _world.Customer().CancelAsync(first.OrderId, new CancelPreOrderRequest(true, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((3m, 0m), (batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+    }
+
+    [Fact(DisplayName = "[JOB-15] On Giao đến the Farmer is reminded once")]
+    public async Task LastDay_FarmerReminded()
+    {
+        await TwoPaidAsync();
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 27, 3, 0, 0, TimeSpan.Zero);
+
+        await Job().RunAsync(default);
+        await Job().RunAsync(default);
+
+        Assert.Single(_world.Store.Notifications, x => x.PayloadJson == "preorder-lastday:100:20270127");
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Late: the customer may take the part kept now (shortfall refunded)")]
+    public async Task Late_TakePartial()
+    {
+        var (first, _, _) = await KeptThenLateAsync();
+        var mine = (await _world.Customer().MineAsync(default)).Value!.Single(x => x.OrderId == first.OrderId);
+
+        var reply = await _world.Customer().ReplyProposalAsync(first.OrderId, Reply(PreOrderRules.ProposalPartial), default);
+
+        Assert.Equal((true, false, 3m, 50_000m), (mine.LateChoice, mine.CanCancel, mine.KeptQuantity, mine.PartialRefund));
+        Assert.True(reply.IsSuccess, reply.Error?.Message);
+        Assert.Equal((3m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
+        Assert.Equal(50_000m, first.PaymentTransactions.Single().RefundTransactions.Single().Amount);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Late: the customer may cancel with 100% refund; nothing kept means no partial option")]
+    public async Task Late_Cancel_And_NoPartialWithoutKept()
+    {
+        var (_, second, _) = await KeptThenLateAsync();
+
+        var partial = await _world.Customer().ReplyProposalAsync(second.OrderId, Reply(PreOrderRules.ProposalPartial), default);
+        var cancel = await _world.Customer().ReplyProposalAsync(second.OrderId, Reply(PreOrderRules.ProposalCancel), default);
+
+        Assert.Equal("PROPOSAL_CLOSED", partial.Error?.Code);
+        Assert.True(cancel.IsSuccess, cancel.Error?.Message);
+        Assert.Equal(second.FinalAmount, second.PaymentTransactions.Single().RefundTransactions.Sum(x => x.Amount));
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Before the window ends there are no late choices")]
+    public async Task NotLate_NoChoices()
+    {
+        var (first, _) = await TwoPaidAsync();
+
+        var reply = await _world.Customer().ReplyProposalAsync(first.OrderId, Reply(PreOrderRules.ProposalCancel), default);
+
+        Assert.Equal("PROPOSAL_CLOSED", reply.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Late-delivery proposal: only when late, promised day up to Giao đến + 3, customer told")]
+    public async Task Propose_Rules()
+    {
+        var (first, _) = await TwoPaidAsync();
+        HeldBatch(3m);
+        var farmer = _world.Farmer();
+
+        var early = await farmer.ProposeAsync(100, first.OrderId, new PreOrderProposeRequest(Promised, null, null), default);
+        _world.Clock.Now = LateDay;
+        var tooLate = await farmer.ProposeAsync(100, first.OrderId,
+            new PreOrderProposeRequest(new DateOnly(2027, 1, 31), null, null), default);
+        var ok = await farmer.ProposeAsync(100, first.OrderId, new PreOrderProposeRequest(Promised, "Mưa lớn", null), default);
+
+        Assert.Equal(("NOT_LATE", "INVALID_DATE"), (early.Error?.Code, tooLate.Error?.Code));
+        Assert.True(ok.IsSuccess, ok.Error?.Message);
+        var reservation = Item(first).PreOrderReservation!;
+        Assert.Equal((PreOrderRules.ProposalPending, 3m), (reservation.ProposalDecision!, reservation.ProposedQuantity!.Value));
+        Assert.Contains(_world.Store.Notifications, x => x.UserId == first.BuyerUserId && x.RelatedRecordType == "PreOrder"
+            && x.Content.Contains("chậm 2 ngày") && x.Content.Contains("3/4"));
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Customer waits on the proposal: the rest is allocated later, one shipment")]
+    public async Task Proposal_Wait_ThenAllocateRest()
+    {
+        var (first, _, _) = await ProposedAsync();
+
+        var reply = await _world.Customer().ReplyProposalAsync(first.OrderId, Reply(PreOrderRules.ProposalWait), default);
+        var again = await _world.Customer().ReplyProposalAsync(first.OrderId, Reply(PreOrderRules.ProposalWait), default);
+        HeldBatch(1m, 901);
+        var allocate = await _world.Farmer().AllocateOrderAsync(100, first.OrderId, new PreOrderAllocateRequest(false, null), default);
+
+        Assert.True(reply.IsSuccess, reply.Error?.Message);
+        Assert.Equal("PROPOSAL_CLOSED", again.Error?.Code);
+        Assert.True(allocate.IsSuccess, allocate.Error?.Message);
+        Assert.Equal((4m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
+        Assert.Empty(first.PaymentTransactions.Single().RefundTransactions);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Customer cancels on the proposal: 100% refund and the part kept goes back to the hold")]
+    public async Task Proposal_Cancel()
+    {
+        var (first, _, batch) = await ProposedAsync();
+
+        var reply = await _world.Customer().ReplyProposalAsync(first.OrderId, Reply(PreOrderRules.ProposalCancel), default);
+
+        Assert.True(reply.IsSuccess, reply.Error?.Message);
+        Assert.Equal("Cancelled", first.OrderStatus);
+        Assert.Equal((3m, 0m), (batch.PreOrderHeldQuantity, batch.ReservedQuantity));
+    }
+
+    [Fact(DisplayName = "[JOB-15] No answer within 24 hours: the part kept ships, shortfall refunded")]
+    public async Task Proposal_Unanswered_Settled()
+    {
+        var (first, _, _) = await ProposedAsync();
+        _world.Clock.Now = LateDay.AddHours(PreOrderRules.ProposalReplyHours + 1);
+
+        await Job().RunAsync(default);
+
+        Assert.Equal((3m, PreOrderRules.ProposalPartial), (Item(first).Quantity, Item(first).PreOrderReservation!.ProposalDecision!));
+        Assert.Equal(PreOrderAllocation.ReadyToShip, first.SellerOrders.Single().Status);
+    }
+
+    [Fact(DisplayName = "[JOB-15] Promised day passed while waiting: the part kept ships, shortfall refunded")]
+    public async Task Proposal_PromisedPassed_Settled()
+    {
+        var (first, _, _) = await ProposedAsync();
+        await _world.Customer().ReplyProposalAsync(first.OrderId, Reply(PreOrderRules.ProposalWait), default);
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 29, 3, 0, 0, TimeSpan.Zero);
+        await Job().RunAsync(default);
+        Assert.Equal(PreOrderRules.AwaitingHarvest, first.OrderStatus);
+
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 30, 3, 0, 0, TimeSpan.Zero);
+        await Job().RunAsync(default);
+
+        Assert.Equal((3m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
+    }
+
+    [Fact(DisplayName = "[BR-PRE-08] After Giao đến + 3: part kept ships (shortfall refunded), nothing kept is cancelled 100%")]
+    public async Task HardDeadline_Settles()
+    {
+        var (first, second, _) = await KeptThenLateAsync();
+        await Job().RunAsync(default);
+        Assert.Contains(_world.Store.Notifications, x => x.PayloadJson == $"preorder-late:{second.OrderId}:InApp");
+
+        _world.Clock.Now = new DateTimeOffset(2027, 1, 31, 3, 0, 0, TimeSpan.Zero);
+        await Job().RunAsync(default);
+
+        Assert.Equal((3m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
+        Assert.Equal("Cancelled", second.OrderStatus);
+        Assert.Equal(second.FinalAmount, second.PaymentTransactions.Single().RefundTransactions.Sum(x => x.Amount));
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Open for sale stays blocked while a late pre-order waits")]
+    public async Task Release_BlockedWhileWaiting()
+    {
+        await ProposedAsync();
+
+        var result = await _world.Farmer().ReleaseStockAsync(100, new PreOrderReleaseStockRequest(null), default);
+
+        Assert.Equal("PREORDERS_WAITING", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Last harvest for the whole campaign: payment order, kept part delivered, others cancelled, hold ends")]
+    public async Task LastHarvest_Campaign()
+    {
+        var (first, second) = await TwoPaidAsync();
+        HeldBatch(3m);
+        await _world.Farmer().KeepAsync(100, first.OrderId, new PreOrderKeepRequest(null), default);
+        HeldBatch(2m, 901);
+
+        var result = await _world.Farmer().AllocateAsync(100, new PreOrderAllocateRequest(true, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal((4m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
+        Assert.Equal((1m, PreOrderAllocation.ReadyToShip), (Item(second).Quantity, second.SellerOrders.Single().Status));
+        Assert.NotNull(_world.Campaign.StockReleasedAt);
+    }
+
+    [Fact(DisplayName = "[UC-FAR-05] Last harvest on another pre-order delivers the part kept for a waiting customer")]
+    public async Task LastHarvest_ServesKeptPart()
+    {
+        var (first, second, _) = await KeptThenLateAsync();
+
+        var result = await _world.Farmer().AllocateOrderAsync(100, second.OrderId, new PreOrderAllocateRequest(true, null), default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("Cancelled", second.OrderStatus);
+        Assert.Equal((3m, PreOrderAllocation.ReadyToShip), (Item(first).Quantity, first.SellerOrders.Single().Status));
     }
 }

@@ -58,6 +58,42 @@ public static class PreOrderRules
     public const string Released = "Released";
     public const string ReservationCancelled = "Cancelled";
 
+    /// <summary>"Deliver later" proposal states (PreOrderReservation.ProposalDecision).</summary>
+    public const string ProposalPending = "Pending";
+    public const string ProposalWait = "Wait";
+    public const string ProposalPartial = "Partial";
+    public const string ProposalCancel = "Cancel";
+
+    /// <summary>A customer answers a late-delivery proposal within this many hours (fresh goods).</summary>
+    public const int ProposalReplyHours = 24;
+
+    /// <summary>BR-PRE-07: the delivery window (Giao từ – Giao đến) spans at most this many days, both ends included.</summary>
+    public const int DeliveryWindowMaxDays = 3;
+
+    /// <summary>BR-PRE-08: a pre-order not delivered this many days after Giao đến is settled by the system.</summary>
+    public const int LateHardDays = 3;
+
+    /// <summary>Delivery time assumed when checking shelf life (Goship estimate).</summary>
+    public const int ShippingDays = 2;
+
+    /// <summary>BR-PRE-09: the customer still has at least this many days of shelf life when the goods arrive.</summary>
+    public const int MinShelfDaysOnArrival = 5;
+
+    /// <summary>Delivery window length in days, both ends included.</summary>
+    public static int WindowDays(DateOnly from, DateOnly to) => to.DayNumber - from.DayNumber + 1;
+
+    /// <summary>The pre-order is late from the day after Giao đến (customer may cancel 100% or take the part kept).</summary>
+    public static bool IsLate(PreOrderCampaign campaign, DateOnly today) =>
+        campaign.DeliveryTo is DateOnly to && today > to;
+
+    /// <summary>Last day the Farmer may still complete a late pre-order (Giao đến + 3).</summary>
+    public static DateOnly? HardDeadline(PreOrderCampaign campaign) => campaign.DeliveryTo?.AddDays(LateHardDays);
+
+    /// <summary>BR-PRE-09: a batch shipped on <paramref name="shipDate"/> arrives with enough shelf life left.</summary>
+    public static bool FreshEnough(HarvestBatch batch, DateOnly shipDate) =>
+        batch.ExpirationDate is not DateOnly expires
+        || expires >= shipDate.AddDays(ShippingDays + MinShelfDaysOnArrival);
+
     /// <summary>
     /// A campaign keeps the harvest of its season for the pre-orders (off the marketplace) from Upcoming until the
     /// Farmer opens it for ordinary sale, the campaign is cancelled or it is completed.
@@ -153,6 +189,10 @@ public static class PreOrderRules
         {
             Add("deliveryTo", msg199);
         }
+        else if (WindowDays(deliveryFrom, deliveryTo) > DeliveryWindowMaxDays)
+        {
+            Add("deliveryTo", $"Khung giao tối đa {DeliveryWindowMaxDays} ngày (ví dụ 08/12 – 10/12).");
+        }
         return errors;
     }
 
@@ -167,13 +207,13 @@ public static class PreOrderRules
     /// <summary>
     /// Refund percent of the goods value when the customer cancels while Awaiting Harvest (BR-PRE-05): 100% when the
     /// campaign was cancelled, when the delivery was rescheduled after the pre-order was placed, when the pre-order is
-    /// still not dispatched 7 days after the delivery-to day, or before the cut-off day ends; otherwise 90%.
+    /// late (after the delivery-to day), or before the cut-off day ends; otherwise 90%.
     /// </summary>
     public static int RefundPercent(PreOrderCampaign campaign, DateTime orderDateUtc, DateOnly today)
     {
         if (campaign.Status == Cancelled
             || campaign.RescheduledAt is DateTime rescheduled && rescheduled > orderDateUtc
-            || campaign.DeliveryTo is DateOnly to && today > to.AddDays(7)
+            || IsLate(campaign, today)
             || today <= CutOffDay(campaign))
         {
             return 100;

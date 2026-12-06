@@ -80,6 +80,9 @@ public interface IPreOrderRepository
     Task<PreOrderCampaign?> StockHoldCampaignAsync(long productId, long cropSeasonId,
         CancellationToken cancellationToken);
 
+    /// <summary>Tracked paid pre-orders still Awaiting Harvest whose last delivery day (Giao đến) is today.</summary>
+    Task<IReadOnlyList<Order>> DueTodayPreOrdersAsync(DateOnly today, CancellationToken cancellationToken);
+
     /// <summary>Tracked harvest batches with a quantity still kept for the campaign's pre-orders.</summary>
     Task<IReadOnlyList<HarvestBatch>> HeldBatchesAsync(long campaignId, CancellationToken cancellationToken);
 

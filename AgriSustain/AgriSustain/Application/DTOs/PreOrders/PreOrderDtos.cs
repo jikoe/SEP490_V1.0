@@ -43,7 +43,22 @@ public sealed record PreOrderAllocationPreview(decimal AvailableQuantity, decima
 
 /// <summary>A paid pre-order waiting for harvest, earliest payment first (Position 1).</summary>
 public sealed record PreOrderQueueRow(long OrderId, string OrderCode, string CustomerName, decimal Quantity,
-    DateTime? PaidAt, int Position);
+    DateTime? PaidAt, int Position, decimal Kept = 0, decimal Need = 0, string? Proposal = null,
+    DateOnly? ProposalDate = null, DateTime? ReplyBy = null, bool Late = false, DateOnly? HardDeadline = null);
+
+/// <summary>Keep what is in stock for a pre-order inside the delivery window (no notice to the customer).</summary>
+public sealed record PreOrderKeepRequest(string? Version);
+
+/// <summary>Late-delivery proposal: keep what is in stock and promise the whole quantity on DeliveryDate (≤ Giao đến + 3).</summary>
+public sealed record PreOrderProposeRequest(DateOnly DeliveryDate, string? Note, string? Version);
+
+/// <summary>Customer's choice on a late pre-order: Wait (only on a proposal), Partial (take the part kept, shortfall
+/// refunded) or Cancel (100% refund).</summary>
+public sealed record PreOrderProposalReplyRequest(string Choice);
+
+/// <summary>The farm's "deliver later" proposal as the customer sees it.</summary>
+public sealed record MyPreOrderProposal(decimal KeptQuantity, decimal OrderedQuantity, DateOnly DeliveryDate,
+    string? Note, string Decision, DateTime ReplyBy, decimal PartialRefund);
 
 public sealed record PreOrderCampaignQuery(string? Keyword, string? Status, long? ProductId, int Page = 1,
     int PageSize = 10);
@@ -102,7 +117,7 @@ public sealed record FarmerPreOrderQuery(string? Keyword, string? Group, long? C
 public sealed record FarmerPreOrderRow(long OrderId, string OrderCode, long SellerOrderId, string SellerOrderCode,
     long CampaignId, string CampaignName, string ProductName, string Unit, string CustomerName, decimal Quantity,
     decimal Amount, DateTime OrderDate, DateTime? PaidAt, string Status, string Group, DateOnly? DeliveryFrom,
-    DateOnly? DeliveryTo, int? QueuePosition = null);
+    DateOnly? DeliveryTo, int? QueuePosition = null, string? CancelRequestStatus = null);
 
 public sealed record FarmerPreOrderPage(IReadOnlyList<FarmerPreOrderRow> Items, int Total, int Page, int PageSize,
     IReadOnlyDictionary<string, int> Counts);
@@ -180,7 +195,13 @@ public sealed record MyPreOrderDto(
     bool CanCancel,
     int RefundPercent,
     decimal RefundAmount,
-    DateTimeOffset? PaymentExpiresAt);
+    DateTimeOffset? PaymentExpiresAt,
+    MyPreOrderProposal? Proposal = null,
+    decimal KeptQuantity = 0,
+    bool LateChoice = false,
+    DateOnly? HardDeadline = null,
+    decimal PartialRefund = 0,
+    string? CancelRequestStatus = null);
 
 public sealed record PreOrderCancelResult(string Message, long OrderId, decimal RefundAmount, int RefundPercent,
     decimal Compensation);

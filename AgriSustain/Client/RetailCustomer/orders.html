@@ -386,7 +386,7 @@
         return `<button type="button" ${red} onclick="openCancel(${Number(unpaid.sellerOrderId)}, 'Unpaid', '${esc(d.orderCode)}')">✕ Hủy đơn hàng</button>`;
       }
       const single = parts.length === 1;
-      return parts.filter((so) => so.cancelMode === 'Cancel' || so.cancelMode === 'Request').map((so) => {
+      return parts.filter((so) => ['Cancel', 'Request', 'PreOrderRequest'].includes(so.cancelMode)).map((so) => {
         const label = so.cancelMode === 'Cancel'
           ? (single ? 'Hủy đơn hàng' : `Hủy phần của ${so.farmName}`)
           : (single ? 'Yêu cầu hủy đơn' : `Yêu cầu hủy phần của ${so.farmName}`);
@@ -409,10 +409,12 @@
       const note = {
         Unpaid: 'Đơn chưa thanh toán sẽ bị hủy ngay. <strong>Nếu bạn đã chuyển khoản, đừng hủy</strong> mà chờ hệ thống xác nhận.',
         Cancel: 'Nông trại chưa xác nhận đơn nên phần đơn này được hủy ngay. Tiền của phần này được hoàn 100% về tài khoản ngân hàng đã lưu (bộ phận Tài chính xử lý).',
-        Request: 'Nông trại đã xác nhận và đang chuẩn bị hàng, nên cần nông trại đồng ý. Nếu đồng ý, bạn được hoàn 100%; nếu nông trại đã giao hàng cho đơn vị vận chuyển thì yêu cầu không còn hiệu lực.'
+        Request: 'Nông trại đã xác nhận và đang chuẩn bị hàng, nên cần nông trại đồng ý. Nếu đồng ý, bạn được hoàn 100%; nếu nông trại đã giao hàng cho đơn vị vận chuyển thì yêu cầu không còn hiệu lực.',
+        PreOrderRequest: 'Đơn đặt trước đã được phân bổ hàng và đang chờ giao, nên cần nông trại đồng ý. Nếu đồng ý, bạn được hoàn <strong>90% tiền hàng và toàn bộ phí giao</strong> (10% tiền hàng bồi hoàn cho nông trại; hoàn 100% nếu đơn đã trễ khung giao hoặc chiến dịch đã dời lịch). Nếu nông trại đã giao hàng cho đơn vị vận chuyển thì yêu cầu không còn hiệu lực.'
       }[mode];
+      const asking = mode === 'Request' || mode === 'PreOrderRequest';
       dialog.innerHTML = `<form method="dialog" id="cancel-form" style="margin:0;">
-        <header style="padding:16px 20px; border-bottom:1px solid #e3e8e2;"><h3 style="margin:0; font-size:17px;">${mode === 'Request' ? 'Yêu cầu hủy' : 'Hủy'} đơn ${esc(code)}</h3></header>
+        <header style="padding:16px 20px; border-bottom:1px solid #e3e8e2;"><h3 style="margin:0; font-size:17px;">${asking ? 'Yêu cầu hủy' : 'Hủy'} đơn ${esc(code)}</h3></header>
         <div style="padding:16px 20px; font-size:13px;">
           <p style="margin-top:0; background:#fff8ec; border-radius:8px; padding:8px 12px; color:#7a4c00;">${note}</p>
           <label style="display:block; margin-bottom:6px; font-weight:600;">Lý do hủy *</label>
@@ -422,7 +424,7 @@
         </div>
         <footer style="padding:12px 20px; border-top:1px solid #e3e8e2; display:flex; justify-content:flex-end; gap:8px;">
           <button type="button" onclick="document.getElementById('cancel-dialog').close()">Quay lại</button>
-          <button type="button" class="primary" id="cancel-submit" onclick="submitCancel()">${mode === 'Request' ? 'Gửi yêu cầu hủy' : 'Xác nhận hủy'}</button>
+          <button type="button" class="primary" id="cancel-submit" onclick="submitCancel()">${asking ? 'Gửi yêu cầu hủy' : 'Xác nhận hủy'}</button>
         </footer></form>`;
       dialog.showModal();
     }

@@ -29,7 +29,7 @@ public sealed class RetailPreOrderService(
 
     private const string CancellationPolicy =
         "Hoàn 100% nếu hủy trước hết ngày chốt đặt; hoàn 90% nếu hủy sau ngày chốt (10% bồi hoàn cho nông trại); "
-        + "hoàn 100% nếu nông trại dời lịch giao hoặc đơn chưa được giao sau 7 ngày kể từ hết khung giao; "
+        + "hoàn 100% nếu nông trại dời lịch giao hoặc đơn đã trễ khung giao; "
         + "không hủy được sau khi đơn đã được phân bổ hàng thu hoạch. Phí giao hàng luôn được hoàn đủ khi hàng chưa gửi đi.";
 
     /// <summary>
@@ -237,6 +237,8 @@ public sealed class RetailPreOrderService(
                 $"Số tiền hoàn đã thay đổi thành {refund:N0} đ ({percent}%). Vui lòng xem lại trước khi hủy.", "Conflict");
         }
         var account = await repository.RefundAccountAsync(actor.UserId, cancellationToken);
+        // A part kept for this pre-order goes back to the campaign's hold.
+        PreOrderAllocation.Unreserve(item, reservation.PreOrderCampaign, now);
         PreOrderCancellation.Cancel(order, refund, $"Khách hủy đơn đặt trước, hoàn {percent}% tiền hàng và phí giao",
             "preorder-cancel", actor.UserId, account, now);
         if (fees is not null)
@@ -278,6 +280,117 @@ public sealed class RetailPreOrderService(
         return UseCaseResult<PreOrderCancelResult>.Success(new PreOrderCancelResult(
             account is null ? content + " Bạn chưa có tài khoản nhận hoàn mặc định, vui lòng cập nhật để nhận tiền."
                 : content, order.OrderId, refund, percent, compensation));
+    }
+
+    /// <summary>
+    /// The customer's choice on a late pre-order (from the day after Giao đến) or on the farm's late-delivery proposal
+    /// (within 24 hours): Wait (proposal only: the whole quantity ships once, by the promised day), Partial (the part
+    /// kept ships now, shortfall refunded 100%) or Cancel (100% refund including delivery fee). The Farmer is notified.
+    /// </summary>
+    public async Task<UseCaseResult<PreOrderCancelResult>> ReplyProposalAsync(long orderId,
+        PreOrderProposalReplyRequest request, CancellationToken cancellationToken)
+    {
+        var choice = request.Choice?.Trim();
+        if (choice is not (PreOrderRules.ProposalWait or PreOrderRules.ProposalPartial or PreOrderRules.ProposalCancel))
+        {
+            return UseCaseResult<PreOrderCancelResult>.Failure("VALIDATION",
+                "Hãy chọn chờ đủ hàng, nhận phần đã có hoặc hủy đơn.");
+        }
+        await using var transaction = await unitOfWork.BeginAsync(cancellationToken);
+        if (!await IsRetailCustomerAsync(cancellationToken))
+        {
+            return Denied<PreOrderCancelResult>();
+        }
+        var order = await repository.BuyerPreOrderAsync(actor.UserId, orderId, cancellationToken);
+        if (order is null)
+        {
+            return UseCaseResult<PreOrderCancelResult>.Failure("NOT_FOUND", "Không tìm thấy đơn đặt trước.", "NotFound");
+        }
+        var item = PreOrderProposal.Item(order);
+        var reservation = item.PreOrderReservation!;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var campaign = reservation.PreOrderCampaign;
+        var today = PreOrderRules.VietnamToday(clock.GetUtcNow());
+        var proposalOpen = reservation.ProposalDecision == PreOrderRules.ProposalPending
+            && now <= PreOrderProposal.ReplyBy(reservation);
+        var kept = PreOrderAllocation.Allocated(item);
+        if (order.OrderStatus != PreOrderRules.AwaitingHarvest
+            || !proposalOpen && !PreOrderRules.IsLate(campaign, today)
+            || choice == PreOrderRules.ProposalWait && !proposalOpen
+            || choice == PreOrderRules.ProposalPartial && kept <= 0)
+        {
+            return UseCaseResult<PreOrderCancelResult>.Failure("PROPOSAL_CLOSED",
+                "Lựa chọn này không còn áp dụng cho đơn (đơn chưa trễ, đã được xử lý, chưa có hàng giữ hoặc đề xuất đã hết hạn). Vui lòng tải lại trang.",
+                "Conflict");
+        }
+        var unit = item.UnitSnapshot;
+        var ordered = item.Quantity;
+        decimal refund = 0;
+        string content;
+        string farmerContent;
+        var old = reservation.ProposalDecision ?? "Late";
+        reservation.ProposalDecision = choice;
+        reservation.ProposalDecidedAt = now;
+        if (choice == PreOrderRules.ProposalWait)
+        {
+            content = $"Bạn đã chọn chờ: đơn đặt trước {order.OrderCode} sẽ được giao đủ {ordered:0.###} {unit} một lần, "
+                + $"dự kiến trước ngày {reservation.ProposedDeliveryDate:dd/MM/yyyy}. Nếu đến ngày đó vẫn chưa đủ hàng, "
+                + (kept > 0 ? $"bạn sẽ nhận {kept:0.###} {unit} đã giữ và được hoàn tiền phần thiếu." : "đơn sẽ được hủy và hoàn 100%.");
+            farmerContent = $"Khách đồng ý chờ đơn {order.OrderCode}: giao đủ {ordered:0.###} {unit} trước ngày {reservation.ProposedDeliveryDate:dd/MM/yyyy}.";
+        }
+        else
+        {
+            var account = await repository.RefundAccountAsync(order.BuyerUserId, cancellationToken);
+            if (choice == PreOrderRules.ProposalPartial)
+            {
+                refund = PreOrderProposal.ServeKept(order, item, account, actor.UserId, now,
+                    "Khách nhận phần đã thu hoạch của đơn đặt trước, hoàn tiền phần thiếu");
+                content = $"Đơn đặt trước {order.OrderCode} sẽ được giao {kept:0.###} {unit} ngay. Phần thiếu được hoàn {refund:N0} đ.";
+                farmerContent = $"Khách nhận {kept:0.###}/{ordered:0.###} {unit} của đơn {order.OrderCode}; đơn đã sang Xử lý đơn hàng (Sẵn sàng giao).";
+            }
+            else
+            {
+                PreOrderAllocation.Unreserve(item, campaign, now);
+                refund = order.FinalAmount;
+                PreOrderCancellation.Cancel(order, refund, "Khách hủy đơn đặt trước vì nông trại giao trễ, hoàn 100%",
+                    "preorder-cancel", actor.UserId, account, now);
+                if (fees is not null)
+                {
+                    foreach (var seller in order.SellerOrders)
+                    {
+                        await fees.ReverseCancelledAsync(seller.SellerOrderId, cancellationToken);
+                    }
+                }
+                content = $"Đã hủy đơn đặt trước {order.OrderCode} và hoàn {refund:N0} đ (100%, gồm phí giao).";
+                farmerContent = $"Khách hủy đơn {order.OrderCode} vì giao trễ; {kept:0.###} {unit} đã giữ được trả lại kho đặt trước.";
+            }
+            if (account is null)
+            {
+                content += " Bạn chưa có tài khoản nhận hoàn mặc định, vui lòng cập nhật để nhận tiền.";
+            }
+        }
+        foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đã ghi nhận lựa chọn đơn đặt trước",
+                     content, "PreOrder", order.OrderId, now, $"preorder-proposal-reply:{order.OrderId}"))
+        {
+            repository.AddNotification(notice);
+        }
+        repository.AddNotification(new Notification
+        {
+            UserId = campaign.Product.FarmerProfile.UserId, Title = "Khách đã chọn cách xử lý đơn đặt trước trễ",
+            Content = farmerContent, NotificationType = PreOrderCancellation.InAppType, DeliveryChannel = "InApp",
+            DeliveryStatus = "Sent", SentAt = now, RelatedRecordType = "PreOrderCampaign",
+            RelatedRecordId = campaign.PreOrderCampaignId, PayloadJson = $"preorder-proposal-farmer:{order.OrderId}"
+        });
+        repository.AddAudit(new AuditLog
+        {
+            EntityType = "Order", EntityId = order.OrderId, Action = "PreOrderProposalReply",
+            OldValue = old, NewValue = choice, PerformedByUserId = actor.UserId,
+            OccurredAt = now, TraceId = actor.TraceId
+        });
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return UseCaseResult<PreOrderCancelResult>.Success(new PreOrderCancelResult(content, order.OrderId, refund,
+            choice == PreOrderRules.ProposalCancel ? 100 : 0, 0));
     }
 
     // ---------- calculation ----------
@@ -487,8 +600,14 @@ public sealed class RetailPreOrderService(
         var reservation = item.PreOrderReservation!;
         var campaign = reservation.PreOrderCampaign;
         var today = PreOrderRules.VietnamToday(clock.GetUtcNow());
-        var canCancel = order.OrderStatus == PreOrderRules.AwaitingHarvest
+        var waiting = order.OrderStatus == PreOrderRules.AwaitingHarvest
             && reservation.ReservationStatus == PreOrderRules.Confirmed;
+        var lateChoice = waiting && PreOrderRules.IsLate(campaign, today);
+        var proposalOpen = waiting && reservation.ProposalDecision == PreOrderRules.ProposalPending
+            && reservation.ProposedAt is not null
+            && clock.GetUtcNow().UtcDateTime <= PreOrderProposal.ReplyBy(reservation);
+        // Late or with an open proposal the customer uses the late choices instead of the ordinary Cancel button.
+        var canCancel = waiting && !lateChoice && !proposalOpen;
         var percent = PreOrderRules.RefundPercent(campaign, order.OrderDate, today);
         var refund = canCancel ? PreOrderRules.RefundAmounts(order, percent).Refund : 0;
         return new MyPreOrderDto(order.OrderId, order.OrderCode, order.OrderStatus, campaign.PreOrderCampaignId,
@@ -500,7 +619,17 @@ public sealed class RetailPreOrderService(
             order.OrderStatus == PreOrderRules.AwaitingHarvest && campaign.DeliveryTo is DateOnly to && today > to,
             canCancel, canCancel ? percent : 0, refund,
             order.OrderStatus == "PendingPayment" && order.ReservationExpiresAt is DateTime expires
-                ? new DateTimeOffset(DateTime.SpecifyKind(expires, DateTimeKind.Utc)) : null);
+                ? new DateTimeOffset(DateTime.SpecifyKind(expires, DateTimeKind.Utc)) : null,
+            reservation.ProposalDecision is null || reservation.ProposedDeliveryDate is null || reservation.ProposedAt is null
+                ? null
+                : new MyPreOrderProposal(reservation.ProposedQuantity ?? PreOrderAllocation.Allocated(item),
+                    reservation.Quantity,
+                    reservation.ProposedDeliveryDate.Value, reservation.ProposalNote, reservation.ProposalDecision,
+                    DateTime.SpecifyKind(PreOrderProposal.ReplyBy(reservation), DateTimeKind.Utc),
+                    order.OrderStatus == PreOrderRules.AwaitingHarvest ? PreOrderProposal.PartialRefund(item) : 0),
+            waiting ? PreOrderAllocation.Allocated(item) : 0, lateChoice || proposalOpen, PreOrderRules.HardDeadline(campaign),
+            waiting ? PreOrderProposal.PartialRefund(item) : 0,
+            order.SellerOrders.Select(x => x.CancelRequestStatus).FirstOrDefault(x => x is not null));
     }
 
     private static OrderDto ToOrderDto(Order order, bool duplicate = false) =>

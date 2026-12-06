@@ -26,6 +26,13 @@ public partial class AgriSustainContext
         });
         // UC-FAR-05 harvest kept for pre-orders until released (20261206-preorder-stock-hold.sql).
         modelBuilder.Entity<HarvestBatch>().Property(x => x.PreOrderHeldQuantity).HasColumnType("decimal(18, 3)");
+        // UC-FAR-05 / UC-RC-09 "deliver later" proposal (20261206-preorder-wait-proposal.sql).
+        modelBuilder.Entity<PreOrderReservation>(entity =>
+        {
+            entity.Property(x => x.ProposedQuantity).HasColumnType("decimal(18, 3)");
+            entity.Property(x => x.ProposalNote).HasMaxLength(500);
+            entity.Property(x => x.ProposalDecision).HasMaxLength(20);
+        });
         // UC-RC-04 retail customer cancellation (20261205-retail-order-cancel.sql).
         modelBuilder.Entity<SellerOrder>(entity =>
         {

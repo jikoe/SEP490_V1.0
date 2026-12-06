@@ -62,7 +62,7 @@ internal sealed class PreOrderWorld
             CampaignName = "Xoài Tết", Status = PreOrderRules.Active, PreOrderPrice = 50_000m, TargetYield = 500m,
             CommittedYield = 0, DepositPercentage = 100, MaxPerCustomer = 10m,
             StartDate = new DateTime(2026, 12, 1), EndDate = new DateTime(2026, 12, 31),
-            DeliveryFrom = new DateOnly(2027, 1, 25), DeliveryTo = new DateOnly(2027, 2, 5),
+            DeliveryFrom = new DateOnly(2027, 1, 25), DeliveryTo = new DateOnly(2027, 1, 27),
             CreatedAt = T0.UtcDateTime.AddDays(-5), UpdatedAt = T0.UtcDateTime.AddDays(-5)
         };
         Store.AddCampaign(Campaign);
@@ -284,6 +284,11 @@ internal sealed class PreOrderStore : IPreOrderRepository
         CancellationToken cancellationToken) =>
         Task.FromResult(Campaigns.Where(x => x.ProductId == productId && x.CropSeasonId == cropSeasonId
             && PreOrderRules.HoldsStock(x)).OrderByDescending(x => x.PreOrderCampaignId).FirstOrDefault());
+
+    public Task<IReadOnlyList<Order>> DueTodayPreOrdersAsync(DateOnly today, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Order>>(Orders.Where(x => x.OrderStatus == PreOrderRules.AwaitingHarvest
+            && x.SellerOrders.SelectMany(s => s.OrderItems)
+                .Any(i => i.PreOrderReservation?.PreOrderCampaign.DeliveryTo == today)).ToList());
 
     public Task<IReadOnlyList<HarvestBatch>> HeldBatchesAsync(long campaignId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<HarvestBatch>>(Batches

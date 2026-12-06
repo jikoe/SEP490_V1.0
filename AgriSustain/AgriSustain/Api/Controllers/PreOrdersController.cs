@@ -54,4 +54,11 @@ public sealed class PreOrdersController(RetailPreOrderService service) : UseCase
     public async Task<IActionResult> Cancel(long orderId, CancelPreOrderRequest request,
         CancellationToken cancellationToken) =>
         Respond(await service.CancelAsync(orderId, request, cancellationToken));
+
+    /// <summary>POST {orderId}/proposal — answer the farm's "deliver later" proposal: Wait, Partial or Cancel.</summary>
+    [Authorize(Policy = "RetailCustomer")]
+    [HttpPost("{orderId:long}/proposal")]
+    public async Task<IActionResult> ReplyProposal(long orderId, PreOrderProposalReplyRequest request,
+        CancellationToken cancellationToken) =>
+        Respond(await service.ReplyProposalAsync(orderId, request, cancellationToken));
 }

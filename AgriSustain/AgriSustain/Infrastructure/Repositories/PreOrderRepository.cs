@@ -239,6 +239,13 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
                     && i.PreOrderCampaign.DeliveryTo != null && i.PreOrderCampaign.DeliveryTo < today)))
             .OrderBy(x => x.OrderId).Take(200).AsSplitQuery().ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Order>> DueTodayPreOrdersAsync(DateOnly today, CancellationToken cancellationToken) =>
+        await PreOrders(context.Orders)
+            .Where(x => x.OrderStatus == PreOrderRules.AwaitingHarvest
+                && x.SellerOrders.Any(s => s.OrderItems.Any(i => i.PreOrderCampaign != null
+                    && i.PreOrderCampaign.DeliveryTo == today)))
+            .OrderBy(x => x.OrderId).Take(200).AsSplitQuery().ToListAsync(cancellationToken);
+
     public async Task<IReadOnlySet<string>> SentNoticeKeysAsync(IReadOnlyCollection<string> keys,
         CancellationToken cancellationToken)
     {
@@ -289,5 +296,8 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
             .Include(x => x.PaymentTransactions).ThenInclude(x => x.RefundTransactions)
             .Include(x => x.SellerOrders).ThenInclude(x => x.OrderItems)
                 .ThenInclude(x => x.PreOrderReservation!).ThenInclude(x => x.PreOrderCampaign)
-                .ThenInclude(x => x.Product).ThenInclude(x => x.FarmerProfile);
+                .ThenInclude(x => x.Product).ThenInclude(x => x.FarmerProfile)
+            // Part kept for the customer by a "deliver later" proposal.
+            .Include(x => x.SellerOrders).ThenInclude(x => x.OrderItems)
+                .ThenInclude(x => x.OrderItemBatchAllocations).ThenInclude(x => x.HarvestBatch);
 }

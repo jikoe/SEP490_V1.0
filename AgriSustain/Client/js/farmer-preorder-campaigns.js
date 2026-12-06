@@ -159,10 +159,28 @@
     const notPlanted = preview.seasonStatus === 'Planned' || preview.seasonStatus === 'Planning';
     return notPlanted
       ? '<p class="po-note">Mùa vụ của chiến dịch đang ở trạng thái <strong>Kế hoạch</strong> nên chưa ghi được lô thu hoạch. Vào <a href="crop-seasons.html">Quản lý mùa vụ</a> bấm <em>Bắt đầu trồng</em>, sau đó ghi lô ở <a href="harvest-batches.html">Quản lý lô thu hoạch</a>.</p>'
-      : '<p class="po-note">Chưa có lô thu hoạch nào của mùa vụ này trong kho. Ghi lô ở <a href="harvest-batches.html">Quản lý lô thu hoạch</a> (chọn đúng sản phẩm và mùa vụ của chiến dịch), rồi quay lại phân bổ ngay.</p>';
+      : '<p class="po-note">Kho đặt trước của mùa vụ này hiện không còn hàng (chưa ghi lô, đã phân bổ / giữ hết, hoặc lô không còn đủ hạn sử dụng). Ghi thêm lô ở <a href="harvest-batches.html">Quản lý lô thu hoạch</a> (chọn đúng sản phẩm và mùa vụ của chiến dịch), rồi quay lại phân bổ.</p>';
   }
 
   // Step 3: suggest dates around the harvest for a new campaign (only fills empty fields).
+  // BR-PRE-07: the delivery window is at most 3 days (both ends counted): Giao đến ≤ Giao từ + 2.
+  const WINDOW_DAYS = 3;
+  function limitWindow(form, minTo) {
+    const from = form.deliveryFrom.value;
+    const to = form.deliveryTo;
+    if (!from) { to.removeAttribute('min'); to.removeAttribute('max'); return; }
+    const low = minTo && minTo > from ? minTo : from;
+    const high = addDays(from, WINDOW_DAYS - 1);
+    to.min = low;
+    to.max = high;
+    if (to.value && (to.value < low || to.value > high)) to.value = low <= high ? high : '';
+  }
+  function windowError(from, to) {
+    if (!from || !to) return null;
+    if (from > to) return 'Ngày giao đến phải từ ngày giao từ trở đi.';
+    return to > addDays(from, WINDOW_DAYS - 1) ? `Khung giao tối đa ${WINDOW_DAYS} ngày (đến ${day(addDays(from, WINDOW_DAYS - 1))}).` : null;
+  }
+
   function suggestDates(form) {
     const season = currentSeason(form);
     if (state.editing || !season) return;
@@ -171,7 +189,8 @@
     if (!form.startDate.value) form.startDate.value = today;
     if (!form.cutOffDate.value) form.cutOffDate.value = addDays(harvest, -3) >= today ? addDays(harvest, -3) : today;
     if (!form.deliveryFrom.value) form.deliveryFrom.value = addDays(harvest, 2);
-    if (!form.deliveryTo.value) form.deliveryTo.value = addDays(harvest, 9);
+    if (!form.deliveryTo.value) form.deliveryTo.value = addDays(form.deliveryFrom.value, WINDOW_DAYS - 1);
+    limitWindow(form);
     const product = currentProduct(form);
     if (!form.campaignName.value.trim() && product) form.campaignName.value = `Đặt trước ${product.productName} – ${season.seasonName}`.slice(0, 255);
   }
@@ -193,6 +212,7 @@
     state.editing = campaign || null;
     const form = document.getElementById('campaign-form');
     form.reset();
+    form.deliveryTo.removeAttribute('min'); form.deliveryTo.removeAttribute('max');
     delete form.dataset.checked;
     setErrors(form, {});
     document.getElementById('campaign-title').textContent = campaign ? 'Sửa chiến dịch đặt trước' : 'Tạo chiến dịch đặt trước';
@@ -214,6 +234,7 @@
       form.cutOffDate.value = campaign.cutOffDate;
       form.deliveryFrom.value = campaign.deliveryFrom || '';
       form.deliveryTo.value = campaign.deliveryTo || '';
+      limitWindow(form);
       showCapacity(form);
     } else {
       if (products.length === 1) form.productId.value = String(products[0].productId);
@@ -240,7 +261,8 @@
     }
     const d = (k) => form[k].value;
     if (d('startDate') && d('cutOffDate') && d('startDate') > d('cutOffDate')) e.cutOffDate = 'Hạn chót phải từ ngày bắt đầu trở đi.';
-    if (d('deliveryFrom') && d('deliveryTo') && d('deliveryFrom') > d('deliveryTo')) e.deliveryTo = 'Ngày giao đến phải sau ngày giao từ.';
+    const windowMsg = windowError(d('deliveryFrom'), d('deliveryTo'));
+    if (windowMsg) e.deliveryTo = windowMsg;
     const season = (state.options?.seasons || []).find((s) => s.cropSeasonId === Number(form.cropSeasonId.value));
     if (season && !state.editing && season.maxTarget != null && Number(form.targetQuantity.value) > season.maxTarget) {
       e.targetQuantity = `Vượt mức mùa vụ còn nhận được. Tối đa: ${qty(season.maxTarget)}.`;
@@ -324,16 +346,123 @@
       ${preview.batches.length ? `<p class="acc-hint">Lô: ${preview.batches.map((b) => `${esc(b.batchCode)} (${qty(b.availableQuantity)} ${u}${b.heldQuantity > 0 ? `, giữ cho đặt trước ${qty(b.heldQuantity)}` : ''})`).join(', ')}</p>` : noStockHint(preview)}
       ${!queue.length ? '<p class="muted">Không còn đơn đặt trước nào chờ hàng.</p>' : `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Thứ tự</th><th>Đơn / khách</th><th>Thanh toán lúc</th><th class="nw">Kho / cần</th><th>Thao tác</th></tr></thead><tbody>
         ${queue.map((r) => {
-          const enough = stock >= r.quantity;
-          return `<tr><td>#${r.position}</td><td>${esc(r.orderCode)}<div class="acc-hint">${esc(r.customerName)}</div></td>
+          const need = r.need ?? r.quantity;
+          const kept = r.kept || 0;
+          const enough = stock >= need;
+          const have = kept + Math.min(stock, need);
+          const replyBy = r.replyBy ? new Date(r.replyBy.endsWith('Z') ? r.replyBy : `${r.replyBy}Z`).toLocaleString('vi-VN') : '';
+          const lateNote = r.late && r.hardDeadline ? `<div class="acc-hint" style="color:#ad6955;">Trễ khung giao · hạn cuối ${day(r.hardDeadline)}</div>` : '';
+          const proposalNote = r.proposal === 'Pending'
+            ? `<div class="acc-hint" style="color:#9a5b00;">Đã giữ ${qty(kept)} ${u} · chờ khách trả lời đề xuất giao muộn (hạn ${esc(replyBy)})</div>`
+            : r.proposal === 'Wait'
+              ? `<div class="acc-hint" style="color:#1d5f8a;">Khách đồng ý chờ · đã giữ ${qty(kept)} ${u} · giao đủ trước ${day(r.proposalDate)}</div>`
+              : kept > 0 ? `<div class="acc-hint" style="color:#1d5f8a;">Đã giữ ${qty(kept)} ${u} cho đơn</div>` : '';
+          let actions;
+          if (enough) {
+            actions = `<button type="button" class="acc-btn primary" data-alloc="${r.orderId}">${kept > 0 ? `Phân bổ phần còn lại (${qty(need)} ${u})` : 'Phân bổ'}</button>`;
+          } else if (r.proposal === 'Pending') {
+            actions = '<span class="acc-hint">Chờ khách chọn</span>';
+          } else {
+            actions = (stock > 0 ? `<button type="button" class="acc-btn" data-keep="${r.orderId}">Giữ cho đơn (${qty(Math.min(stock, need))} ${u})</button>` : '')
+              + (r.late && !r.proposal ? `<button type="button" class="acc-btn" data-propose="${r.orderId}">Đề xuất giao muộn</button>` : '');
+            if (!actions) actions = '<span class="acc-hint">Chờ thu hoạch thêm</span>';
+          }
+          return `<tr><td>#${r.position}</td><td>${esc(r.orderCode)}<div class="acc-hint">${esc(r.customerName)}</div>${lateNote}${proposalNote}</td>
             <td>${r.paidAt ? esc(new Date(r.paidAt.endsWith('Z') ? r.paidAt : `${r.paidAt}Z`).toLocaleString('vi-VN')) : '—'}</td>
-            <td class="nw"><strong style="color:${enough ? '#2f6b4f' : '#ad6955'};">${qty(Math.min(stock, r.quantity))}/${qty(r.quantity)} ${u}</strong></td>
-            <td><div class="po-actions">${enough
-              ? `<button type="button" class="acc-btn primary" data-alloc="${r.orderId}">Phân bổ</button>`
-              : `<button type="button" class="acc-btn" data-alloc="${r.orderId}" data-last="1">Phân bổ – lô cuối</button>`}</div></td></tr>`;
+            <td class="nw"><strong style="color:${enough ? '#2f6b4f' : '#ad6955'};">${qty(have)}/${qty(r.quantity)} ${u}</strong></td>
+            <td><div class="po-actions">${actions}</div></td></tr>`;
         }).join('')}
       </tbody></table></div>`}
-      <p class="po-note" style="margin-top:10px;">"Phân bổ – lô cuối": giao phần còn trong kho, hoàn 100% tiền phần thiếu; các đơn còn chờ khác sẽ bị hủy và hoàn 100% vì không còn thu hoạch nữa.</p>`;
+      <p class="po-note" style="margin-top:10px;">"Giữ cho đơn": giữ phần đang có cho khách trong khung giao (khách không bị báo); có thêm hàng thì bấm Phân bổ phần còn lại để giao một lần.<br>"Đề xuất giao muộn" (khi đơn đã trễ khung giao): hẹn ngày giao đủ, tối đa đến Giao đến + 3 ngày; khách chọn chờ / nhận phần đã giữ / hủy trong 24 giờ. Hết hạn cuối mà chưa đủ: hệ thống giao phần đã giữ (hoàn phần thiếu) hoặc hủy hoàn 100% nếu chưa giữ gì.<br>Chỉ tính lô còn ít nhất 5 ngày sử dụng khi tới tay khách (2 ngày vận chuyển).<br>Không còn thu hoạch nữa: tích <strong>"Đây là lô thu hoạch cuối của mùa vụ"</strong> ở dưới rồi bấm <strong>Phân bổ lô cuối</strong>: kho còn lại chia cho các đơn theo thứ tự thanh toán, đơn nào thiếu được hoàn tiền phần thiếu, đơn không có gì bị hủy và hoàn 100%.</p>`;
+  }
+
+  // Keep for the order inside the delivery window (no notice to the customer).
+  async function keepOne(orderId) {
+    const { campaign } = state.action;
+    const queue = state.preview?.queue || [];
+    const row = queue.find((r) => r.orderId === orderId);
+    // Same soft warning as Phân bổ: an order paid earlier is still waiting (not blocked).
+    const earlier = row ? queue.filter((r) => r.position < row.position) : [];
+    if (earlier.length && !(await askConfirm('Bỏ qua đơn thanh toán trước?',
+      `<p style="margin-top:0;">Đơn <strong>#${earlier[0].position}</strong> của <strong>${esc(earlier[0].customerName)}</strong> thanh toán trước vẫn chưa được phân bổ.</p><p>Vẫn giữ hàng cho đơn <strong>#${row.position}</strong> (${esc(row.customerName)})?</p>`,
+      `Giữ cho đơn #${row.position}`))) return;
+    const res = await API.request(`${BASE}/${campaign.id}/orders/${orderId}/keep`,
+      { method: 'POST', body: { version: campaign.version }, suppressErrorToast: true });
+    await afterQueueAction(res);
+  }
+
+  // Late-delivery proposal: promise the whole quantity on a day up to Giao đến + 3; the customer chooses within 24 hours.
+  async function proposeOne(orderId) {
+    const { campaign } = state.action;
+    const preview = state.preview;
+    const row = (preview.queue || []).find((r) => r.orderId === orderId);
+    if (!row) return;
+    const u = esc(preview.unit);
+    const iso = (d) => d.toLocaleDateString('en-CA');
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+    const max = row.hardDeadline || iso(tomorrow);
+    const kept = (row.kept || 0) + Math.min(preview.availableQuantity, row.need ?? row.quantity);
+    const html = `<p style="margin-top:0;">Đơn <strong>${esc(row.orderCode)}</strong> (${esc(row.customerName)}) đã trễ khung giao. Đang có <strong>${qty(kept)}/${qty(row.quantity)} ${u}</strong> cho khách (phần này được giữ riêng); khi đủ hàng, cả ${qty(row.quantity)} ${u} giao một lần.</p>
+      <label class="field" style="display:block; margin-bottom:10px;"><span>Ngày giao đủ (tối đa ${day(max)})</span>
+        <input type="date" id="propose-date" value="${max}" min="${iso(tomorrow)}" max="${max}" style="display:block; margin-top:4px;"></label>
+      <label class="field" style="display:block;"><span>Lý do gửi khách (không bắt buộc)</span>
+        <textarea id="propose-note" maxlength="500" rows="2" style="width:100%; margin-top:4px;" placeholder="Ví dụ: Mưa lớn, dâu chín chậm"></textarea></label>
+      <p class="acc-hint">Khách có 24 giờ để chọn: chờ đủ hàng / nhận ngay phần đã giữ (hoàn phần thiếu) / hủy đơn (hoàn 100%). Không trả lời, hoặc quá ngày hẹn mà chưa đủ: hệ thống giao phần đã giữ và hoàn phần thiếu (chưa giữ gì thì hủy hoàn 100%).</p>`;
+    if (!(await askConfirm('Đề xuất giao muộn', html, 'Gửi đề xuất cho khách'))) return;
+    const deliveryDate = document.getElementById('propose-date').value;
+    const note = document.getElementById('propose-note').value.trim();
+    if (!deliveryDate) { Utils.showToast('Hãy chọn ngày giao đủ.', 'error'); return; }
+    const res = await API.request(`${BASE}/${campaign.id}/orders/${orderId}/propose`,
+      { method: 'POST', body: { deliveryDate, note: note || null, version: campaign.version }, suppressErrorToast: true });
+    await afterQueueAction(res);
+  }
+
+  // Last harvest for the whole campaign: what is left goes to the waiting pre-orders in payment order; shortfalls are
+  // refunded, pre-orders that get nothing are cancelled and refunded 100%; the hold ends.
+  async function lastHarvestAll() {
+    const preview = state.preview;
+    const u = esc(preview.unit);
+    let left = preview.availableQuantity;
+    const lines = (preview.queue || []).map((r) => {
+      const need = r.need ?? r.quantity;
+      const give = Math.max(0, Math.min(left, need));
+      left -= give;
+      const have = (r.kept || 0) + give;
+      const result = have >= r.quantity ? 'đủ hàng'
+        : have > 0 ? `giao ${qty(have)}/${qty(r.quantity)} ${u}, hoàn phần thiếu` : 'hủy, hoàn 100%';
+      return `<li>#${r.position} ${esc(r.customerName)} (${esc(r.orderCode)}): <strong>${result}</strong></li>`;
+    }).join('');
+    const html = `<p style="margin-top:0;">Xác nhận đây là <strong>lô thu hoạch cuối</strong> của mùa vụ. Kho còn lại được chia theo thứ tự thanh toán:</p>
+      <ul style="margin:0 0 10px 18px; padding:0;">${lines}</ul>
+      <p class="acc-hint">Khách được thông báo kèm lời xin lỗi. Sau bước này không giữ hàng cho đặt trước nữa.</p>`;
+    if (!(await askConfirm('Phân bổ lô cuối', html, 'Xác nhận lô cuối', true))) return;
+    const { campaign } = state.action;
+    const res = await API.request(`${BASE}/${campaign.id}/allocate`,
+      { method: 'POST', body: { lastHarvest: true, version: campaign.version }, suppressErrorToast: true });
+    await afterQueueAction(res);
+  }
+
+  async function afterQueueAction(res) {
+    const { campaign } = state.action;
+    if (!res.success) {
+      Utils.showToast(clean(res.error), 'error');
+      if (res.code === 'MSG122') { document.getElementById('action-dialog').close(); load(); }
+      return;
+    }
+    Utils.showToast(clean(res.data.message), 'success');
+    state.action.campaign = res.data.campaign;
+    const refreshed = await API.request(`${BASE}/${campaign.id}/allocation`, { suppressErrorToast: true });
+    if (refreshed.success) {
+      state.preview = refreshed.data;
+      renderAllocation(document.getElementById('action-body'));
+      const any = (refreshed.data.queue || []).length > 0;
+      document.getElementById('last-harvest-box').style.display = any ? 'inline-flex' : 'none';
+      document.getElementById('last-harvest-check').checked = false;
+      const submit = document.getElementById('action-submit');
+      submit.style.display = any ? '' : 'none';
+      submit.disabled = true;
+    }
+    load();
   }
 
   async function allocateOne(orderId, last) {
@@ -347,16 +476,17 @@
       `<p style="margin-top:0;">Đơn <strong>#${earlier[0].position}</strong> của <strong>${esc(earlier[0].customerName)}</strong> thanh toán trước vẫn chưa được phân bổ.</p><p>Vẫn phân bổ cho đơn <strong>#${row.position}</strong> (${esc(row.customerName)})?</p>`,
       `Phân bổ đơn #${row.position}`))) return;
     if (last) {
-      const served = Math.max(0, Math.min(preview.availableQuantity, row.quantity));
+      const kept = row.kept || 0;
+      const served = kept + Math.max(0, Math.min(preview.availableQuantity, row.need ?? row.quantity));
       const others = queue.length - 1;
       const u = esc(preview.unit);
       const html = (served > 0
         ? `<p style="margin-top:0;">Đây là <strong>lô cuối</strong> của mùa vụ. Đơn <strong>${esc(row.orderCode)}</strong> (${esc(row.customerName)}) sẽ nhận <strong>${qty(served)}/${qty(row.quantity)} ${u}</strong>.</p>
            <div class="po-capacity">Phần thiếu <strong>${qty(row.quantity - served)} ${u}</strong> được hoàn 100% cho khách, kèm thông báo xin lỗi. Đơn chuyển sang <strong>Sẵn sàng giao</strong>.</div>`
         : `<p style="margin-top:0;">Kho đã hết: đơn <strong>${esc(row.orderCode)}</strong> (${esc(row.customerName)}) sẽ bị <strong>hủy và hoàn 100%</strong>.</p>`)
-        + (others > 0 ? `<p class="po-note">${others} đơn còn chờ khác cũng sẽ bị hủy và hoàn 100% vì không còn thu hoạch nữa.</p>` : '')
+        + (others > 0 ? `<p class="po-note">${others} đơn còn chờ khác: đơn đã được giữ một phần sẽ nhận phần đó (hoàn phần thiếu), đơn chưa có gì bị hủy và hoàn 100%.</p>` : '')
         + '<p class="acc-hint">Sau bước này không thể giữ hàng cho đặt trước nữa.</p>';
-      if (!(await askConfirm('Phân bổ – lô cuối', html, 'Xác nhận lô cuối', true))) return;
+      if (!(await askConfirm('Phân bổ lô cuối', html, 'Xác nhận lô cuối', true))) return;
     }
     const res = await API.request(`${BASE}/${campaign.id}/orders/${orderId}/allocate`,
       { method: 'POST', body: { lastHarvest: !!last, version: campaign.version }, suppressErrorToast: true });
@@ -368,7 +498,16 @@
     Utils.showToast(clean(res.data.message), 'success');
     state.action.campaign = res.data.campaign;
     const refreshed = await API.request(`${BASE}/${campaign.id}/allocation`, { suppressErrorToast: true });
-    if (refreshed.success) { state.preview = refreshed.data; renderAllocation(document.getElementById('action-body')); }
+    if (refreshed.success) {
+      state.preview = refreshed.data;
+      renderAllocation(document.getElementById('action-body'));
+      const any = (refreshed.data.queue || []).length > 0;
+      document.getElementById('last-harvest-box').style.display = any ? 'inline-flex' : 'none';
+      document.getElementById('last-harvest-check').checked = false;
+      const submit = document.getElementById('action-submit');
+      submit.style.display = any ? '' : 'none';
+      submit.disabled = true;
+    }
     load();
   }
 
@@ -392,21 +531,39 @@
       const u = esc(preview.unit);
       const held = preview.batches.reduce((sum, b) => sum + (b.heldQuantity || 0), 0);
       body.innerHTML = preview.waitingOrders > 0
-        ? `<p class="po-note" style="margin-top:0;">Còn <strong>${preview.waitingOrders}</strong> đơn đặt trước đang chờ hàng (${qty(preview.waitingQuantity)} ${u}). Hãy phân bổ hàng cho các đơn này, hoặc dùng "Phân bổ – lô cuối" để hoàn tiền phần thiếu, rồi mới mở bán thường.</p>`
+        ? `<p class="po-note" style="margin-top:0;">Còn <strong>${preview.waitingOrders}</strong> đơn đặt trước đang chờ hàng (${qty(preview.waitingQuantity)} ${u}). Hãy phân bổ hàng cho các đơn này, hoặc tích "Đây là lô thu hoạch cuối của mùa vụ" rồi bấm "Phân bổ lô cuối" trong Phân bổ hàng để hoàn tiền phần thiếu, rồi mới mở bán thường.</p>`
         : `<p style="margin-top:0;">Các đơn đặt trước đã được xử lý. Phần hàng còn lại sẽ hiện trên sàn để mọi khách hàng mua như hàng thường; các lô thu hoạch sau của mùa vụ cũng bán như hàng thường. Không thể giữ lại hàng cho đặt trước sau bước này.</p>
           <div class="po-capacity">Sẽ mở bán: <strong>${qty(held)} ${u}</strong></div>`;
     } else if (kind === 'reschedule') {
-      body.innerHTML = `<p class="muted" style="margin-top:0;">Chỉ được dời lịch một lần, sang khung giao kết thúc muộn hơn ${day(campaign.deliveryTo)}. Khách có đơn đang chờ sẽ được thông báo và có thể hủy để được hoàn 100%.</p>
+      body.innerHTML = `<p class="muted" style="margin-top:0;">Chỉ được dời lịch một lần, sang khung giao kết thúc muộn hơn ${day(campaign.deliveryTo)}. Khung giao tối đa ${WINDOW_DAYS} ngày, bắt đầu từ ngày dự kiến thu hoạch${campaign.estimatedHarvestDate ? ` (${day(campaign.estimatedHarvestDate)})` : ''}. Khách có đơn đang chờ sẽ được thông báo và có thể hủy để được hoàn 100%.</p>
         <div class="acc-grid"><label class="field"><span>Giao từ ngày *</span><input type="date" name="deliveryFrom" value="${esc(campaign.deliveryFrom || '')}"><small class="acc-err" data-error="deliveryFrom"></small></label>
         <label class="field"><span>Giao đến ngày *</span><input type="date" name="deliveryTo"><small class="acc-err" data-error="deliveryTo"></small></label></div>
         <label class="field"><span>Lý do (tối thiểu 20 ký tự) *</span><textarea name="reason" rows="3" maxlength="500"></textarea><small class="acc-err" data-error="reason"></small></label>`;
+      const actionForm = document.getElementById('action-form');
+      const minTo = campaign.deliveryTo ? addDays(campaign.deliveryTo, 1) : null;
+      // The new window starts on or after the season's estimated harvest day and not in the past.
+      const todayIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      const harvest = campaign.estimatedHarvestDate ? String(campaign.estimatedHarvestDate).slice(0, 10) : null;
+      actionForm.deliveryFrom.min = harvest && harvest > todayIso ? harvest : todayIso;
+      actionForm.deliveryFrom.addEventListener('change', () => limitWindow(actionForm, minTo));
+      limitWindow(actionForm, minTo);
     } else {
       body.innerHTML = `<p>Mọi đơn đặt trước chưa thanh toán sẽ bị hủy; <strong>${Number(campaign.paidPreOrders || 0)}</strong> đơn đã thanh toán sẽ bị hủy và được tạo yêu cầu hoàn 100% (gồm phí giao) gửi bộ phận tài chính.</p>
         <label class="field"><span>Lý do (tối thiểu 20 ký tự) *</span><textarea name="reason" rows="3" maxlength="500"></textarea><small class="acc-err" data-error="reason"></small></label>`;
     }
     document.getElementById('action-submit').textContent = kind === 'cancel' ? 'Hủy chiến dịch' : kind === 'allocate' ? 'Phân bổ' : kind === 'releaseStock' ? 'Mở bán thường' : 'Xác nhận';
     document.getElementById('action-submit').disabled = kind === 'releaseStock' && preview.waitingOrders > 0;
-    document.getElementById('action-submit').style.display = kind === 'allocate' ? 'none' : '';
+    const lastBox = document.getElementById('last-harvest-box');
+    const lastCheck = document.getElementById('last-harvest-check');
+    const submit = document.getElementById('action-submit');
+    lastBox.style.display = kind === 'allocate' && (preview?.queue || []).length ? 'inline-flex' : 'none';
+    lastCheck.checked = false;
+    if (kind === 'allocate') {
+      submit.textContent = 'Phân bổ lô cuối';
+      submit.style.display = (preview?.queue || []).length ? '' : 'none';
+      submit.disabled = true;
+      lastCheck.onchange = () => { submit.disabled = !lastCheck.checked; };
+    }
     document.getElementById('action-dialog').showModal();
   }
 
@@ -414,6 +571,7 @@
     event.preventDefault();
     const form = event.target;
     const { kind, campaign } = state.action;
+    if (kind === 'allocate') { await lastHarvestAll(); return; }
     const body = { version: campaign.version };
     const e = {};
     if (kind === 'reschedule') {
@@ -421,6 +579,7 @@
       if (!body.deliveryFrom) e.deliveryFrom = 'Trường này là bắt buộc.';
       if (!body.deliveryTo) e.deliveryTo = 'Trường này là bắt buộc.';
       else if (campaign.deliveryTo && body.deliveryTo <= campaign.deliveryTo) e.deliveryTo = 'Phải muộn hơn ngày giao đến hiện tại.';
+      else if (windowError(body.deliveryFrom, body.deliveryTo)) e.deliveryTo = windowError(body.deliveryFrom, body.deliveryTo);
     }
     if (kind === 'reschedule' || kind === 'cancel') {
       body.reason = form.reason.value.trim();
@@ -485,6 +644,7 @@
     ['preOrderPrice', 'maxPerCustomer', 'cutOffDate', 'deliveryFrom', 'deliveryTo'].forEach((name) => {
       form[name].addEventListener('input', () => updatePreview(form));
     });
+    form.deliveryFrom.addEventListener('change', () => { limitWindow(form); updatePreview(form); });
     form.preOrderPrice.addEventListener('input', () => priceHint(form));
     // After the first save attempt, re-check every field on each change so stale messages disappear.
     const recheck = (event) => {
@@ -496,6 +656,18 @@
     form.addEventListener('change', recheck);
     document.getElementById('action-form').onsubmit = submitAction;
     document.getElementById('action-body').addEventListener('click', (event) => {
+      const keep = event.target.closest('button[data-keep]');
+      if (keep) {
+        keep.disabled = true;
+        keepOne(Number(keep.dataset.keep)).finally(() => { keep.disabled = false; });
+        return;
+      }
+      const propose = event.target.closest('button[data-propose]');
+      if (propose) {
+        propose.disabled = true;
+        proposeOne(Number(propose.dataset.propose)).finally(() => { propose.disabled = false; });
+        return;
+      }
       const button = event.target.closest('button[data-alloc]');
       if (!button) return;
       button.disabled = true;

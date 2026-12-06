@@ -11,6 +11,9 @@
     .po-card { border:1px solid #e3e8e2; border-radius:12px; padding:16px; margin-bottom:12px; background:#fff; }
     .po-head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; }
     .po-status { border-radius:999px; padding:4px 10px; font-weight:600; font-size:12px; }
+    .po-proposal { background:#fff8ec; border:1px solid #f0d9ad; border-radius:10px; padding:12px; margin-top:10px; font-size:13px; }
+    .po-proposal .po-choices { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .po-card.highlight { box-shadow:0 0 0 3px #f0c36d; }
     .po-warn { background:#fff3dc; color:#9a5b00; border-radius:8px; padding:8px 10px; margin-top:10px; font-size:13px; }
     dialog.po-dialog { border:none; border-radius:14px; padding:22px; width:min(520px, 92vw); box-shadow:0 20px 60px rgba(0,0,0,.25); }
     dialog.po-dialog::backdrop { background:rgba(15,30,20,.45); }
@@ -42,6 +45,15 @@
     </div>
   </dialog>
 
+  <dialog class="po-dialog" id="proposal-dialog">
+    <h2 style="margin-top:0;" id="proposal-title"></h2>
+    <p id="proposal-text"></p>
+    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+      <button type="button" class="acc-btn" id="proposal-back">Quay lại</button>
+      <button type="button" class="acc-btn primary" id="proposal-confirm"></button>
+    </div>
+  </dialog>
+
   <script src="../js/config.js"></script>
   <script src="../js/utils.js"></script>
   <script src="../js/auth.js"></script>
@@ -51,7 +63,7 @@
     /* UC-RC-09: my pre-orders; Cancel Pre-order shows MSG209 with the BR-PRE-05 refund, then MSG210. */
     const STATUS = {
       PendingPayment: ['Chờ thanh toán', '#fdf6e3', '#b7791f'], AwaitingHarvest: ['Chờ thu hoạch', '#fff3dc', '#9a5b00'],
-      Pending: ['Đã phân bổ hàng', '#e6f3fa', '#1d5f8a'], Processing: ['Đã có hàng · Chờ giao', '#e6f3fa', '#1d5f8a'],
+      Pending: ['Đã phân bổ hàng', '#e6f3fa', '#1d5f8a'], Processing: ['Đã có hàng · Chờ giao cho đơn vị vận chuyển', '#e6f3fa', '#1d5f8a'],
       Shipping: ['Đang vận chuyển', '#e6f3fa', '#1976d2'], DeliveryFailed: ['Giao thất bại', '#fbeee9', '#c2533c'],
       Delivered: ['Đã giao', '#eaf4e9', '#1e6546'], Completed: ['Hoàn thành', '#eaf4e9', '#1e6546'],
       Cancelled: ['Đã hủy', '#fbeee9', '#c2533c']
@@ -64,6 +76,65 @@
     const qty = (v) => Number(v || 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
     let items = [];
     let selected = null;
+    let reply = null;
+    const focusId = Number(new URLSearchParams(location.search).get('orderId')) || 0;
+    const when = (v) => v ? new Date(String(v).endsWith('Z') ? v : `${v}Z`).toLocaleString('vi-VN') : '';
+
+    // Late pre-orders (UC-RC-09): a late-delivery proposal (wait / take the part kept / cancel) or, once late, take the
+    // part kept or cancel with a 100% refund.
+    function proposalBox(o) {
+      if (!o.lateChoice || o.orderStatus !== 'AwaitingHarvest') return '';
+      const p = o.proposal;
+      const u = esc(o.unit);
+      const kept = o.keptQuantity || 0;
+      const buttons = (wait) => `<div class="po-choices">
+            ${wait ? `<button type="button" class="acc-btn primary" data-reply="Wait" data-order="${o.orderId}">Chờ nhận đủ ${qty(o.quantity)} ${u}</button>` : ''}
+            ${kept > 0 ? `<button type="button" class="acc-btn${wait ? '' : ' primary'}" data-reply="Partial" data-order="${o.orderId}">Nhận ngay ${qty(kept)} ${u} (hoàn ${Utils.formatVND(o.partialRefund)})</button>` : ''}
+            <button type="button" class="acc-btn" data-reply="Cancel" data-order="${o.orderId}" style="color:#ad3b2b;">Hủy đơn (hoàn 100%)</button>
+          </div>`;
+      const fallback = kept > 0 ? `đơn sẽ được giao ${qty(kept)} ${u} và hoàn tiền phần thiếu` : 'đơn sẽ được hủy và hoàn 100%';
+      if (p && p.decision === 'Pending') {
+        return `<div class="po-proposal"><strong>Đơn của bạn đã trễ khung giao.</strong> Nông trại đang có <strong>${qty(kept)}/${qty(o.quantity)} ${u}</strong> cho bạn và đề xuất giao đủ vào <strong>${day(p.deliveryDate)}</strong>${p.note ? ` (lý do: ${esc(p.note)})` : ''}.
+          <div class="acc-hint" style="margin-top:6px;">Hãy chọn trước ${esc(when(p.replyBy))}. Không chọn thì ${fallback}.</div>${buttons(true)}</div>`;
+      }
+      if (p && p.decision === 'Wait') {
+        return `<div class="po-proposal"><strong>Bạn đã chọn chờ.</strong> Nông trại hẹn giao đủ ${qty(o.quantity)} ${u} vào <strong>${day(p.deliveryDate)}</strong> (hiện có ${qty(kept)}/${qty(o.quantity)} ${u}). Bạn vẫn có thể ${kept > 0 ? 'nhận ngay phần đã có hoặc ' : ''}hủy đơn để được hoàn 100%.
+        <div class="acc-hint" style="margin-top:6px;">Đến hết ngày ${day(p.deliveryDate)} nếu vẫn chưa đủ hàng, ${fallback}.</div>${buttons(false)}</div>`;
+      }
+      return `<div class="po-proposal"><strong>Đơn của bạn đã trễ khung giao.</strong> ${kept > 0 ? `Nông trại đang có <strong>${qty(kept)}/${qty(o.quantity)} ${u}</strong> cho bạn. Bạn có thể nhận ngay phần đã có, hủy đơn, hoặc tiếp tục chờ.` : `Nông trại chưa có hàng cho đơn của bạn (<strong>0/${qty(o.quantity)} ${u}</strong>). Bạn có thể hủy đơn để được hoàn 100%, hoặc tiếp tục chờ.`}
+        <div class="acc-hint" style="margin-top:6px;">Đến hết ngày ${day(o.hardDeadline)} nếu vẫn chưa đủ hàng, ${fallback}.</div>${buttons(false)}</div>`;
+    }
+
+    function askReply(order, choice) {
+      const p = order.proposal;
+      const u = order.unit;
+      const kept = order.keptQuantity || 0;
+      reply = { order, choice };
+      const texts = {
+        Wait: ['Chờ nhận đủ hàng?', `Phần ${qty(kept)} ${u} đã có tiếp tục được giữ cho bạn; đơn sẽ giao đủ ${qty(order.quantity)} ${u} một lần, vào ${day(p && p.deliveryDate)}. Đến hết ngày đó nếu vẫn chưa đủ hàng, ${kept > 0 ? `đơn sẽ được giao ${qty(kept)} ${u} và hoàn tiền phần thiếu` : 'đơn sẽ được hủy và hoàn 100%'}.`, 'Đồng ý chờ'],
+        Partial: ['Nhận ngay phần đã có?', `Đơn sẽ giao ${qty(kept)} ${u} ngay và hoàn ${Utils.formatVND(order.partialRefund)} cho phần thiếu vào tài khoản nhận hoàn mặc định.`, `Nhận ${qty(kept)} ${u}`],
+        Cancel: ['Hủy đơn đặt trước?', `Đơn sẽ bị hủy và bạn được hoàn ${Utils.formatVND(order.finalAmount)} (100%, gồm phí giao).`, 'Hủy đơn']
+      }[choice];
+      document.getElementById('proposal-title').textContent = texts[0];
+      document.getElementById('proposal-text').textContent = texts[1];
+      const ok = document.getElementById('proposal-confirm');
+      ok.textContent = texts[2];
+      ok.style.background = choice === 'Cancel' ? '#ad3b2b' : '';
+      document.getElementById('proposal-dialog').showModal();
+    }
+
+    async function confirmReply() {
+      const button = document.getElementById('proposal-confirm');
+      button.disabled = true;
+      const res = await API.request(`/preorders/${reply.order.orderId}/proposal`, {
+        method: 'POST', body: { choice: reply.choice }, suppressErrorToast: true
+      });
+      button.disabled = false;
+      document.getElementById('proposal-dialog').close();
+      if (!res.success) { Utils.showToast(clean(res.error), 'error'); load(); return; }
+      Utils.showToast(clean(res.data.message), 'success');
+      load();
+    }
 
     async function load() {
       const res = await API.request('/preorders/mine', { suppressErrorToast: true });
@@ -72,21 +143,34 @@
       items = res.data || [];
       if (!items.length) { box.innerHTML = '<p class="muted">Bạn chưa có đơn đặt trước nào. Sản phẩm hết hàng có chiến dịch đặt trước sẽ hiện nút “Đặt trước”.</p>'; return; }
       box.innerHTML = items.map((o) => {
-        const s = STATUS[o.orderStatus] || [o.orderStatus, '#eef3ef', '#4d695a'];
-        return `<article class="po-card">
+        const s = [...(STATUS[o.orderStatus] || [o.orderStatus, '#eef3ef', '#4d695a'])];
+        // Still waiting for harvest but past Giao đến: say so instead of a plain "Chờ thu hoạch".
+        if (o.orderStatus === 'AwaitingHarvest') {
+          const p = o.proposal;
+          const late = ['#fdecea', '#ad3b2b'];
+          if (p && p.decision === 'Wait') s.splice(0, 3, `Giao muộn ${day(p.deliveryDate).slice(0, 5)}`, ...late);
+          else if (o.lateChoice || o.late) s.splice(0, 3, 'Đơn bị trễ', ...late);
+        }
+        return `<article class="po-card${o.orderId === focusId ? ' highlight' : ''}" id="po-${o.orderId}">
           <div class="po-head"><div><strong>${esc(o.productName)}</strong> · ${qty(o.quantity)} ${esc(o.unit)}
             <div class="acc-hint">Mã đơn ${esc(o.orderCode)} · ${esc(o.campaignName)} · đặt ${esc(new Date(o.orderDate).toLocaleString('vi-VN'))}</div></div>
             <span class="po-status" style="background:${s[1]}; color:${s[2]};">● ${esc(s[0])}</span></div>
           <p style="margin:10px 0 0;">Tổng ${Utils.formatVND(o.finalAmount)} (gồm phí giao ${Utils.formatVND(o.deliveryFee)}) · Giao dự kiến ${day(o.deliveryFrom)} – ${day(o.deliveryTo)} · Hạn chót đặt ${day(o.cutOffDate)}</p>
           ${o.rescheduled ? `<div class="po-warn">Nông trại đã dời lịch giao: ${esc(o.rescheduleReason)}. Bạn có thể tiếp tục chờ hoặc hủy để được hoàn 100%.</div>` : ''}
           ${DELIVERY.includes(o.orderStatus) ? '<div class="acc-hint" style="margin-top:8px;">Đơn đã được phân bổ hàng thu hoạch và đang đi theo luồng giao hàng như đơn thường.</div>' : ''}
-          ${o.late ? '<div class="po-warn">Đơn đặt trước đang trễ so với khung giao. Từ 7 ngày sau ngày giao đến, bạn có thể hủy để được hoàn 100%.</div>' : ''}
+          ${proposalBox(o)}
+          ${o.late && !o.lateChoice ? '<div class="po-warn">Đơn đặt trước đang trễ so với khung giao.</div>' : ''}
+          ${o.cancelRequestStatus === 'Requested' ? '<div class="po-warn" style="background:#fbf3dc; color:#8b6b26;">Đã gửi yêu cầu hủy · chờ nông trại duyệt. Nếu nông trại đồng ý, bạn được hoàn 90% tiền hàng và toàn bộ phí giao.</div>' : ''}
+          ${o.cancelRequestStatus === 'Declined' && o.orderStatus !== 'Cancelled' ? '<div class="po-warn">Nông trại đã từ chối yêu cầu hủy, đơn tiếp tục được giao.</div>' : ''}
+          ${o.cancelRequestStatus === 'Approved' && o.orderStatus === 'Cancelled' ? '<div class="acc-hint" style="margin-top:6px;">Nông trại đã đồng ý yêu cầu hủy. Khoản hoàn đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu.</div>' : ''}
+          ${!o.cancelRequestStatus && (o.orderStatus === 'Pending' || o.orderStatus === 'Processing') ? '<div class="acc-hint" style="margin-top:6px;">Muốn hủy khi nông trại chưa giao hàng cho đơn vị vận chuyển? Mở <strong>Xem chi tiết</strong> và bấm <strong>Yêu cầu hủy đơn</strong>: nông trại cần đồng ý; nếu đồng ý bạn được hoàn 90% tiền hàng và toàn bộ phí giao (100% nếu đơn đã trễ khung giao).</div>' : ''}
           <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
             ${o.orderStatus === 'PendingPayment' && o.paymentExpiresAt ? `<a class="acc-btn primary" href="payment.html?orderCode=${encodeURIComponent(o.orderCode)}&amount=${encodeURIComponent(o.finalAmount)}&method=SePay&orderId=${encodeURIComponent(o.orderCode)}&expiresAt=${encodeURIComponent(o.paymentExpiresAt)}">💳 Thanh toán</a>` : ''}
             ${o.canCancel ? `<button type="button" class="acc-btn" data-cancel="${o.orderId}">Hủy đơn đặt trước</button>` : ''}
             <a class="acc-btn${o.orderStatus === 'Shipping' || o.orderStatus === 'Delivered' ? ' primary' : ''}" href="orders.html?orderId=${encodeURIComponent(o.orderId)}">${o.orderStatus === 'Shipping' || o.orderStatus === 'Delivered' ? 'Xem chi tiết · Xác nhận đã nhận hàng' : 'Xem chi tiết'}</a>
           </div></article>`;
       }).join('');
+      if (focusId) document.getElementById(`po-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     function askCancel(order) {
@@ -113,6 +197,12 @@
     document.addEventListener('DOMContentLoaded', () => {
       if (!Auth.requireAuth('RetailCustomer')) return;
       document.getElementById('po-list').addEventListener('click', (event) => {
+        const choice = event.target.closest('[data-reply]');
+        if (choice) {
+          const order = items.find((o) => o.orderId === Number(choice.dataset.order));
+          if (order) askReply(order, choice.dataset.reply);
+          return;
+        }
         const button = event.target.closest('[data-cancel]');
         if (!button) return;
         const order = items.find((o) => o.orderId === Number(button.dataset.cancel));
@@ -120,6 +210,8 @@
       });
       document.getElementById('cancel-back').onclick = () => document.getElementById('cancel-dialog').close();
       document.getElementById('cancel-confirm').onclick = confirmCancel;
+      document.getElementById('proposal-back').onclick = () => document.getElementById('proposal-dialog').close();
+      document.getElementById('proposal-confirm').onclick = confirmReply;
       load();
     });
   </script>

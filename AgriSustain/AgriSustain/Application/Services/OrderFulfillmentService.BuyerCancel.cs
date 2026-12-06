@@ -1,5 +1,6 @@
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Orders;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Services;
@@ -82,6 +83,29 @@ public sealed partial class OrderFulfillmentService
                     + "Hàng giữ cho đơn đã được trả lại kho.", target.SellerOrderId);
                 break;
 
+            case RetailCancelRules.PreOrderRequest:
+                await repository.LoadPreOrderCampaignsAsync(target, cancellationToken);
+                if (PreOrderCancelRequest.Item(target) is not { } preOrderItem)
+                {
+                    return FeatureResult<BuyerCancelResult>.Fail("CONFLICT", "Không tìm thấy thông tin đơn đặt trước.");
+                }
+                var preview = PreOrderCancelRequest.Preview(order, preOrderItem, PreOrderRules.VietnamToday(clock.GetUtcNow()));
+                target.CancelRequestStatus = SellerOrder.CancelRequested;
+                target.CancelRequestReason = reason;
+                target.CancelRequestedAt = now;
+                target.CancelRespondedAt = null;
+                History(target, buyerId, target.Status, $"Khách yêu cầu hủy đơn đặt trước: {reason}", now);
+                repository.Notify(target.FarmerProfile.UserId, "Khách yêu cầu hủy đơn đặt trước",
+                    $"Khách hàng yêu cầu hủy đơn đặt trước {target.SellerOrderCode} đã phân bổ. Lý do: {reason}. "
+                    + $"Nếu đồng ý: khách được hoàn {preview.Percent}% tiền hàng và phí giao ({preview.Refund:N0} ₫), "
+                    + $"bạn được bồi hoàn {preview.Compensation:N0} ₫, hàng đã phân bổ trả về kho đặt trước để phân bổ cho đơn khác. "
+                    + "Vào Xử lý đơn hàng để đồng ý hoặc từ chối.", target.SellerOrderId);
+                result = new BuyerCancelResult("Requested",
+                    $"Đã gửi yêu cầu hủy đơn đặt trước {order.OrderCode}. Nếu nông trại đồng ý, bạn được hoàn "
+                    + $"{preview.Percent}% tiền hàng và phí giao ({preview.Refund:N0} ₫); bạn sẽ nhận thông báo khi có kết quả.",
+                    0);
+                break;
+
             case RetailCancelRules.Request:
                 target.CancelRequestStatus = SellerOrder.CancelRequested;
                 target.CancelRequestReason = reason;
@@ -110,7 +134,7 @@ public sealed partial class OrderFulfillmentService
         repository.AddAudit(new AuditLog
         {
             PerformedByUserId = buyerId, EntityType = "SellerOrder", EntityId = target.SellerOrderId,
-            Action = mode == RetailCancelRules.Request ? "BuyerCancelRequest" : "BuyerCancel",
+            Action = mode is RetailCancelRules.Request or RetailCancelRules.PreOrderRequest ? "BuyerCancelRequest" : "BuyerCancel",
             TraceId = request.RequestKey, NewValue = reason, OccurredAt = now
         });
         await repository.SaveFulfillmentAsync(target, unitOfWork, cancellationToken);
@@ -152,7 +176,15 @@ public sealed partial class OrderFulfillmentService
 
         var now = clock.GetUtcNow().UtcDateTime;
         var note = decision.Note?.Trim();
-        if (decision.Approve)
+        if (decision.Approve && order.Order.IsPreOrder)
+        {
+            var cancelled = await CancelPreOrderAsync(order, farmerUserId, decision.RequestKey!, now, cancellationToken);
+            if (cancelled is null)
+            {
+                return Fail("CONFLICT", "Không tìm thấy thông tin đơn đặt trước.");
+            }
+        }
+        else if (decision.Approve)
         {
             var refunded = await CancelPaidPartAsync(order, farmerUserId,
                 $"Đồng ý yêu cầu hủy của khách: {order.CancelRequestReason}", decision.RequestKey!, now,
@@ -181,6 +213,53 @@ public sealed partial class OrderFulfillmentService
         });
         await repository.SaveFulfillmentAsync(order, unitOfWork, cancellationToken);
         return FeatureResult<SellerOrderResponse>.Ok(repository.Map(order));
+    }
+
+    /// <summary>
+    /// UC-RC-09: approving the cancel request of an allocated pre-order. The goods go back to the campaign's hold, the
+    /// refund follows BR-PRE-05 (90% of the goods plus the delivery fee, 100% when rescheduled or late) and the
+    /// compensation kept for the Farmer is recorded for UC-FIN-04.
+    /// </summary>
+    private async Task<PreOrderCancelRequest.Outcome?> CancelPreOrderAsync(SellerOrder order, long actorId,
+        string requestKey, DateTime now, CancellationToken cancellationToken)
+    {
+        await repository.LoadPreOrderCampaignsAsync(order, cancellationToken);
+        if (PreOrderCancelRequest.Item(order) is not { } item)
+        {
+            return null;
+        }
+        var parent = order.Order;
+        var account = await repository.LoadPaymentContextAsync(order, cancellationToken);
+        var outcome = PreOrderCancelRequest.Approve(parent, item, account, actorId,
+            $"Nông trại đồng ý yêu cầu hủy đơn đặt trước: {order.CancelRequestReason}",
+            PreOrderRules.VietnamToday(clock.GetUtcNow()), now);
+        order.CancelRequestStatus = SellerOrder.CancelApproved;
+        order.CancelRespondedAt = now;
+        if (fees is not null)
+        {
+            await fees.ReverseCancelledAsync(order.SellerOrderId, cancellationToken);
+        }
+        repository.AddAudit(new AuditLog
+        {
+            PerformedByUserId = actorId, EntityType = "Order", EntityId = parent.OrderId, Action = "PreOrderCancel",
+            OldValue = "ReadyToShip", TraceId = requestKey + ":preorder", OccurredAt = now,
+            NewValue = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                parent.OrderCode, outcome.Percent, outcome.Refund, outcome.Compensation,
+                PreOrderCampaignId = outcome.CampaignId, order.FarmerProfileId
+            })
+        });
+        var unit = item.UnitSnapshot;
+        repository.Notify(parent.BuyerUserId, "Yêu cầu hủy đơn đặt trước đã được đồng ý",
+            $"Nông trại đã đồng ý hủy đơn đặt trước {parent.OrderCode}. Yêu cầu hoàn {outcome.Refund:N0} ₫ "
+            + $"({outcome.Percent}% tiền hàng và phí giao) đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu"
+            + (account is null ? "; bạn chưa có tài khoản nhận hoàn mặc định, vui lòng cập nhật." : "."),
+            order.SellerOrderId);
+        repository.Notify(order.FarmerProfile.UserId, "Đã hủy đơn đặt trước theo yêu cầu",
+            $"Đơn đặt trước {parent.OrderCode} đã hủy. {item.Quantity:0.###} {unit} đã trả về kho đặt trước "
+            + $"(phân bổ lại cho đơn khác trong Phân bổ hàng). Bồi hoàn cho nông trại: {outcome.Compensation:N0} ₫.",
+            order.SellerOrderId);
+        return outcome;
     }
 
     /// <summary>Same steps as a farm rejection of a paid order: release stock, drop fees, request the refund.</summary>

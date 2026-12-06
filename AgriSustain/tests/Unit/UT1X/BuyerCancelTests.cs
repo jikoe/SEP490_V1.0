@@ -1,4 +1,5 @@
 using AgriSustain.Application.DTOs.Orders;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 using Xunit;
 
@@ -150,5 +151,100 @@ public sealed class BuyerCancelTests
         Assert.Equal("CONFLICT", shipping.Error!.Code);
         Assert.Equal("NOT_FOUND", foreign.Error!.Code);
         Assert.Equal("VALIDATION", noReason.Error!.Code);
+    }
+
+    /// <summary>The fixture order as an allocated pre-order (5 kg × 30,000 + 20,000 delivery, Ready to Ship).</summary>
+    private static PreOrderCampaign AsAllocatedPreOrder(CommerceFixture f, int deliveryToOffsetDays = 1)
+    {
+        var today = DateOnly.FromDateTime(f.Clock.Now.AddHours(7).DateTime);
+        var parent = f.Seller.Order;
+        parent.OrderType = "PreOrder";
+        parent.IsPreOrder = true;
+        parent.OrderDate = f.Clock.Now.AddDays(-10).UtcDateTime;
+        parent.DeliveryFee = 20000;
+        parent.FinalAmount = 170000;
+        var payment = parent.PaymentTransactions.Single();
+        payment.Amount = 170000;
+        payment.PaidAt = parent.OrderDate;
+        f.Seller.Status = "ReadyToShip";
+        var campaign = new PreOrderCampaign
+        {
+            PreOrderCampaignId = 9, CampaignName = "Đặt trước Tomato", Status = PreOrderRules.Fulfilling,
+            StartDate = f.Clock.Now.AddDays(-20).UtcDateTime, EndDate = f.Clock.Now.AddDays(-5).UtcDateTime,
+            DeliveryFrom = today.AddDays(deliveryToOffsetDays - 2), DeliveryTo = today.AddDays(deliveryToOffsetDays),
+            CommittedYield = 5, Product = f.Product
+        };
+        f.Line.PreOrderReservation = new PreOrderReservation
+        {
+            Quantity = 5, ReservationStatus = PreOrderAllocation.ReservationAllocated,
+            PreOrderCampaignId = 9, PreOrderCampaign = campaign, OrderItem = f.Line
+        };
+        f.Batch.PreOrderCampaignId = 9;
+        return campaign;
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Allocated pre-order: request mode; waiting for harvest: none here")]
+    public void Mode_PreOrder_ReadyToShipOnly()
+    {
+        var f = new CommerceFixture();
+        AsAllocatedPreOrder(f);
+        Assert.Equal(RetailCancelRules.PreOrderRequest, RetailCancelRules.Mode(f.Seller.Order, f.Seller));
+        f.Seller.Status = "AwaitingHarvest";
+        Assert.Null(RetailCancelRules.Mode(f.Seller.Order, f.Seller));
+        f.Seller.Status = "Shipping";
+        Assert.Null(RetailCancelRules.Mode(f.Seller.Order, f.Seller));
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Allocated pre-order: farm approves, 90% goods + delivery refunded, goods back to the hold")]
+    public async Task PreOrderRequest_Approve_Refunds90AndReturnsToHold()
+    {
+        var f = new CommerceFixture();
+        var campaign = AsAllocatedPreOrder(f);
+
+        var asked = await f.OrderService.BuyerCancelAsync(102, 501, Ask(), default);
+        Assert.True(asked.IsSuccess, asked.Error?.Message);
+        Assert.Equal("Requested", asked.Value!.Outcome);
+        Assert.Contains("90%", asked.Value.Message);
+        Assert.Equal(("ReadyToShip", SellerOrder.CancelRequested), (f.Seller.Status, f.Seller.CancelRequestStatus));
+
+        var approved = await f.OrderService.RespondCancelRequestAsync(101, 501, Decide(true), default);
+
+        Assert.True(approved.IsSuccess, approved.Error?.Message);
+        Assert.Equal(("Cancelled", "Cancelled", SellerOrder.CancelApproved),
+            (f.Seller.Status, f.Seller.Order.OrderStatus, f.Seller.CancelRequestStatus));
+        Assert.Equal((0m, 5m, 20m), (f.Batch.ReservedQuantity, f.Batch.PreOrderHeldQuantity, f.Batch.AvailableQuantity));
+        Assert.Equal(0, campaign.CommittedYield);
+        Assert.Equal(PreOrderRules.ReservationCancelled, f.Line.PreOrderReservation!.ReservationStatus);
+        var refund = Assert.Single(f.Seller.Order.PaymentTransactions.Single().RefundTransactions);
+        Assert.Equal(135000 + 20000, refund.Amount);
+        Assert.Empty(f.Orders.SavedRefunds);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Allocated pre-order already late: approval refunds 100%")]
+    public async Task PreOrderRequest_Late_Refunds100()
+    {
+        var f = new CommerceFixture();
+        AsAllocatedPreOrder(f, deliveryToOffsetDays: -1);
+        await f.OrderService.BuyerCancelAsync(102, 501, Ask(), default);
+
+        var approved = await f.OrderService.RespondCancelRequestAsync(101, 501, Decide(true), default);
+
+        Assert.True(approved.IsSuccess, approved.Error?.Message);
+        Assert.Equal(170000, Assert.Single(f.Seller.Order.PaymentTransactions.Single().RefundTransactions).Amount);
+    }
+
+    [Fact(DisplayName = "[UC-RC-09] Allocated pre-order: farm declines, the order stays Ready to Ship")]
+    public async Task PreOrderRequest_Decline_Continues()
+    {
+        var f = new CommerceFixture();
+        AsAllocatedPreOrder(f);
+        await f.OrderService.BuyerCancelAsync(102, 501, Ask(), default);
+
+        var declined = await f.OrderService.RespondCancelRequestAsync(101, 501, Decide(false, "Hàng đã đóng gói"), default);
+
+        Assert.True(declined.IsSuccess, declined.Error?.Message);
+        Assert.Equal(("ReadyToShip", SellerOrder.CancelDeclined), (f.Seller.Status, f.Seller.CancelRequestStatus));
+        Assert.Equal((5m, 0m), (f.Batch.ReservedQuantity, f.Batch.PreOrderHeldQuantity));
+        Assert.Null(RetailCancelRules.Mode(f.Seller.Order, f.Seller));
     }
 }

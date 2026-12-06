@@ -77,6 +77,20 @@ public sealed class FarmerPreOrderCampaignsController(FarmerPreOrderCampaignServ
         CancellationToken cancellationToken) =>
         Respond(await service.AllocateOrderAsync(id, orderId, request, cancellationToken));
 
+    /// <summary>POST {id}/orders/{orderId}/keep — keep what is in stock for the pre-order (inside the window, no
+    /// notice to the customer).</summary>
+    [HttpPost("{id:long}/orders/{orderId:long}/keep")]
+    public async Task<IActionResult> Keep(long id, long orderId, PreOrderKeepRequest request,
+        CancellationToken cancellationToken) =>
+        Respond(await service.KeepAsync(id, orderId, request, cancellationToken));
+
+    /// <summary>POST {id}/orders/{orderId}/propose — late pre-order: propose a day (≤ Giao đến + 3) to deliver the
+    /// whole quantity; the customer chooses within 24 hours.</summary>
+    [HttpPost("{id:long}/orders/{orderId:long}/propose")]
+    public async Task<IActionResult> Propose(long id, long orderId, PreOrderProposeRequest request,
+        CancellationToken cancellationToken) =>
+        Respond(await service.ProposeAsync(id, orderId, request, cancellationToken));
+
     /// <summary>POST {id}/release-stock — open the harvest kept for the pre-orders for ordinary sale.</summary>
     [HttpPost("{id:long}/release-stock")]
     public async Task<IActionResult> ReleaseStock(long id, PreOrderReleaseStockRequest request,

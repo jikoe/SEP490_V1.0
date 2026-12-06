@@ -379,6 +379,12 @@ function populateDetailView(o) {
   renderCancelRequest(o);
 }
 
+// UC-RC-09: "Xử lý yêu cầu hủy" on the Farmer pre-order list opens that order here (orders.html?sellerOrderId=).
+document.addEventListener("DOMContentLoaded", () => {
+  const id = Number(new URLSearchParams(window.location.search).get("sellerOrderId"));
+  if (id > 0) openOrder(id, "detail");
+});
+
 // UC-RC-04: a customer asked to cancel after the farm confirmed; the farm approves (refund) or declines.
 function renderCancelRequest(o) {
   let box = document.getElementById("dt-cancel-request");
@@ -396,9 +402,12 @@ function renderCancelRequest(o) {
   }
   box.innerHTML = /* HTML */ `
     <div style="border:1px solid #f1c27d; background:#fff8ec; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+      <div id="cancel-request-error" role="alert" style="display:none; background:#fdecea; color:#b3261e; border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:13px;"></div>
       <strong style="color:#8b6b26;">Khách hàng yêu cầu hủy đơn này</strong>
       <p style="margin:6px 0;">Lý do: ${Utils.escapeHtml(o.cancelRequestReason || "—")}</p>
-      <p style="margin:0 0 8px; font-size:12px; color:#6b5a32;">Đồng ý: đơn bị hủy, hàng trả lại kho và khách được hoàn 100%. Từ chối: đơn tiếp tục giao. Nếu bạn bắt đầu giao hàng, yêu cầu tự bị từ chối.</p>
+      <p style="margin:0 0 8px; font-size:12px; color:#6b5a32;">${o.orderType === "PreOrder"
+        ? "Đơn đặt trước. Đồng ý: đơn bị hủy, hàng đã phân bổ trả về kho đặt trước để phân bổ cho đơn khác; khách được hoàn 90% tiền hàng và phí giao (100% nếu đơn đã trễ khung giao hoặc chiến dịch đã dời lịch), phần còn lại bồi hoàn cho bạn."
+        : "Đồng ý: đơn bị hủy, hàng trả lại kho và khách được hoàn 100%."} Từ chối: đơn tiếp tục giao. Nếu bạn bắt đầu giao hàng, yêu cầu tự bị từ chối.</p>
       <textarea id="cancel-request-note" rows="2" maxlength="500" placeholder="Lý do từ chối (bắt buộc khi từ chối)" style="width:100%; margin-bottom:8px;"></textarea>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn danger" onclick="answerCancelRequest(true)">Đồng ý hủy và hoàn tiền</button>
@@ -417,8 +426,11 @@ function confirmCancelApproval(order) {
         <h3 style="margin:0 0 10px; color:#b3261e; font-size:18px;">Đồng ý hủy đơn hàng?</h3>
         <p style="margin:0 0 8px;">Đơn <strong>${Utils.escapeHtml(order.sellerOrderCode || "")}</strong> sẽ bị hủy.</p>
         <ul style="margin:0 0 16px; padding-left:18px; font-size:13.5px; color:#444; line-height:1.6;">
-          <li>Hàng được trả lại lô thu hoạch.</li>
-          <li>Khách được hoàn 100%${amount > 0 ? ` (${Utils.formatVND(amount)})` : ""} qua bộ phận Tài chính.</li>
+          ${order.orderType === "PreOrder"
+            ? `<li>Hàng đã phân bổ trả về kho đặt trước, phân bổ lại cho đơn khác ở trang Đặt trước.</li>
+          <li>Khách được hoàn 90% tiền hàng và phí giao (100% nếu đơn đã trễ khung giao hoặc chiến dịch đã dời lịch) qua bộ phận Tài chính; phần còn lại bồi hoàn cho bạn.</li>`
+            : `<li>Hàng được trả lại lô thu hoạch.</li>
+          <li>Khách được hoàn 100%${amount > 0 ? ` (${Utils.formatVND(amount)})` : ""} qua bộ phận Tài chính.</li>`}
           <li>Không thể hoàn tác sau khi xác nhận.</li>
         </ul>
         <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -448,8 +460,17 @@ function confirmCancelApproval(order) {
 async function answerCancelRequest(approve) {
   if (!selectedOrder || actionBusy) return;
   const note = document.getElementById("cancel-request-note")?.value.trim() || "";
+  const showError = (message) => {
+    const box = document.getElementById("cancel-request-error");
+    if (!box) return setFeedback(message, true);
+    box.textContent = message;
+    box.style.display = message ? "block" : "none";
+    if (message) box.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  showError("");
   if (!approve && !note) {
-    setFeedback("Vui lòng nhập lý do từ chối yêu cầu hủy.", true);
+    showError("Vui lòng nhập lý do từ chối yêu cầu hủy.");
+    document.getElementById("cancel-request-note")?.focus();
     return;
   }
   if (approve && !(await confirmCancelApproval(selectedOrder))) return;
@@ -461,7 +482,7 @@ async function answerCancelRequest(approve) {
       suppressErrorToast: true,
     });
     if (!res.success) {
-      setFeedback(res.error || "Không xử lý được yêu cầu hủy.", true);
+      showError(res.error || "Không xử lý được yêu cầu hủy.");
       return;
     }
     selectedOrder = res.data;
