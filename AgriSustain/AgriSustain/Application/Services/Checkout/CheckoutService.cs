@@ -56,6 +56,8 @@ public sealed class CheckoutService(
     /// <summary>
     /// Maps a voucher for the picker. Uses the same base as the quote: a farm voucher only counts that farm's lines.
     /// Applicable = the base is above 0, reaches the minimum order amount and the customer still has a use left.
+    /// When it is not applicable the reason is returned; a used-up voucher reports UsageLimit even when the base is
+    /// also too low, because reaching the minimum would not make it usable.
     /// </summary>
     /// <param name="voucher">Active voucher.</param>
     /// <param name="lines">Selected cart lines.</param>
@@ -68,12 +70,14 @@ public sealed class CheckoutService(
         var farmLines = voucher.FarmerProfileId is long farmerId
             ? lines.Where(x => x.FarmerId == farmerId).ToList() : lines;
         var subtotal = farmLines.Sum(x => x.Subtotal);
+        var reason = customerUses >= voucher.PerCustomerLimit ? VoucherIneligibleReasons.UsageLimit
+            : subtotal <= 0 || subtotal < voucher.MinOrderAmount ? VoucherIneligibleReasons.MinOrder
+            : null;
         return new VoucherOption(voucher.VoucherCode, voucher.DiscountType, voucher.DiscountValue,
             voucher.MaxDiscountAmount, voucher.MinOrderAmount, voucher.EndDate,
             voucher.FarmerProfileId,
             voucher.FarmerProfileId is null ? null : farmLines.FirstOrDefault()?.SellerName,
-            subtotal > 0 && subtotal >= voucher.MinOrderAmount
-                && customerUses < voucher.PerCustomerLimit);
+            reason is null, reason);
     }
 
     /// <summary>
@@ -514,20 +518,27 @@ public sealed class CheckoutService(
             }
         }
         var pointsDiscount = 0m;
+        long? maxPoints = null;
+        var limit = 0m;
+        var balance = 0L;
+        if (policy.PointValueVnd is > 0 && policy.MaximumPointDiscountPercent is not null)
+        {
+            // BR-RP-01..03: points discount the item subtotal after voucher, up to the cap. The most points this
+            // order accepts is returned with every quote so "Dùng hết" can fill it without a failed quote.
+            limit = RetailPricing.Money((subtotal - voucherDiscount)
+                * policy.MaximumPointDiscountPercent.Value / 100);
+            balance = await repository.PointsAsync(actor.UserId, cancellationToken);
+            maxPoints = Math.Max(0, Math.Min(balance,
+                (long)Math.Floor(limit / policy.PointValueVnd.Value)));
+        }
         if (input.Points > 0)
         {
-            if (policy.PointValueVnd is not > 0 || policy.MaximumPointDiscountPercent is null)
+            if (maxPoints is null)
             {
                 return UseCaseResult<CheckoutQuoteDto>.Failure("POINT_POLICY_UNAVAILABLE",
                     "Chưa cấu hình chính sách quy đổi điểm. Có thể tiếp tục với 0 điểm.");
             }
-            // BR-RP-01..03: points discount the item subtotal after voucher, up to the cap.
-            pointsDiscount = RetailPricing.Money(input.Points * policy.PointValueVnd.Value);
-            var limit =RetailPricing.Money((subtotal - voucherDiscount)
-                * policy.MaximumPointDiscountPercent.Value / 100);
-            var balance = await repository.PointsAsync(actor.UserId, cancellationToken);
-            var maxPoints = Math.Max(0, Math.Min(balance,
-                (long)Math.Floor(limit / policy.PointValueVnd.Value)));
+            pointsDiscount = RetailPricing.Money(input.Points * policy.PointValueVnd!.Value);
             // BR-RP-04 / MSG-CO-03: reject and tell the customer the most points this order accepts.
             if (input.Points > balance || pointsDiscount > limit)
             {
@@ -540,7 +551,7 @@ public sealed class CheckoutService(
             lines.OrderBy(x => x.CartItemId).ToList(), subtotal, deliveryFee, voucherDiscount,
             pointsDiscount, subtotal + deliveryFee - voucherDiscount - pointsDiscount,
             now.AddMinutes(policy.QuoteMinutes), deliveryAt, voucher?.VoucherId,
-            voucher?.FarmerProfileId, warning, sellerDeliveryFees));
+            voucher?.FarmerProfileId, warning, sellerDeliveryFees, maxPoints));
     }
 
     /// <summary>

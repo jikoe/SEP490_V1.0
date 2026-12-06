@@ -445,6 +445,60 @@ public sealed class CheckoutServiceTests
         }
     }
 
+    [Fact(DisplayName = "[UC-RC-02 #48] A voucher with no use left is shown with reason USAGE_LIMIT, not the minimum order")]
+    public async Task Context_VoucherUsedUp_ReasonUsageLimit()
+    {
+        // Also below the minimum: the used-up reason wins, since a bigger order would not make it usable.
+        var voucher = Voucher(endDate: T0.UtcDateTime.AddDays(5));
+        voucher.PerCustomerLimit = 1;
+        voucher.MinOrderAmount = 500_000m;
+        _store.Vouchers.Add(voucher);
+        _store.CustomerUses[voucher.VoucherId] = 1;
+
+        var context = await Service().GetContextAsync(default);
+
+        Assert.True(context.IsSuccess, context.Error?.Message);
+        var option = Assert.Single(context.Value!.Vouchers);
+        Assert.False(option.Eligible);
+        Assert.Equal(VoucherIneligibleReasons.UsageLimit, option.IneligibleReason);
+    }
+
+    [Theory(DisplayName = "[UC-RC-02 #49] A voucher below the minimum order is shown with reason MIN_ORDER; an eligible one has none")]
+    [InlineData(500_000, false, VoucherIneligibleReasons.MinOrder)]
+    [InlineData(80_000, true, null)]
+    public async Task Context_VoucherMinOrder_Reason(int minOrder, bool eligible, string? reason)
+    {
+        var voucher = Voucher(endDate: T0.UtcDateTime.AddDays(5));
+        voucher.PerCustomerLimit = 1;
+        voucher.MinOrderAmount = minOrder;
+        _store.Vouchers.Add(voucher);
+
+        var context = await Service().GetContextAsync(default);
+
+        Assert.True(context.IsSuccess, context.Error?.Message);
+        var option = Assert.Single(context.Value!.Vouchers);
+        Assert.Equal(eligible, option.Eligible);
+        Assert.Equal(reason, option.IneligibleReason);
+    }
+
+    [Theory(DisplayName = "[UC-RC-02 #50] Quote returns the most points the order accepts (balance and 50% cap after voucher)")]
+    [InlineData(100_000, false, 40_000)] // 50% of 80,000
+    [InlineData(100_000, true, 36_000)]  // 50% of 80,000 - 8,000 voucher
+    [InlineData(10_000, false, 10_000)]  // balance is lower than the cap
+    public async Task Quote_ReturnsMaxPoints(long balance, bool withVoucher, long expected)
+    {
+        _store.Points = balance;
+        _store.Vouchers.Add(Voucher(endDate: T0.UtcDateTime.AddDays(5)));
+
+        var quote = await QuotedAsync(Input(voucher: withVoucher ? "SALE10" : null));
+
+        Assert.Equal(expected, quote.MaxPoints);
+        Assert.Equal(0m, quote.PointsDiscount);
+        // Using exactly the returned maximum is accepted.
+        var full = await QuotedAsync(Input(voucher: withVoucher ? "SALE10" : null, points: (int)expected));
+        Assert.Equal(expected, full.PointsDiscount);
+    }
+
     private static Voucher Voucher(DateTime endDate) => new()
     {
         VoucherId = 4, VoucherCode = "SALE10", DiscountType = "Percentage", DiscountValue = 10,
