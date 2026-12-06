@@ -3,7 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Offtake;
+using AgriSustain.Application.DTOs.Payouts;
+using AgriSustain.Application.Interfaces;
 using AgriSustain.Domain.Entities;
+using AgriSustain.Infrastructure.Data;
+using AgriSustain.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -98,13 +102,31 @@ public sealed class OfftakeDisputeSqlTests
         Assert.Equal("WholesaleBuyer", waiting.AwaitingParty);
         var request = Assert.Single(waiting.Requests);
         Assert.Equal(("WholesaleBuyer", "Pending", (DateTime?)now.AddHours(48)), (request.Party, request.Status, request.DueAt));
+        Assert.True(request.Id > 0);
+        Assert.Equal("Gửi ảnh cân hàng lúc nhận.", request.Note);
+        Assert.Equal(now, request.RequestedAt);
+        var notifications = await client.GetFromJsonAsync<JsonElement>("api/business-notifications");
+        Assert.Contains(notifications.GetProperty("items").EnumerateArray(), item =>
+            item.GetProperty("relatedRecordId").ToString() == setup.ContractId.ToString()
+            && item.GetProperty("deliveryDisputeId").ToString() == ticketId.ToString());
 
         // The requested supplement must carry a file; it goes on the same DSP and reopens the review.
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
-            new OfftakeDisputePartyEvidenceInput("Ảnh cân hàng.", []))).StatusCode);
+            new OfftakeDisputePartyEvidenceInput("Ảnh cân hàng.", []) { RequestId = request.Id })).StatusCode);
         var scale = await Upload(client, $"{url}/evidence");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
+            new OfftakeDisputePartyEvidenceInput("Ảnh cân hàng.", [scale]) { RequestId = request.Id + 1 })).StatusCode);
+        await fixture.Edit(async db =>
+            (await db.DisputeEvidenceRequests.SingleAsync(r => r.EvidenceRequestId == request.Id)).RequestedAt = now.AddHours(-48));
+        var expired = (await Detail(client, url)).Discrepancies.Single();
+        Assert.Equal("UnderReview", expired.DisplayStatus);
+        Assert.Equal("Expired", Assert.Single(expired.Requests).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
+            new OfftakeDisputePartyEvidenceInput("Ảnh cân hàng.", [scale]) { RequestId = request.Id })).StatusCode);
+        await fixture.Edit(async db =>
+            (await db.DisputeEvidenceRequests.SingleAsync(r => r.EvidenceRequestId == request.Id)).RequestedAt = request.RequestedAt);
         using (var supplied = await client.PostAsJsonAsync($"api/offtake/disputes/{ticketId}/evidence",
-                   new OfftakeDisputePartyEvidenceInput("Ảnh cân hàng lúc nhận.", [scale])))
+                   new OfftakeDisputePartyEvidenceInput("Ảnh cân hàng lúc nhận.", [scale]) { RequestId = request.Id }))
             Assert.True(supplied.IsSuccessStatusCode, await supplied.Content.ReadAsStringAsync());
         var review = (await Detail(client, url)).Discrepancies.Single();
         Assert.Equal("UnderReview", review.DisplayStatus);
@@ -117,11 +139,27 @@ public sealed class OfftakeDisputeSqlTests
         using (var decided = await support.PostAsJsonAsync($"{supportUrl}/decision", new OfftakeDeliveryDecision(
                    "Partial", "Chấp nhận 8 kg theo ảnh cân.", version, [new(setup.ItemId, 9, 8)])))
             Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync());
+        await fixture.Edit(db =>
+        {
+            db.AuditLogs.Add(new AuditLog
+            {
+                EntityType = "FarmerOfftakeContract", EntityId = setup.ContractId,
+                PerformedByUserId = setup.SupportId, Action = "OfftakeDeliveryDecision",
+                Reason = "Kết luận của DSP khác.", OccurredAt = now.AddMinutes(1),
+                NewValue = JsonSerializer.Serialize(new { Input = new OfftakeDeliveryDecisionAudit(ticketId + 1, "Farmer", []) }),
+            });
+            return Task.CompletedTask;
+        });
         client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
         var detail = await Detail(client, url);
         var resolved = detail.Discrepancies.Single();
         Assert.Equal("Resolved", resolved.DisplayStatus);
         Assert.Equal("Partial", resolved.Finding);
+        Assert.NotNull(resolved.Decision);
+        Assert.Equal(("Partial", "Chấp nhận 8 kg theo ảnh cân.", (DateTime?)now),
+            (resolved.Decision.Finding, resolved.Decision.Reason, resolved.Decision.ResolvedAt));
+        var decisionLot = Assert.Single(resolved.Decision.Lots);
+        Assert.Equal((setup.ItemId, 9m, 8m), (decisionLot.ItemId, decisionLot.Received, decisionLot.Accepted));
         Assert.Null(resolved.AwaitingParty);
         Assert.True(resolved.Messages.Count >= 4);
         var lot = detail.Shipments.Single(s => s.Id == setup.ShipmentId).Items.Single();
@@ -335,6 +373,91 @@ public sealed class OfftakeDisputeSqlTests
         Assert.Equal(20000, refund.Amount);
         Assert.StartsWith("OFD:", refund.RequestKey);
         Assert.False(refund.PaysFarmer);
+    }
+
+    [Fact]
+    public void FinanceQueryIncludesShortageSurplusWithoutATerminationRequest()
+    {
+        var options = new DbContextOptionsBuilder<AgriSustainContext>()
+            .UseSqlServer("Server=localhost;Database=SqlTranslationOnly;Integrated Security=True").Options;
+        using var db = new AgriSustainContext(options);
+        var sql = new OfftakeDepositRefundRepository(db).Requests().ToQueryString();
+        Assert.Contains("OR [r].[RequestKey] LIKE 'OFS:%'", sql);
+    }
+
+    [CommerceSqlFact]
+    public async Task FinanceCanReconcileShortageSurplusRefund()
+    {
+        await using var fixture = await CommerceDatabase.Create(payoutGateway: new ShortageRefundGateway());
+        var setup = await ArrangeShippedContract(fixture);
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
+        var finance = new User
+        {
+            Username = "finance-ofs", Email = "finance-ofs@example.test", FullName = "Finance",
+            PasswordHash = "test-only", Role = "FinanceStaff", Status = "Active", IsEmailVerified = true
+        };
+        var payment = new PaymentTransaction
+        {
+            B2bcontractId = setup.ContractId, PaymentType = "BankTransfer", PaymentPurpose = "ContractDeposit",
+            PaymentStatus = "Succeeded", Amount = 20000, TransactionCode = "shortage-deposit",
+            RequestKey = "shortage-deposit", GatewayProvider = "Test", PaidAt = now, RequestedAt = now
+        };
+        await fixture.Edit(async db =>
+        {
+            db.Users.Add(finance);
+            db.PaymentTransactions.Add(payment);
+            var buyer = await db.Users.SingleAsync(u => u.UserId == fixture.BuyerId);
+            buyer.Role = "WholesaleBuyer";
+            var bank = await db.UserBankAccounts.SingleAsync(a => a.UserId == fixture.BuyerId);
+            bank.VerificationStatus = "Verified";
+        });
+        var refund = new RefundTransaction
+        {
+            PaymentTransactionId = payment.PaymentTransactionId, ProcessedByUserId = fixture.BuyerId,
+            RefundCode = $"OFS-{setup.ContractId}-{payment.PaymentTransactionId}",
+            RequestKey = $"OFS:{setup.ContractId}:{payment.PaymentTransactionId}",
+            Reason = "Hoàn cọc dư sau khi chốt giao thiếu.", Amount = 5000,
+            RefundStatus = RefundTransaction.StatusPending
+        };
+        await fixture.Edit(db => { db.RefundTransactions.Add(refund); return Task.CompletedTask; });
+
+        const string path = "api/finance/offtake-refunds";
+        var financeClient = fixture.As(finance.UserId, "FinanceStaff");
+        var list = Data(await financeClient.GetFromJsonAsync<JsonElement>($"{path}?keyword=OFS-"));
+        Assert.Equal(refund.RefundCode, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("code").GetString());
+        var detailUrl = $"{path}/{refund.RefundTransactionId}";
+        var detail = Data(await financeClient.GetFromJsonAsync<JsonElement>(detailUrl));
+        Assert.Equal("ShortageSurplus", detail.GetProperty("source").GetString());
+        Assert.Equal("WholesaleBuyer", detail.GetProperty("beneficiary").GetString());
+
+        var buyerClient = fixture.As(fixture.BuyerId, "WholesaleBuyer");
+        using (var confirmed = await buyerClient.PostAsync($"api/b2b/offtake-refunds/{refund.RefundTransactionId}/confirm-account", null))
+            Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        financeClient = fixture.As(finance.UserId, "FinanceStaff");
+        using (var opened = await financeClient.PostAsync($"{detailUrl}/qr", null))
+            Assert.True(opened.IsSuccessStatusCode, await opened.Content.ReadAsStringAsync());
+        using (var checkedTransfer = await financeClient.PostAsync($"{detailUrl}/check", null))
+            Assert.True(checkedTransfer.IsSuccessStatusCode, await checkedTransfer.Content.ReadAsStringAsync());
+
+        await using var saved = fixture.Open();
+        var processed = await saved.RefundTransactions.SingleAsync(r => r.RefundTransactionId == refund.RefundTransactionId);
+        Assert.Equal(RefundTransaction.StatusCompleted, processed.RefundStatus);
+        Assert.Equal("OFS-BANK-REF", processed.GatewayReference);
+        Assert.Null(await new RefundRepository(saved).GetForProcessingAsync(refund.RefundTransactionId, default));
+    }
+
+    private sealed class ShortageRefundGateway : IPayoutGateway
+    {
+        public PayoutTransferPlan CreateQr(FarmerPayout payout) =>
+            new(payout.PayoutCode, "VCB", "Vietcombank", "1234567890", payout.RecipientBankCode!,
+                payout.RecipientAccountNumber!, payout.NetAmount, default, "https://example.test/qr");
+
+        public bool AuthenticateWebhook(string authorization, string alternateKey) => false;
+
+        public Task<PayoutGatewayLookup> GetTransferStatusAsync(PayoutTransferPlan plan, CancellationToken ct) =>
+            Task.FromResult(new PayoutGatewayLookup(
+                [new("ofs-transfer", plan.SourceBankCode, plan.SourceAccountNumber, plan.Amount,
+                    plan.OpenedAt, plan.OperationKey, "OFS-BANK-REF", "{}")], true, null));
     }
 
     [CommerceSqlFact]

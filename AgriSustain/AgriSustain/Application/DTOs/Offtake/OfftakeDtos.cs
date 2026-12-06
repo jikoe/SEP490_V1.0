@@ -226,13 +226,14 @@ public sealed record OfftakeDiscrepancy(
     /// <summary>Messages the parties exchanged on the case, oldest first.</summary>
     public bool Referred { get; init; }
     public string? Finding { get; init; }
+    public OfftakeDisputeDecision? Decision { get; init; }
     public IReadOnlyList<OfftakeDisputeMessage> Messages { get; init; } = [];
     /// <summary>Evidence requests Support raised on the case, oldest first.</summary>
     public IReadOnlyList<OfftakeDisputeRequest> Requests { get; init; } = [];
 }
 
 /// <summary>A Support request for more evidence: who must answer, by when, and whether it was answered.</summary>
-public sealed record OfftakeDisputeRequest(string Party, string? Note, DateTime RequestedAt, DateTime? DueAt, string Status);
+public sealed record OfftakeDisputeRequest(long Id, string Party, string? Note, DateTime RequestedAt, DateTime? DueAt, string Status);
 
 public sealed record OfftakeDiscrepancyReply(
     long ShipmentItemId,

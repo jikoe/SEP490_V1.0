@@ -21,6 +21,7 @@ async function submitDisputeMessage(form, submitter) {
   const note = String(values.get('note') ?? '').trim();
   const files = Array.from(form.elements.files.files ?? []);
   const referral = submitter?.value === "refer";
+  const requestId = form.dataset.evidenceRequest;
   const existingEvidenceIds = referral ? values.getAll("existingEvidence").map(Number) : [];
   const output = form.querySelector('[role=alert]');
   if (!note || note.length > 500) {
@@ -33,6 +34,10 @@ async function submitDisputeMessage(form, submitter) {
   }
   if (referral && files.length + existingEvidenceIds.length === 0) {
     notice(output, workflow.invalidReferralEvidence, true);
+    return;
+  }
+  if (requestId && files.length === 0) {
+    notice(output, workflow.supplementRequired, true);
     return;
   }
   if (referral && !window.confirm(workflow.confirmReferral)) return;
@@ -51,7 +56,7 @@ async function submitDisputeMessage(form, submitter) {
     const result = await request(referral ? '/offtake/disputes/referrals' : '/offtake/disputes/' + ticketId + '/evidence',
       { method: 'POST', body: referral
         ? { note, evidence, existingEvidenceIds, contractId:Number(id), shipmentId:Number(form.dataset.shipment) }
-        : { note, evidence }, signal });
+        : { note, evidence, requestId: requestId ? Number(requestId) : undefined }, signal });
     if (!signal.aborted) {
       await openDetail(id, false, { dispute: result.id ?? ticketId });
       notice(pdfNotice, result.message, false);
@@ -521,26 +526,56 @@ function renderFulfillment(data) {
 // quantity is the verified one and the accepted quantity is final.
 function disputeLots(ticket, status) {
   const shipment = (contractDetail?.shipments ?? []).find(item => item.id === ticket.shipmentId);
-  if (!shipment?.items?.length) return '';
+  const shipmentItems = shipment?.items ?? [];
+  const snapshots = ticket.decision?.lots ?? [];
+  const lots = snapshots.length ? snapshots.map(lot => {
+    const item = shipmentItems.find(line => line.id === lot.itemId);
+    return { ...item, id: lot.itemId, received: lot.received, accepted: lot.accepted };
+  }) : shipmentItems;
+  if (!lots.length) return '';
   const settled = ['Resolved', 'Agreed'].includes(status);
+  const quantity = (value, unit) => value == null ? '—' : [number(value), unit].filter(Boolean).join(' ');
   return '<h4>' + esc(workflow.caseLots) + '</h4><table class="offtake-lots"><thead><tr><th>Lô</th><th>'
     + esc(workflow.shipped) + '</th><th>' + esc(settled ? workflow.verifiedReceived : workflow.recordedReceived)
     + '</th><th>' + esc(settled ? workflow.finalAccepted : workflow.accepted) + '</th></tr></thead><tbody>'
-    + shipment.items.map(item => '<tr><td>' + esc(item.batch + ' · ' + item.product) + '</td><td>'
-      + esc(number(item.shipped) + ' ' + item.unit) + '</td><td>'
-      + esc(item.received == null ? '—' : number(item.received) + ' ' + item.unit) + '</td><td>'
-      + esc(item.accepted == null ? '—' : number(item.accepted) + ' ' + item.unit) + '</td></tr>').join('')
+    + lots.map(item => '<tr><td>' + esc([item.batch, item.product].filter(Boolean).join(' · ') || 'Lô #' + item.id) + '</td><td>'
+      + esc(quantity(item.shipped, item.unit)) + '</td><td>'
+      + esc(quantity(item.received, item.unit)) + '</td><td>'
+      + esc(quantity(item.accepted, item.unit)) + '</td></tr>').join('')
     + '</tbody></table>';
 }
 
 // UC-WB-07: evidence requests raised by Support, with the party that must answer and the deadline.
-function disputeRequests(ticket) {
+const buyerCanAnswer = request => request.party === 'WholesaleBuyer' && request.status === 'Pending';
+
+function disputeRequests(ticket, open) {
   const requests = ticket.requests ?? [];
   if (!requests.length) return '';
   return '<h4>' + esc(workflow.caseRequests) + '</h4><ul class="offtake-evidence">' + requests.map(item =>
-    '<li><strong>' + esc(partyName(item.party)) + '</strong> · ' + esc(workflow.requestStatus[item.status] ?? item.status)
-    + (item.dueAt ? ' · ' + esc(workflow.caseDeadline + ' ' + localTime(item.dueAt)) : '')
-    + (item.note ? '<p>' + esc(item.note) + '</p>' : '') + '</li>').join('') + '</ul>';
+    '<li><dl class="offtake-facts">' + facts([
+      ['Bên cần bổ sung', partyName(item.party)], ['Trạng thái', workflow.requestStatus[item.status] ?? item.status],
+      ['Ngày gửi', localTime(item.requestedAt)], [workflow.caseDeadline, localTime(item.dueAt)],
+    ]) + '</dl>' + (item.note ? '<p>' + item.note.split(/\r?\n/).map(esc).join('<br>') + '</p>' : '')
+    + (open && buyerCanAnswer(item) ? disputeMessageForm(ticket, [], item.id) : '') + '</li>').join('') + '</ul>';
+}
+
+function disputeMessageForm(ticket, evidence, requestId) {
+  const submitLabel = ticket.referred ? workflow.addCaseEvidence : workflow.replyCase;
+  const canRefer = !ticket.referred && ticket.shipmentId;
+  return '<form data-dispute-message="' + esc(ticket.id) + '" data-shipment="' + esc(ticket.shipmentId) + '"'
+    + (requestId ? ' data-evidence-request="' + esc(requestId) + '"' : '') + '><h4>' + esc(submitLabel) + '</h4>'
+    + '<label>Nội dung trao đổi <textarea name="note" rows="3" maxlength="500" required></textarea></label>'
+    + '<label>Tệp bằng chứng (' + (requestId ? 'bắt buộc' : 'không bắt buộc') + ', tối đa 5 tệp JPG, PNG, PDF)'
+    + '<input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.pdf"' + (requestId ? ' required' : '') + '></label>'
+    + (canRefer && evidence.some(item => item.fromBuyer)
+      ? '<label>' + esc(workflow.existingCaseEvidence) + '<select name="existingEvidence" multiple>'
+        + evidence.filter(item => item.fromBuyer).map((item, index) => '<option value="' + esc(item.id) + '">'
+          + esc(shortText(item.description) || workflow.evidenceFile + ' ' + (index + 1)) + '</option>').join('')
+        + '</select></label>' : '')
+    + '<p role="alert" class="offtake-notice" hidden></p><div class="offtake-actions"><button type="submit">'
+    + esc(submitLabel) + '</button>'
+    + (canRefer ? '<button type="submit" value="refer">' + esc(workflow.referToSupport) + '</button>' : '')
+    + '</div></form>';
 }
 
 // Evidence attached to one message, opened in a new tab without showing internal ids.
@@ -555,20 +590,26 @@ function openDispute(ticketId) {
   const ticket = contractDetail?.discrepancies?.find(item => String(item.id) === String(ticketId));
   if (!ticket) return;
   const status = ticket.displayStatus ?? ticket.status;
+  const settled = ['Resolved', 'Agreed'].includes(status);
+  const decision = ticket.decision;
   const open = !['Resolved', 'Agreed'].includes(status) && ['Active', 'Terminated'].includes(contractDetail.status);
   const evidence = ticket.evidence.filter(item => item.id > 0);
   const messages = ticket.messages ?? [];
   openSubview('<h3>Hồ sơ DSP-' + esc(ticket.id) + (ticket.shipmentId ? ' · Lô giao #' + esc(ticket.shipmentId) : '') + '</h3>'
     + '<dl class="offtake-facts">' + facts([
       ['Trạng thái', disputeStatus(status)], ['Lý do ghi nhận', ticket.description], ['Mở lúc', localTime(ticket.createdAt)],
-      ...(['Resolved', 'Agreed'].includes(status) ? [['Kết quả nghiệm thu', [workflow.deliveryFinding[ticket.finding], ticket.resolution].filter(Boolean).join(' · ')]]
-        : [['Bên cần phản hồi tiếp', ticket.awaitingParty ? partyName(ticket.awaitingParty) : '—'],
-          ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]]),
+      ...(!settled ? [['Bên cần phản hồi tiếp', partyName(ticket.awaitingParty)],
+        ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]] : []),
     ]) + '</dl>'
     + (open && ticket.referred ? '<p class="offtake-note">' + esc(workflow.referredNote) + '</p>'
       : open ? '<p class="offtake-note">' + esc(workflow.invoiceHeldNote) + '</p>' : '')
-    + disputeLots(ticket, status)
-    + disputeRequests(ticket)
+    + (decision ? '<section><h4>Kết luận của Support</h4><dl class="offtake-facts">' + facts([
+      ['Kết luận', workflow.deliveryFinding[decision.finding] ?? decision.finding],
+      ['Căn cứ', decision.reason], ['Thời điểm quyết định', localTime(decision.resolvedAt)],
+    ]) + '</dl>' + disputeLots(ticket, status) + '</section>'
+      : (settled && ticket.resolution ? '<dl class="offtake-facts">' + facts([['Kết quả nghiệm thu', ticket.resolution]]) + '</dl>' : '')
+        + disputeLots(ticket, status))
+    + disputeRequests(ticket, open)
     + '<h4>Phản hồi của nông dân</h4>' + (ticket.replies.length ? ticket.replies.map(reply => '<dl class="offtake-facts">' + facts([
       ['Thời điểm', localTime(reply.at)], ['Giải trình', reply.reason], ['Phương án đề xuất', reply.resolution],
       ['Số lượng đề xuất', reply.quantity == null ? '—' : number(reply.quantity)],
@@ -588,18 +629,7 @@ function openDispute(ticketId) {
     + (open && !ticket.referred && ticket.replies.length ? '<form class="offtake-actions" data-discrepancy="' + esc(ticket.id) + '">'
       + '<label><input type="checkbox" name="settleWithinTolerance"> Chốt nếu tổng lượng chấp nhận nằm trong dung sai ±5%</label>'
       + '<button type="submit" class="primary">Chấp nhận phản hồi của nông dân</button></form>' : '')
-    + (open ? '<form data-dispute-message="' + esc(ticket.id) + '" data-shipment="' + esc(ticket.shipmentId) + '"><h4>' + esc(ticket.referred ? workflow.addCaseEvidence : workflow.replyCase) + '</h4>'
-      + '<label>Nội dung trao đổi <textarea name="note" rows="3" maxlength="500" required></textarea></label>'
-      + '<label>Tệp bằng chứng (không bắt buộc, tối đa 5 tệp JPG, PNG, PDF) <input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.pdf"></label>'
-      + (!ticket.referred && ticket.shipmentId && evidence.some(item => item.fromBuyer)
-        ? '<label>' + esc(workflow.existingCaseEvidence) + '<select name="existingEvidence" multiple>'
-          + evidence.filter(item => item.fromBuyer).map((item, index) => '<option value="' + esc(item.id) + '">'
-            + esc(shortText(item.description) || workflow.evidenceFile + ' ' + (index + 1)) + '</option>').join('')
-          + '</select></label>' : '')
-      + '<p role="alert" class="offtake-notice" hidden></p><div class="offtake-actions"><button type="submit">'
-      + esc(ticket.referred ? workflow.addCaseEvidence : workflow.replyCase) + '</button>'
-      + (!ticket.referred && ticket.shipmentId ? '<button type="submit" value="refer">' + esc(workflow.referToSupport) + '</button>' : '')
-      + '</div></form>' : ''));
+    + (open && !(ticket.requests ?? []).some(buyerCanAnswer) ? disputeMessageForm(ticket, evidence) : ''));
 }
 
 // UC-WB-07: inspection defaults to "Kiểm nhận đạt"; reporting a discrepancy is a separate mode.
@@ -1039,6 +1069,7 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   if (id && /^\d+$/.test(id)) {
     if (params.has('resent')) notice(byId('tracking-notice'), 'Đã gửi lại đề xuất để nông dân xác nhận.');
     if (params.has('submitted')) notice(byId('tracking-notice'), 'Đã gửi đề xuất cho nhà cung cấp.');
-    openDetail(id);
+    const dispute = params.get('dispute');
+    openDetail(id, false, { dispute: /^\d+$/.test(dispute ?? '') ? dispute : null });
   }
 }

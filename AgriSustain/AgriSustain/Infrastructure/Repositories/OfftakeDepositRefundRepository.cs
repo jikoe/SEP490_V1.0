@@ -12,7 +12,9 @@ public sealed class OfftakeDepositRefundRepository(AgriSustainContext db)
         db.RefundTransactions.Where(x =>
             x.DisputeTicketId == null
             && x.PaymentTransaction.B2bcontractId != null
-            && (x.ContractTerminationRequestId != null || x.RequestKey.StartsWith("OFD:")));
+            && (x.ContractTerminationRequestId != null
+                || x.RequestKey.StartsWith("OFD:")
+                || x.RequestKey.StartsWith("OFS:")));
 
     public IQueryable<PaymentTransaction> UnappliedDeposits() =>
         db.PaymentTransactions.Where(p => p.GatewayProvider == "SePay"

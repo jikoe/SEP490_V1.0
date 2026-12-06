@@ -1,7 +1,10 @@
 namespace AgriSustain.Application.DTOs.Offtake;
 
 /// <summary>UC-WB-07: a party adds a message and up to 5 files to the shared DSP ticket.</summary>
-public sealed record OfftakeDisputePartyEvidenceInput(string? Note, IReadOnlyList<string>? Evidence);
+public sealed record OfftakeDisputePartyEvidenceInput(string? Note, IReadOnlyList<string>? Evidence)
+{
+    public long? RequestId { get; init; }
+}
 
 /// <summary>UC-WB-06: withdraw the buyer's own open termination request.</summary>
 public sealed record OfftakeTerminationCancel(long? RequestId);
@@ -23,6 +26,9 @@ public sealed record OfftakeDeliveryLotDecision(long ItemId, decimal? PreviousRe
     decimal Received, decimal Accepted);
 
 public sealed record OfftakeDeliveryDecisionAudit(long TicketId, string Finding,
+    IReadOnlyList<OfftakeDeliveryLotDecision> Lots);
+
+public sealed record OfftakeDisputeDecision(string? Finding, string? Reason, DateTime? ResolvedAt,
     IReadOnlyList<OfftakeDeliveryLotDecision> Lots);
 
 public sealed record DisputeEntryAudit(long TicketId, int Files, string? Note = null,

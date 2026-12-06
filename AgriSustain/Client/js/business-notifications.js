@@ -35,6 +35,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         link.href = "../RetailCustomer/complaints.html?id=" + encodeURIComponent(item.relatedRecordId);
         link.textContent = "Xem yêu cầu bổ sung";
         card.append(" ", link);
+      } else if (item.deliveryDisputeId > 0 && item.relatedRecordId > 0) {
+        const link = document.createElement("a");
+        link.href = "../WholesaleBuyer/contracts.html?" + new URLSearchParams({
+          record: item.relatedRecordId, dispute: item.deliveryDisputeId,
+        });
+        link.textContent = "Xem hồ sơ DSP-" + item.deliveryDisputeId;
+        card.append(" ", link);
       }
       if (!item.isRead) {
         const button = document.createElement("button");

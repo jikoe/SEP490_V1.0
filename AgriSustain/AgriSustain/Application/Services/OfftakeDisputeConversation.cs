@@ -60,4 +60,20 @@ internal static class OfftakeDisputeConversation
         }
         return messages;
     }
+
+    internal static OfftakeDisputeDecision? Decision(IEnumerable<AuditLog> newestFirst, DisputeTicket ticket)
+    {
+        foreach (var log in newestFirst)
+        {
+            if (log.Action == DecisionAction && Input<OfftakeDeliveryDecisionAudit>(log) is { } decision
+                && decision.TicketId == ticket.DisputeTicketId)
+                return new(decision.Finding, log.Reason ?? ticket.ResolutionNotes,
+                    DateTime.SpecifyKind(log.OccurredAt, DateTimeKind.Utc), decision.Lots);
+        }
+
+        if (!ticket.SupportReferredAt.HasValue && !ticket.DecisionAt.HasValue) return null;
+        DateTime? resolvedAt = ticket.DecisionAt ?? ticket.ResolvedAt;
+        return new(ticket.FaultParty, ticket.ResolutionNotes,
+            resolvedAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, []);
+    }
 }

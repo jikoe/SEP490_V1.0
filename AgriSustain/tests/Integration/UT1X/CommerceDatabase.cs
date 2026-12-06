@@ -117,10 +117,10 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     public AgriSustainContext Open() => new(Options);
 
     public static async Task<CommerceDatabase> Create(IDictionary<string, string?>? settings = null,
-        HttpMessageHandler? financeGateway = null)
+        HttpMessageHandler? financeGateway = null, IPayoutGateway? payoutGateway = null)
     {
         var fixture = new CommerceDatabase();
-        try { await fixture.Initialize(settings, financeGateway); return fixture; }
+        try { await fixture.Initialize(settings, financeGateway, payoutGateway); return fixture; }
         catch (Exception original)
         {
             try { await fixture.DisposeAsync(); }
@@ -128,7 +128,8 @@ internal sealed class CommerceDatabase : IAsyncDisposable
             throw;
         }
     }
-    private async Task Initialize(IDictionary<string, string?>? settings, HttpMessageHandler? financeGateway)
+    private async Task Initialize(IDictionary<string, string?>? settings, HttpMessageHandler? financeGateway,
+        IPayoutGateway? payoutGateway)
     {
         var server = Environment.GetEnvironmentVariable("AGRISUSTAIN_TEST_SQL_SERVER");
         var configured = Environment.GetEnvironmentVariable("AGRISUSTAIN_TEST_SQL_CONNECTION");
@@ -366,7 +367,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<OfftakeReviewRepository>();
         builder.Services.AddScoped<OfftakeDepositRefundRepository>();
         builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDepositRefundService>();
-        builder.Services.AddSingleton<AgriSustain.Application.Interfaces.IPayoutGateway, NoPayoutGateway>();
+        builder.Services.AddSingleton<IPayoutGateway>(payoutGateway ?? new NoPayoutGateway());
         builder.Services.AddScoped<FarmerBusinessInputFilter>();
         builder.Services.AddScoped<IFarmerComplaintFiles, FarmerComplaintFileStorage>();
         builder.Services.AddSingleton<IPaymentQrProvider, AgriSustain.Infrastructure.Payments.SePayQrProvider>();

@@ -252,6 +252,7 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
                 && (a.Action == "Reject" || a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"
                     || a.Action == OfftakeDisputeService.MessageAction || a.Action == OfftakeDisputeConversation.ReferralAction
+                    || a.Action == OfftakeDisputeConversation.DecisionAction
                     || a.Action == OfftakeContractRules.ShortageSettledAction))
             .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
         var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
@@ -358,13 +359,16 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                     Messages = messages,
                     Referred = t.SupportReferredAt.HasValue,
                     Finding = t.SupportReferredAt.HasValue ? t.FaultParty : null,
-                    Requests = t.DisputeEvidenceRequests.OrderBy(r => r.RequestedAt).Select(r => new OfftakeDisputeRequest(
+                    Decision = status == "Resolved" ? OfftakeDisputeConversation.Decision(history, t) : null,
+                    Requests = t.DisputeEvidenceRequests.OrderBy(r => r.RequestedAt).ThenBy(r => r.EvidenceRequestId)
+                        .Select(r => new OfftakeDisputeRequest(r.EvidenceRequestId,
                         r.RequestedPartyUserId == farmer.UserId ? "Farmer" : "WholesaleBuyer", r.Instructions,
                         DateTime.SpecifyKind(r.RequestedAt, DateTimeKind.Utc),
-                        r.DueAt is { } dueAt ? DateTime.SpecifyKind(dueAt, DateTimeKind.Utc) : null,
+                        r.ResponseDeadline,
                         r.RespondedAt.HasValue ? "Answered"
+                            : r.RequestStatus == "Expired" ? "Expired"
                             : r.RequestStatus != DisputeTicket.EvidenceRequestPending ? "Closed"
-                            : (r.DueAt ?? r.RequestedAt.Add(OfftakeDisputeService.ReplyWindow)) <= now ? "Expired"
+                            : r.ResponseDeadline <= now ? "Expired"
                             : "Pending")).ToList(),
                 };
             }).ToList(),
