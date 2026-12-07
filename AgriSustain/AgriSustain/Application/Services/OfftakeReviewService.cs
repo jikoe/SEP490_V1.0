@@ -132,7 +132,7 @@ public sealed class OfftakeReviewService(
             return Field(nameof(input.Reason), OfftakeReviewMessages.Decision);
 
         var approve = input.Decision == "Approve";
-        if (approve && input.FaultParty is not ("Farmer" or "WholesaleBuyer"))
+        if (approve && !string.IsNullOrWhiteSpace(input.FaultParty) && input.FaultParty is not ("Farmer" or "WholesaleBuyer"))
             return Field(nameof(input.FaultParty), OfftakeReviewMessages.Decision);
         if (approve && !OfftakeContractRules.Text(input.SettlementBasis, 2000))
             return Field(nameof(input.SettlementBasis), OfftakeReviewMessages.Settlement);
@@ -177,7 +177,7 @@ public sealed class OfftakeReviewService(
             {
                 ContractTerminationRequestId = id,
                 ReviewerUserId = actor.UserId,
-                FaultParty = approve ? input.FaultParty : null,
+                FaultParty = approve && !string.IsNullOrWhiteSpace(input.FaultParty) ? input.FaultParty : null,
                 SettlementBasis = approve ? input.SettlementBasis!.Trim() : null,
                 Disposition = requiresFinance ? "Refund" : null,
                 Amount = approve ? input.Amount : 0,

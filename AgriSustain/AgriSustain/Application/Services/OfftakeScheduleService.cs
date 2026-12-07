@@ -59,6 +59,7 @@ public sealed class OfftakeScheduleService(
         var now = clock.GetUtcNow().UtcDateTime;
         if (milestone?.DeliveryQuantity is not > 0
             || input.Approve && (milestone.DeliveredQuantity >= milestone.DeliveryQuantity
+                || proposed.Quantity != milestone.DeliveryQuantity - milestone.DeliveredQuantity
                 || proposed.Date < DateOnly.FromDateTime(now.AddHours(7))
                 || proposed.Date < contract.ValidFrom || proposed.Date > contract.ValidUntil))
         {
@@ -93,9 +94,10 @@ public sealed class OfftakeScheduleService(
     public async Task<FeatureResult<object>> ReturnDepositAsync(
         long id, OfftakeDepositReturn input, CancellationToken ct)
     {
-        if (!OfftakeContractRules.Feedback(input.Reason))
+        // UC-WB-05 AF4: any non-empty reason up to 500 characters is accepted.
+        if (!OfftakeContractRules.Text(input.Reason, 500))
         {
-            return Fail("INVALID", FarmerBusinessMessages.Text("MSG109"));
+            return Fail("INVALID", OfftakeWorkflowMessages.DepositReturnReason);
         }
 
         await using var tx = await work.BeginAsync(ct);

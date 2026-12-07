@@ -12,7 +12,9 @@ public sealed class OfftakeDepositRefundRepository(AgriSustainContext db)
         db.RefundTransactions.Where(x =>
             x.DisputeTicketId == null
             && x.PaymentTransaction.B2bcontractId != null
-            && (x.ContractTerminationRequestId != null || x.RequestKey.StartsWith("OFD:")));
+            && (x.ContractTerminationRequestId != null
+                || x.RequestKey.StartsWith("OFD:")
+                || x.RequestKey.StartsWith("OFS:")));
 
     public IQueryable<PaymentTransaction> UnappliedDeposits() =>
         db.PaymentTransactions.Where(p => p.GatewayProvider == "SePay"
@@ -20,7 +22,7 @@ public sealed class OfftakeDepositRefundRepository(AgriSustainContext db)
             && p.ContractMilestoneId != null && p.PaymentPurpose == "ContractDeposit"
             && (p.PaymentStatus == "Unmatched" || p.PaymentStatus == "AmountMismatch")
             && p.B2bcontract != null && p.B2bcontract.Status == "Cancelled"
-            && p.B2bcontract.CancellationReason == "DepositOverdue");
+            && (p.B2bcontract.CancellationReason == "DepositOverdue" || p.B2bcontract.CancellationReason == "BuyerCancelled"));
 
     public Task<B2bcontract?> RefundBasisAsync(long id, CancellationToken ct) =>
         db.B2bcontracts.Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)

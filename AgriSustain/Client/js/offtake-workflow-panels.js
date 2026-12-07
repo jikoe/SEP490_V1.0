@@ -32,6 +32,8 @@ export async function showCaseEvidence(panel, id, uploadPath) {
     container.addEventListener('click', async event => {
       const button = event.target.closest('[data-proof]');
       if (!button) return;
+      // Evidence opens inline in a new tab instead of being downloaded.
+      const viewer = window.open('', '_blank');
       try {
         const response = await fetch(CONFIG.API_BASE_URL + endpoint + '/' + button.dataset.proof, {
           headers: { Authorization: 'Bearer ' + Auth.getAccessToken() },
@@ -39,12 +41,11 @@ export async function showCaseEvidence(panel, id, uploadPath) {
         });
         if (!response.ok) throw new Error(m.evidenceUnavailable);
         const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'bang-chung';
-        link.click();
+        if (viewer) viewer.location.href = url;
+        else window.open(url, '_blank');
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       } catch (error) {
+        viewer?.close();
         showNotice(notice, error.message);
       }
     });
@@ -90,9 +91,9 @@ export async function showBuyerRefunds(panel, contractId) {
   try {
     const data = await request('/b2b/offtake-refunds?contractId=' + encodeURIComponent(contractId));
     if (!data.items.length) return;
-    section.innerHTML = '<h3>Hoàn tiền cọc</h3>' + data.items.map(x =>
-      '<p>' + esc(x.code) + ' · ' + esc(money(x.amount)) + ' · ' + esc(m.status[x.status] || '—')
-      + (x.status === 'Pending' && !x.accountConfirmed
+    section.innerHTML = '<h3>Hoàn tiền cọc cho doanh nghiệp</h3>' + data.items.map(x =>
+      '<p>' + esc(x.code) + ' · ' + esc(money(x.amount)) + ' · ' + esc((x.status === 'Pending' && x.accountConfirmed ? m.status.Ready : m.status[x.status]) || '—')
+      + (x.capabilities?.confirmRefundAccount
         ? ' <button type="button" data-account="' + esc(x.id) + '">' + esc(m.confirmAccount) + '</button>'
         : '') + '</p>').join('') + '<p role="status" hidden></p>';
     section.addEventListener('click', async event => {

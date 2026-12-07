@@ -257,9 +257,10 @@ public sealed class OfftakeProposalTests
         Assert.Equal(new DateOnly(2026, 12, 6), OfftakeContractRules.DepositDueDate(friday, 3, new(2026, 12, 7)));
     }
 
+    // UC-WB-05: goods value is 10 x 10,000 = 100,000 VND, so the deposit must be 10,000..80,000 (10–80%).
     [Theory]
-    [InlineData(0, "Active")]
-    [InlineData(5000, "AwaitingDeposit")]
+    [InlineData(10000, "AwaitingDeposit")]
+    [InlineData(80000, "AwaitingDeposit")]
     public async Task BuyerUsesFarmerDepositAndTheAgreedWorkingDayLimit(int proposedDeposit, string expectedStatus)
     {
         var store = new OfftakeTestStore();
@@ -283,6 +284,31 @@ public sealed class OfftakeProposalTests
         Assert.Equal(proposedDeposit, contract.DepositAmount);
         Assert.Equal(proposedDeposit == 0 ? (DateTime?)null : new DateTime(2026, 11, 10, 17, 0, 0, DateTimeKind.Utc),
             contract.DepositDueAtUtc);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9000)]
+    [InlineData(81000)]
+    public async Task BuyerCannotConfirmDepositOutsideTenToEightyPercent(int proposedDeposit)
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal() with { ReplyDays = 14, DepositDays = 1 }, default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        var version = Assert.Single(contract.ContractVersions);
+        contract.Status = "Negotiating";
+        contract.FarmerProfile = new FarmerProfile { UserId = 7 };
+        version.FarmerProposedDeposit = proposedDeposit;
+        version.ContractSignatures.Add(new ContractSignature
+        {
+            PartyRole = "Farmer", SignedByUserId = 7, ConfirmationStatus = "Confirmed", ConfirmedAt = version.CreatedAt
+        });
+
+        var result = await service.ConfirmFarmerDepositAsync(contract.B2bcontractId, version.VersionNo, default);
+
+        Assert.False(result.Success);
+        Assert.Equal("Negotiating", contract.Status);
     }
 
     [Fact]

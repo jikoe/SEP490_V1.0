@@ -25,6 +25,8 @@ internal static class OfftakeContractNotices
             $"Hợp đồng {contract.ContractNumber}, phiên bản {contract.CurrentVersionNo}.",
             code switch
             {
+                "MSG158" => OfftakeDisputeMessages.Referred,
+                "MSG-CS-10" => OfftakeDisputeMessages.DecisionNotice,
                 "MSG-OC-14" => OfftakeWorkflowMessages.RefundReady,
                 "MSG-OC-15" => OfftakeWorkflowMessages.DepositReturned,
                 "MSG-OC-16" => OfftakeWorkflowMessages.ScheduleDecision,
@@ -32,9 +34,9 @@ internal static class OfftakeContractNotices
                 "MSG-OC-18" => OfftakeWorkflowMessages.EvidenceReceived,
                 "MSG-OC-19" => OfftakeWorkflowMessages.AccountRequired,
                 "MSG-OC-20" => OfftakeWorkflowMessages.Refunded,
-                "MSG-OC-23" => OfftakeDisputeMessages.Decided,
-                "MSG-OC-24" => OfftakeDisputeMessages.FirstResponse,
                 "MSG-OC-25" => OfftakeWorkflowMessages.TerminationWithdrawn,
+                "MSG-OC-30" => OfftakeWorkflowMessages.BuyerCancelled,
+                "MSG-OC-31" => OfftakeWorkflowMessages.FarmerPayoutReady,
                 _ => FarmerBusinessMessages.Text(code),
             },
             detail,

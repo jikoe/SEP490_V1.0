@@ -25,6 +25,7 @@ public partial class AgriSustainContext
             .HasColumnType("decimal(18, 2)");
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestStatus)
             .IsConcurrencyToken();
+        modelBuilder.Entity<ContractVersion>().Property(x => x.DepositRevisionReason).HasMaxLength(500);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestKind).HasMaxLength(20);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.SettlementProposal)
             .HasMaxLength(2000);
@@ -140,6 +141,11 @@ public partial class AgriSustainContext
             .Property(x => x.RequestStatus)
             .IsConcurrencyToken();
         modelBuilder.Entity<DisputeTicket>().Property(x => x.TicketStatus).IsConcurrencyToken();
+        // UC-WB-07: at most one delivery dispute (DSP) per shipment; see 20261205-offtake-delivery-dispute.sql.
+        modelBuilder.Entity<DisputeTicket>()
+            .HasIndex(x => x.ShipmentId, "UX_DisputeTicket_DeliveryShipment")
+            .IsUnique()
+            .HasFilter("[ShipmentId] IS NOT NULL AND [DisputeReason] = N'ContractDeliveryDiscrepancy'");
         modelBuilder.Entity<DisputeEvidenceRequest>().Property(x => x.RequestStatus)
             .IsConcurrencyToken();
         modelBuilder.Entity<RefundTransaction>().Property(x => x.RefundStatus).IsConcurrencyToken();

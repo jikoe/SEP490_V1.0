@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Infrastructure.Data;
@@ -18,23 +19,49 @@ public sealed class BusinessNotificationController(AgriSustainContext db, ICurre
         if (page < 1 || page > 100000) return BadRequest(new { message = FarmerBusinessMessages.Text("MSG120") });
         var owned = db.Notifications.AsNoTracking().Where(x => x.UserId == actor.UserId
             && x.DeliveryChannel == "InApp" && x.DeliveryStatus == "Sent");
+        var isBuyer = User.IsInRole("WholesaleBuyer");
+        var items = await owned.OrderByDescending(x => x.NotificationId).Skip((page - 1) * 20).Take(20)
+            .Select(x => new
+            {
+                id = x.NotificationId,
+                x.Title,
+                x.Content,
+                x.SentAt,
+                x.IsRead,
+                x.RelatedRecordType,
+                x.RelatedRecordId,
+                DisputePayload = isBuyer && x.RelatedRecordType == "B2BContract" ? x.PayloadJson : null
+            }).ToListAsync(ct);
         return Ok(new
         {
             total = await owned.CountAsync(ct),
             unread = await owned.CountAsync(x => !x.IsRead, ct),
             page,
-            items = await owned.OrderByDescending(x => x.NotificationId).Skip((page - 1) * 20).Take(20)
-                .Select(x => new
-                {
-                    id = x.NotificationId,
-                    x.Title,
-                    x.Content,
-                    x.SentAt,
-                    x.IsRead,
-                    x.RelatedRecordType,
-                    x.RelatedRecordId
-                }).ToListAsync(ct)
+            items = items.Select(x => new
+            {
+                x.id, x.Title, x.Content, x.SentAt, x.IsRead, x.RelatedRecordType, x.RelatedRecordId,
+                deliveryDisputeId = DeliveryDisputeId(x.DisputePayload)
+            })
         });
+    }
+
+    private static long? DeliveryDisputeId(string? payload)
+    {
+        if (payload is null) return null;
+        try
+        {
+            using var json = JsonDocument.Parse(payload);
+            if (json.RootElement.ValueKind != JsonValueKind.Object
+                || !json.RootElement.TryGetProperty("EventKey", out var key) || key.ValueKind != JsonValueKind.String)
+                return null;
+            var parts = key.GetString()?.Split(':', 3);
+            return parts is ["delivery-dsp", var id, _] && long.TryParse(id, out var ticketId) && ticketId > 0
+                ? ticketId : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     [HttpPost("{id:long}/read")]

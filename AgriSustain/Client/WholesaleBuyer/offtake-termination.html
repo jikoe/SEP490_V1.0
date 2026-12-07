@@ -15,9 +15,9 @@
       <header id="app-header"></header>
       <main class="offtake-main offtake-termination-page">
         <nav class="offtake-crumb" aria-label="Đường dẫn">
-          <a href="contracts.html">Hợp đồng Offtake</a> › Chấm dứt hợp đồng
+          <a href="contracts.html">Hợp đồng Offtake</a> › Hủy / chấm dứt hợp đồng
         </nav>
-        <h1>Chấm dứt hợp đồng Offtake</h1>
+        <h1>Hủy / chấm dứt hợp đồng Offtake</h1>
         <p id="termination-notice" class="offtake-notice" role="status" hidden></p>
         <button type="button" id="termination-retry" hidden>Thử lại</button>
         <div id="termination-content" hidden>
@@ -29,13 +29,14 @@
             <dl id="termination-contract" class="offtake-facts"></dl>
           </section>
           <section id="termination-withdrawal" class="panel offtake-card" hidden>
-            <h2>Rút đề xuất</h2>
-            <p>Đề xuất chưa có cam kết, giao hàng hoặc thanh toán sẽ dừng xử lý sau khi rút.</p>
-            <button id="withdraw-offtake" type="button" class="offtake-danger">Rút đề xuất</button>
+            <h2>Hủy hợp đồng</h2>
+            <p>Hợp đồng chưa kích hoạt sẽ dừng xử lý sau khi hủy. Tiền cọc đã xác minh (nếu có) được chuyển Finance hoàn về doanh nghiệp; khoản chuyển đến sau khi hủy chờ Finance đối soát.</p>
+            <label id="withdrawal-reason-field">Lý do hủy <textarea id="withdrawal-reason" maxlength="500" rows="3"></textarea></label>
+            <button id="withdraw-offtake" type="button" class="offtake-danger">Hủy hợp đồng</button>
           </section>
           <section id="termination-request" class="panel offtake-card" aria-labelledby="termination-request-title" hidden></section>
           <p id="termination-unavailable" class="offtake-note" hidden>
-            Hợp đồng này không có yêu cầu chấm dứt và hiện không thể gửi yêu cầu mới.
+            Hợp đồng này hiện không thể hủy hoặc chấm dứt.
           </p>
         </div>
       </main>

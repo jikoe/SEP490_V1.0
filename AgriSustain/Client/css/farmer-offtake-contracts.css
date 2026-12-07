@@ -151,6 +151,13 @@ small {
 .grid.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.grid.terms-response {
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  align-items: start;
+}
+.terms-response-amendment {
+  grid-column: 2 / -1;
+}
 .wide {
   grid-column: 1 / -1;
 }
@@ -403,6 +410,12 @@ dialog::backdrop {
   }
 }
 @media (max-width: 600px) {
+  .grid.terms-response {
+    grid-template-columns: 1fr;
+  }
+  .terms-response-amendment {
+    grid-column: auto;
+  }
   main {
     padding: 0 12px;
     margin: 18px auto;

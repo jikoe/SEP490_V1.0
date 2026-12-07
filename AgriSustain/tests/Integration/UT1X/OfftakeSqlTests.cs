@@ -430,7 +430,7 @@ public sealed class OfftakeSqlTests
             WholesaleBuyerProfile = new WholesaleBuyerProfile { UserId = fixture.BuyerId, CompanyName = "Buyer", TaxCode = "0123456789",
                 RepresentativeName = "Buyer", BusinessAddress = "Depot", VerificationStatus = "Approved" },
             ContractNumber = "OFT-TERM", Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now,
-            CurrentVersionNo = 1, ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now
+            CurrentVersionNo = 1, ValidFrom = new(2026, 10, 1), ValidUntil = new(2030, 12, 31), CreatedAt = now
         };
         contract.ContractVersions.Add(new ContractVersion { VersionNo = 1, ProposedByUserId = fixture.BuyerId,
             VersionStatus = "Signed", TermsAndConditions = "Theo vụ", CreatedAt = now });
@@ -521,7 +521,7 @@ public sealed class OfftakeSqlTests
         {
             WholesaleBuyerProfile = buyer, FarmerProfileId = farmId, ContractNumber = "OFTC-INSPECTION",
             Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now.AddMinutes(-1), CurrentVersionNo = 1,
-            ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now
+            ValidFrom = new(2026, 10, 1), ValidUntil = new(2030, 12, 31), CreatedAt = now
         };
         var version = new ContractVersion
         {

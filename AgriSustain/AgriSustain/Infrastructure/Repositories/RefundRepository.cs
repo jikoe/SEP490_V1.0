@@ -50,7 +50,7 @@ public sealed class RefundRepository : IRefundRepository
         CancellationToken cancellationToken)
     {
         var refunds = _context.RefundTransactions.AsNoTracking().Where(x =>
-            x.ContractTerminationRequestId == null && !x.RequestKey.StartsWith("OFD:")
+            x.ContractTerminationRequestId == null && !x.RequestKey.StartsWith("OFD:") && !x.RequestKey.StartsWith("OFS:")
             && (!x.RequestKey.StartsWith("farmer-reject:") || x.PaymentTransaction.Order == null
                 || x.PaymentTransaction.Order.OrderType != "Retail"));
         if (query.Status is not null)
@@ -151,7 +151,9 @@ public sealed class RefundRepository : IRefundRepository
             .Include(item => item.ReceiverBankCodeNavigation)
             .AsSplitQuery()
             .SingleOrDefaultAsync(item => item.RefundTransactionId == refundId
-                && item.ContractTerminationRequestId == null && !item.RequestKey.StartsWith("OFD:") && (!item.RequestKey.StartsWith("farmer-reject:") || item.PaymentTransaction.Order == null || item.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
+                && item.ContractTerminationRequestId == null && !item.RequestKey.StartsWith("OFD:") && !item.RequestKey.StartsWith("OFS:")
+                && (!item.RequestKey.StartsWith("farmer-reject:") || item.PaymentTransaction.Order == null
+                    || item.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
         if (refund is null)
         {
             return null;
@@ -351,7 +353,9 @@ public sealed class RefundRepository : IRefundRepository
                             .ThenInclude(payment => payment.RefundTransactions)
             .AsSplitQuery()
             .SingleOrDefaultAsync(refund => refund.RefundTransactionId == refundId
-                && refund.ContractTerminationRequestId == null && !refund.RequestKey.StartsWith("OFD:") && (!refund.RequestKey.StartsWith("farmer-reject:") || refund.PaymentTransaction.Order == null || refund.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
+                && refund.ContractTerminationRequestId == null && !refund.RequestKey.StartsWith("OFD:") && !refund.RequestKey.StartsWith("OFS:")
+                && (!refund.RequestKey.StartsWith("farmer-reject:") || refund.PaymentTransaction.Order == null
+                    || refund.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
     }
 
     /// <summary>
