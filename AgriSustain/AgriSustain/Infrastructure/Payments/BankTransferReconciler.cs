@@ -189,7 +189,7 @@ public sealed class BankTransferReconciler(
             && (paymentId.HasValue ? p.PaymentTransactionId == paymentId : p.RequestKey == "ORDER-" + order.OrderCode));
         var outcome = order is null || order.OrderStatus is not ("PendingPayment" or "Pending")
             || order.PaymentTransactions.Any(p => FinancePaymentRules.Captured.Contains(p.PaymentStatus))
-            || order.ReservationExpiresAt < paidAt || paidAt.AddSeconds(1) < order.OrderDate
+            || order.ReservationExpiresAt < paidAt || FinancePaymentRules.IsPaidBeforeRequest(paidAt, order.OrderDate)
             || paymentId.HasValue && payment == null
             || payment != null && !FinancePaymentRules.MatchesReference(transfer.ReferenceTexts,
                 FinancePaymentRules.OrderReference(order.OrderCode))

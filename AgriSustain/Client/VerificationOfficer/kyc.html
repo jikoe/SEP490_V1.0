@@ -246,7 +246,7 @@
             <!-- 5. Tài liệu & Hình ảnh chứng nhận KYC đã nộp -->
             <div class="panel padded" style="margin-bottom: 20px;">
               <div class="record-heading" style="padding: 0 0 12px; display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0;">5. Tài liệu &amp; Hình ảnh chứng nhận KYC đã nộp</h3>
+                <h3 id="detail-docs-title" style="margin: 0;">5. Tài liệu &amp; Hình ảnh chứng nhận KYC đã nộp</h3>
                 <span class="pill" id="detail-doc-count">0 tài liệu</span>
               </div>
               <div class="table-wrap">
@@ -1050,11 +1050,22 @@
 
       // 5. Documents Table
       const docs = d.documents || [];
-      document.getElementById('detail-doc-count').textContent = `${docs.length} tài liệu`;
+      const docsTitleEl = document.getElementById('detail-docs-title');
+      if (docsTitleEl) {
+        docsTitleEl.textContent = isFarmer
+          ? '5. Chứng nhận chất lượng nông trại đã nộp'
+          : '5. Tài liệu & Giấy phép kinh doanh (KYC) đã nộp';
+      }
+      document.getElementById('detail-doc-count').textContent = isFarmer
+        ? `${docs.length} chứng nhận`
+        : `${docs.length} tài liệu`;
       const docsTbody = document.getElementById('detail-docs-tbody');
 
       if (!docs.length) {
-        docsTbody.innerHTML = '<tr><td colspan="8" class="empty" style="text-align:center; padding:20px; color:#62796c;">Chưa có tệp tài liệu đính kèm riêng biệt cho hồ sơ này.</td></tr>';
+        const emptyText = isFarmer
+          ? 'Nông dân chưa nộp chứng nhận chất lượng nào (VietGAP, GlobalGAP, Hữu cơ...).'
+          : 'Chưa có tệp tài liệu đính kèm riêng biệt cho hồ sơ này.';
+        docsTbody.innerHTML = `<tr><td colspan="8" class="empty" style="text-align:center; padding:20px; color:#62796c;">${emptyText}</td></tr>`;
       } else {
         docsTbody.innerHTML = docs.map((doc, idx) => {
           const docBadge = VERIF_BADGES[doc.status || doc.verificationStatus || d.verificationStatus] || { label: 'Chờ xử lý', cls: 'badge neutral' };
@@ -1090,8 +1101,8 @@
               <td><strong>${Utils.escapeHtml(doc.certificateType || doc.documentType || 'Chứng nhận')}</strong></td>
               <td>${Utils.escapeHtml(doc.certificateNumber || doc.documentNumber || '—')}</td>
               <td>${Utils.escapeHtml(doc.issuedBy || '—')}</td>
-              <td>${Utils.formatDateTime(doc.issueDate)}</td>
-              <td>${Utils.formatDateTime(doc.expiryDate)}</td>
+              <td>${doc.issueDate ? Utils.formatDate(doc.issueDate) : '—'}</td>
+              <td>${doc.expiryDate ? Utils.formatDate(doc.expiryDate) : '—'}</td>
               <td><span class="${docBadge.cls}">${docBadge.label}</span></td>
               <td>${linkHtml}</td>
               <td>${actionBtns}</td>

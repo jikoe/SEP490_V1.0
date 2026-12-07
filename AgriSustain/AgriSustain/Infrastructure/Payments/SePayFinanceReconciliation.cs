@@ -151,7 +151,9 @@ public sealed class SePayFinanceReconciliation(
     private async Task<IReadOnlyList<IncomingBankTransfer>> LookupAsync(PaymentTransaction payment, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var start = payment.RequestedAt.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        var vnStart = payment.RequestedAt.AddHours(7);
+        var start = new DateTime(vnStart.Year, vnStart.Month, vnStart.Day, vnStart.Hour, vnStart.Minute, 0)
+            .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         var end = now.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         var url = "https://my.sepay.vn/userapi/transactions/list?account_number=" + Uri.EscapeDataString(Account!)
             + "&transaction_date_min=" + Uri.EscapeDataString(start)
@@ -183,7 +185,7 @@ public sealed class SePayFinanceReconciliation(
                 || outgoing != 0
                 || !DateTimeOffset.TryParseExact(Field("transaction_date") + " +07:00", "yyyy-MM-dd HH:mm:ss zzz",
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out var paidAt)
-                || paidAt.UtcDateTime.AddSeconds(1) < payment.RequestedAt || paidAt.UtcDateTime > now)
+                || FinancePaymentRules.IsPaidBeforeRequest(paidAt.UtcDateTime, payment.RequestedAt) || paidAt.UtcDateTime > now)
                 continue;
 
             var providerReference = Field("reference_number").Trim();

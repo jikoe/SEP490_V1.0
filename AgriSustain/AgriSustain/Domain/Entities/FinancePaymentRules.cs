@@ -17,6 +17,15 @@ public static class FinancePaymentRules
     public static bool IsCaptured(PaymentTransaction payment) =>
         Captured.Contains(payment.PaymentStatus) && payment.PaidAt != null;
 
+    /// <summary>
+    /// Some banks (e.g. MB Bank via SePay) truncate transactionDate to whole minutes (:00 seconds),
+    /// so a whole-minute timestamp in the same minute as the order/request is still valid.
+    /// </summary>
+    public static bool IsPaidBeforeRequest(DateTime paidAt, DateTime requestedAt) =>
+        paidAt.Second == 0 && paidAt.Millisecond == 0
+            ? paidAt.AddMinutes(1) <= requestedAt
+            : paidAt.AddSeconds(1) < requestedAt;
+
     public static bool IsSupported(PaymentTransaction payment) =>
         payment.ContractMilestoneId == null && payment.B2bcontractId == null
         && (payment.PaymentPurpose is "OrderPayment" or "RetailOrderPayment"

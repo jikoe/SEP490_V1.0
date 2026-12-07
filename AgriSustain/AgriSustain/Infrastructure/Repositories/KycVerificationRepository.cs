@@ -112,8 +112,8 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                 ?? (delivery is null ? null : $"{delivery.AddressDetail}, {delivery.Ward}, {delivery.ProvinceCity}");
 
             int docCount = farm is not null
-                ? Math.Max(1, farm.FarmCertificates.Count)
-                : 1;
+                ? farm.FarmCertificates.Count
+                : (wholesale is not null ? 1 : 0);
 
             int pendingCertificateCount = farm is null
                 ? 0
@@ -228,7 +228,7 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
         string accountStatus = user.Status == "Suspended" ? "Suspended" : user.Status;
 
         var documents = new List<KycDocumentDto>();
-        if (farm is not null && farm.FarmCertificates.Count > 0)
+        if (farm is not null)
         {
             foreach (var cert in farm.FarmCertificates.OrderByDescending(c => c.IssueDate))
             {
@@ -248,24 +248,6 @@ public sealed class KycVerificationRepository(AgriSustainContext context) : IKyc
                     certStatus,
                     IsCertificate: true));
             }
-        }
-        else if (farm is not null)
-        {
-            var licenseNum = farm.BusinessLicenseNumber ?? $"FARM-{user.UserId}";
-            documents.Add(new KycDocumentDto(
-                farm.FarmerProfileId,
-                0,
-                "Giấy phép ĐKKD / Chứng nhận hộ nông dân",
-                "Giấy phép ĐKKD / Chứng nhận hộ nông dân",
-                licenseNum,
-                licenseNum,
-                "Cơ quan đăng ký kinh doanh địa phương",
-                null,
-                null,
-                null,
-                verificationStatus,
-                verificationStatus,
-                IsCertificate: false));
         }
         else if (wholesale is not null)
         {
