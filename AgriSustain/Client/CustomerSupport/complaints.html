@@ -140,6 +140,11 @@
       Open: 'Mới gửi', UnderReview: 'Đang xem xét', WaitingCustomerInfo: 'Chờ bổ sung',
       RefundPending: 'Chờ hoàn tiền', Rejected: 'Đã từ chối', Closed: 'Đã đóng'
     };
+    const reasonLabels = {
+      NotAsDescribed: 'Không đúng mô tả', Damaged: 'Hư hỏng', MissingItems: 'Giao thiếu',
+      RefusedAtDelivery: 'Từ chối nhận hàng khi giao', DeliveryIssue: 'Sự cố giao hàng', Other: 'Lý do khác'
+    };
+    const reasonLabel = r => reasonLabels[r] || r;
     const resolutionLabels = { FullRefund: 'Hoàn toàn bộ', PartialRefund: 'Hoàn một phần', RejectClaim: 'Từ chối khiếu nại' };
     const partyLabels = { Buyer: 'Người mua', Seller: 'Nông dân', NotDetermined: 'Chưa xác định' };
     const requestStatusLabels = { Pending: 'Đang chờ phản hồi', Closed: 'Đã đóng', Expired: 'Quá hạn' };
@@ -210,7 +215,7 @@
       const due = c.evidenceDueAt ? vnShort(c.evidenceDueAt) : c.evidenceComplete ? 'Đã đủ' : '—';
       const classes = [c.hasOverdueEvidence ? 'overdue' : '', c.ticketId === selectedId ? 'selected' : ''].join(' ');
       return `<tr class="${classes}" data-id="${c.ticketId}" onclick="selectComplaint(${c.ticketId})"
-          title="${esc(c.complainantName)} · ${esc(c.disputeReason)}">
+          title="${esc(c.complainantName)} · ${esc(reasonLabel(c.disputeReason))}">
         <td>${ticketCode(c.ticketId, c.createdAt)}</td>
         <td>${esc(c.sellerOrderCode || '—')}</td>
         <td><span class="cs-pill ${esc(c.ticketStatus)}">${esc(statusLabels[c.ticketStatus] || c.ticketStatus)}</span></td>
@@ -221,7 +226,7 @@
     function fillReasons(reasons) {
       const select = document.getElementById('f-reason');
       if (select.options.length > 1) return;
-      reasons.forEach(r => select.add(new Option(r, r)));
+      reasons.forEach(r => select.add(new Option(reasonLabel(r), r)));
     }
 
     function renderPager(pages) {
@@ -267,12 +272,15 @@
           `<li>${esc(r.refundCode)} · ${money(r.amount)} · ${esc(refundStatusLabels[r.refundStatus] || r.refundStatus)}</li>`).join('')}</ul>` : '';
 
       document.getElementById('cs-detail').innerHTML = `
-        <h2><!-- (10) -->${ticketCode(d.ticketId, d.createdAt)} · ${esc(d.disputeReason)}</h2>
+        <h2><!-- (10) -->${ticketCode(d.ticketId, d.createdAt)} · ${esc(reasonLabel(d.disputeReason))}</h2>
         <p class="cs-head">Người mua · Đơn nông trại</p>
         <p>${esc(buyer?.fullName)} · ${esc(d.orderCode || '—')} / ${esc(d.sellerOrderCode || '—')}
           ${d.seller ? `(${esc(d.seller.fullName)})` : ''}${d.deliveredAt ? ` · Đã giao ${vnDate(d.deliveredAt)}` : ''}</p>
         <p class="cs-head">Mô tả</p>
         <p>${esc(d.description || '—')}</p>
+        ${d.disputeReason === 'RefusedAtDelivery' ? `<p class="cs-head">Từ chối nhận hàng</p>
+        <p>Người mua từ chối nhận kiện hàng khi đang giao và chưa xác nhận đã nhận. Xử lý như khiếu nại thường;
+          hàng bị từ chối không cộng lại tồn kho (BR-CS-06).</p>` : ''}
         <p class="cs-head"><!-- (11) -->Bằng chứng</p>
         <ul>${evidence}</ul>
         <p class="cs-head"><!-- (12) -->Yêu cầu bằng chứng</p>

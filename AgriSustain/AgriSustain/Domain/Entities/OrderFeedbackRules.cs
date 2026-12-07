@@ -4,6 +4,9 @@ public static class OrderFeedbackRules
 {
     private const string ComplaintItemMarker = "Sản phẩm khiếu nại (dòng hàng #";
 
+    /// <summary>Complaint reason for a parcel the RetailCustomer refuses at the door (GBR-24, UC-RC-06).</summary>
+    public const string RefusedAtDeliveryReason = "RefusedAtDelivery";
+
     public static bool CanReview(Order order, OrderItem item) =>
         IsReceived(order, item)
         && item.ProductReview == null;
@@ -32,6 +35,24 @@ public static class OrderFeedbackRules
         && deliveredAt <= now && now <= deliveredAt.AddHours(48)
         && !item.SellerOrder.DisputeTickets.Any(ticket =>
             (ticket.IsAwaitingDecision || ticket.TicketStatus == "Reviewing")
+            && ConcernsItem(ticket, item.OrderItemId));
+
+    public static bool HasRefusableItems(Order order) =>
+        order.OrderType == "Retail" && order.SellerOrders.SelectMany(seller => seller.OrderItems)
+            .Any(item => CanRefuseDelivery(order, item));
+
+    /// <summary>
+    /// The farm's parcel is out for delivery and the line has never been refused and has no open complaint, so the
+    /// RetailCustomer may refuse it at the door with photos (GBR-24). The complaint then follows UC-CS-01.
+    /// </summary>
+    public static bool CanRefuseDelivery(Order order, OrderItem item) =>
+        order.OrderStatus == "Shipping"
+        && item.SellerOrder.Status is ("Shipping" or "InTransit")
+        && item.ItemStatus != "Cancelled"
+        && item.Quantity > 0
+        && !item.SellerOrder.DisputeTickets.Any(ticket =>
+            (ticket.IsAwaitingDecision || ticket.TicketStatus == "Reviewing"
+                || ticket.DisputeReason == RefusedAtDeliveryReason)
             && ConcernsItem(ticket, item.OrderItemId));
 
     public static string DescribeComplaint(IEnumerable<OrderItem> items, string description) =>

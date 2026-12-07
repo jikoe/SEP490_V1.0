@@ -275,6 +275,71 @@ public sealed class OrderTrackingServiceTests
         Assert.Equal("ORDER_NOT_FOUND", result.Error!.Code);
     }
 
+    // ---------- Refuse at delivery (GBR-24, committee comment 1) ----------
+
+    [Theory(DisplayName = "UTC-RC04-R1 A refusal waiting for Customer Support blocks confirmation")]
+    [InlineData(DisputeTicket.StatusOpen)]
+    [InlineData(DisputeTicket.StatusUnderReview)]
+    [InlineData(DisputeTicket.StatusWaitingInfo)]
+    public async Task UTC_R1_PendingRefusal_BlocksConfirmation(string ticketStatus)
+    {
+        var order = Entity(306, "Shipping", "Shipping");
+        order.SellerOrders.First().DisputeTickets.Add(new DisputeTicket
+        {
+            TicketStatus = ticketStatus,
+            DisputeReason = OrderFeedbackRules.RefusedAtDeliveryReason
+        });
+
+        var result = await Service().ConfirmReceivedAsync(306, default);
+
+        Assert.Equal("COMPLAINT_IN_PROGRESS", result.Error!.Code);
+        Assert.Equal("Shipping", order.SellerOrders.First().Status);
+    }
+
+    [Fact(DisplayName = "UTC-RC04-R2 A rejected refusal lets the buyer confirm the parcel")]
+    public async Task UTC_R2_RejectedRefusal_AllowsConfirmation()
+    {
+        var order = Entity(307, "Shipping", "Shipping");
+        order.SellerOrders.First().DisputeTickets.Add(new DisputeTicket
+        {
+            TicketStatus = DisputeTicket.StatusRejected,
+            DisputeReason = OrderFeedbackRules.RefusedAtDeliveryReason
+        });
+
+        var result = await Service().ConfirmReceivedAsync(307, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Completed", order.SellerOrders.First().Status);
+    }
+
+    [Theory(DisplayName = "UTC-RC04-R3 The other farm's parcel can be confirmed after a refused parcel is refunded")]
+    [InlineData(SellerOrder.StatusRefundPending, SellerOrder.StatusRefundPending)]
+    [InlineData(SellerOrder.StatusPartiallyRefunded, SellerOrder.StatusPartiallyRefunded)]
+    [InlineData("Shipping", SellerOrder.StatusRefunded)]
+    public async Task UTC_R3_RefundedRefusal_OtherParcelCanBeConfirmed(string orderStatus, string refusedStatus)
+    {
+        var order = Entity(308, orderStatus, refusedStatus, "Shipping");
+
+        var result = await Service().ConfirmReceivedAsync(308, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(refusedStatus, order.SellerOrders.First().Status);
+        Assert.Equal("Completed", order.SellerOrders.Last().Status);
+    }
+
+    [Theory(DisplayName = "UTC-RC04-R4 Refuse Delivery is offered only when an item can be refused")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UTC_R4_RefuseDeliveryAction(bool allowed)
+    {
+        var order = Detail(1, "Shipping") with { CanRefuseDelivery = allowed };
+
+        var actions = OrderTrackingService.ResolveActions(order, Now);
+
+        Assert.Equal(allowed, actions.Contains(OrderActions.RefuseDelivery));
+        Assert.Contains(OrderActions.ConfirmReceived, actions);
+    }
+
     [Fact(DisplayName = "UTC-RC04-B7 Cancelled order has no actions")]
     public void UTC_B7_Cancelled_NoActions()
     {

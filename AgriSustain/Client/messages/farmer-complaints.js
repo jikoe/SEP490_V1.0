@@ -35,6 +35,14 @@ const FarmerComplaintMessages = Object.freeze({
   requestLabel: (id) => "Yêu cầu #" + id,
   fileLabel: (id) => "Bằng chứng #" + id,
   page: (total, page, pages) => `${total} khiếu nại · Trang ${page}/${pages}`,
+  reasons: {
+    NotAsDescribed: "Sản phẩm không đúng mô tả",
+    Damaged: "Sản phẩm bị hư hỏng",
+    MissingItems: "Giao thiếu hàng",
+    RefusedAtDelivery: "Khách từ chối nhận hàng khi giao",
+    DeliveryIssue: "Sự cố giao hàng",
+    Other: "Lý do khác",
+  },
   statuses: {
     Open: "Đã gửi",
     WaitingCustomerInfo: "Chờ bổ sung thông tin",

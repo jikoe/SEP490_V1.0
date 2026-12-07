@@ -3,7 +3,10 @@ import { bindImageFallback } from './marketplace-ui.js';
 
 const params = new URLSearchParams(location.search);
 const orderId = params.get('orderId');
-const complaint = params.get('mode') === 'complaint';
+// mode=refuse: GBR-24 refusal at the door while the parcel is out for delivery; it is sent as a complaint.
+const refuse = params.get('mode') === 'refuse';
+const complaint = params.get('mode') === 'complaint' || refuse;
+const submitLabel = refuse ? 'Gửi yêu cầu từ chối nhận' : 'Gửi khiếu nại';
 const complaintsUrl = 'complaints.html?orderId=' + encodeURIComponent(orderId || '');
 const content = document.getElementById('feedback-content');
 const notice = document.getElementById('feedback-notice');
@@ -17,7 +20,8 @@ let files = [];
 let busy = false;
 let previews = [];
 const isVideo = file => /\.mp4$/i.test(file.name);
-const hasRequiredEvidence = () => files.some(isVideo) && files.some(file => !isVideo(file));
+const hasRequiredEvidence = () => files.some(file => !isVideo(file)) && (refuse || files.some(isVideo));
+const statusLabel = () => ({ Completed: 'Hoàn thành', Shipping: 'Đang vận chuyển' })[context.status] || 'Đã giao hàng';
 
 function title(value) {
   document.title = `${value} - AgriSustain`;
@@ -39,7 +43,7 @@ function productSummary(item) {
 }
 function sidebar(item) {
   const order = `<dl class="feedback-metadata"><dt>Mã đơn hàng</dt><dd>#${esc(context.orderCode)}</dd>
-    <dt>Ngày đặt</dt><dd>${esc(localTime(context.orderDate))}</dd><dt>Trạng thái</dt><dd><span class="feedback-badge">${context.status === 'Completed' ? 'Hoàn thành' : 'Đã giao hàng'}</span></dd>
+    <dt>Ngày đặt</dt><dd>${esc(localTime(context.orderDate))}</dd><dt>Trạng thái</dt><dd><span class="feedback-badge">${statusLabel()}</span></dd>
     <dt>Tổng tiền</dt><dd class="feedback-price">${money(context.total)}</dd></dl>`;
   const tips = `<ul class="feedback-tips"><li>${icon('shield')}Chỉ đánh giá sản phẩm trong đơn hàng đã hoàn tất và đã nhận.</li>
     <li>${icon('card')}Mỗi dòng hàng có một đánh giá. Bạn có thể sửa đánh giá của mình.</li>
@@ -50,7 +54,8 @@ function sidebar(item) {
   return `<aside class="feedback-sidebar">${section(complaint ? 'Thông tin đơn hàng' : 'Lưu ý khi đánh giá', complaint ? order : tips)}
     ${section(complaint ? 'Thông tin người nhận' : 'Đơn hàng của bạn', complaint ? receiver : mini, complaint ? 'user' : 'cart')}
     ${complaint ? section('Hỗ trợ nhanh', '<p class="feedback-muted">Cần trợ giúp? Hãy liên hệ và cung cấp mã đơn hàng.</p><a class="feedback-support" href="mailto:support@agrisustain.vn">Liên hệ hỗ trợ</a>', 'user') : ''}
-    <div class="feedback-assurance">${icon('shield')}<p>${complaint ? 'Vui lòng gửi yêu cầu trong vòng 48 giờ sau khi giao và đính kèm cả ảnh lẫn video thực tế.'
+    <div class="feedback-assurance">${icon('shield')}<p>${refuse ? 'Chỉ từ chối khi kiện hàng đang được giao. Sau khi gửi, bạn chưa thể xác nhận đã nhận kiện này cho tới khi bộ phận hỗ trợ xử lý xong.'
+      : complaint ? 'Vui lòng gửi yêu cầu trong vòng 48 giờ sau khi giao và đính kèm cả ảnh lẫn video thực tế.'
       : 'Đánh giá của bạn giúp người mua lựa chọn tốt hơn và góp phần xây dựng cộng đồng nông sản minh bạch.'}</p></div></aside>`;
 }
 function actions(label) {
@@ -59,15 +64,19 @@ function actions(label) {
 function render() {
   const item = selectedItem();
   const editing = Boolean(item?.canEditReview);
-  title(complaint ? 'Gửi khiếu nại đơn hàng' : editing ? 'Sửa đánh giá sản phẩm' : 'Đánh giá sản phẩm');
-  document.getElementById('feedback-subtitle').textContent = complaint
+  title(refuse ? 'Từ chối nhận hàng' : complaint ? 'Gửi khiếu nại đơn hàng' : editing ? 'Sửa đánh giá sản phẩm' : 'Đánh giá sản phẩm');
+  document.getElementById('feedback-subtitle').textContent = refuse
+    ? 'Kiện hàng đang giao bị lỗi hoặc hư hỏng? Chụp ảnh kiện hàng và gửi yêu cầu từ chối nhận ngay khi nhận được hàng.'
+    : complaint
     ? 'Nếu bạn gặp vấn đề với sản phẩm hoặc đơn hàng, vui lòng gửi khiếu nại để được hỗ trợ.'
     : 'Chia sẻ trải nghiệm của bạn để giúp người mua khác lựa chọn tốt hơn.';
   if (!eligible.length) {
-    const complaintHint = context.status === 'PendingPayment'
+    const complaintHint = refuse
+      ? 'Chỉ có thể từ chối nhận hàng khi kiện hàng đang được giao và sản phẩm chưa bị từ chối hoặc chưa có khiếu nại đang xử lý.'
+      : context.status === 'PendingPayment'
       ? 'Đơn đang chờ thanh toán. Sau khi đơn được giao, bạn có 48 giờ để gửi khiếu nại.'
       : 'Bạn có thể gửi khiếu nại cho sản phẩm đã giao trong vòng 48 giờ, khi sản phẩm chưa có khiếu nại đang xử lý.';
-    content.innerHTML = `<section class="feedback-panel feedback-empty"><h2>${complaint ? 'Đơn hàng chưa đủ điều kiện gửi khiếu nại' : 'Không còn sản phẩm đủ điều kiện đánh giá'}</h2>
+    content.innerHTML = `<section class="feedback-panel feedback-empty"><h2>${refuse ? 'Đơn hàng chưa thể từ chối nhận' : complaint ? 'Đơn hàng chưa đủ điều kiện gửi khiếu nại' : 'Không còn sản phẩm đủ điều kiện đánh giá'}</h2>
       <p>${complaint ? complaintHint : 'Bạn có thể gửi hoặc sửa đánh giá của mình cho sản phẩm trong đơn đã hoàn thành và đã nhận.'}</p>
       <a href="orders.html">Trở về đơn hàng</a></section>`;
     return;
@@ -78,14 +87,21 @@ function render() {
       <input type="radio" name="rating" value="${index + 1}" ${item.review?.rating === index + 1 ? 'checked' : ''} required aria-label="${index + 1} sao – ${label}"><span aria-hidden="true">☆</span></label>`).join('')}</div><p id="feedback-rating-caption" class="feedback-muted"></p></fieldset>
     <label class="feedback-field">Nhận xét của bạn <span>*</span><textarea name="comment" required maxlength="1000" rows="5" placeholder="Chia sẻ trải nghiệm thực tế về sản phẩm…">${esc(item.review?.comment || '')}</textarea></label>
     <p class="feedback-counter"><span id="feedback-length">${(item.review?.comment || '').length}</span>/1.000 ký tự</p>${actions(editing ? 'Lưu thay đổi' : '★ Gửi đánh giá')}</div>` : '';
-  const products = complaint ? `<p class="feedback-order-caption">Đặt ngày ${esc(localTime(context.orderDate))}<span class="feedback-badge">${context.status === 'Completed' ? 'Hoàn thành' : 'Đã giao hàng'}</span></p>
-    <fieldset class="feedback-products"><legend>Chọn sản phẩm cần khiếu nại <span>*</span></legend><div class="feedback-product-selection"><p>Bạn có thể chọn nhiều sản phẩm để gửi trong một lần.</p><button id="feedback-select-all" type="button">Chọn tất cả</button></div>
-    <div class="feedback-product-options">${eligible.map((p, index) => `<label class="feedback-product-option ${index === 0 ? 'selected' : ''}"><input type="checkbox" name="orderItemIds" value="${p.id}" ${index === 0 ? 'checked' : ''} aria-label="Khiếu nại ${esc(p.name)} từ ${esc(p.farmName)}">${productImage(p.imageUrl, p.name)}<span><strong>${esc(p.name)}</strong><small>${esc(p.farmName)}</small><small>${money(p.price)} / ${esc(p.unit)}</small></span></label>`).join('')}</div><p id="feedback-selection-count" class="feedback-selection-count" role="status"></p></fieldset>
+  const products = complaint ? `<p class="feedback-order-caption">Đặt ngày ${esc(localTime(context.orderDate))}<span class="feedback-badge">${statusLabel()}</span></p>
+    <fieldset class="feedback-products"><legend>${refuse ? 'Chọn sản phẩm từ chối nhận' : 'Chọn sản phẩm cần khiếu nại'} <span>*</span></legend><div class="feedback-product-selection"><p>${refuse ? 'Mặc định chọn cả kiện hàng đang giao.' : 'Bạn có thể chọn nhiều sản phẩm để gửi trong một lần.'}</p><button id="feedback-select-all" type="button">Chọn tất cả</button></div>
+    <div class="feedback-product-options">${eligible.map((p, index) => `<label class="feedback-product-option ${refuse || index === 0 ? 'selected' : ''}"><input type="checkbox" name="orderItemIds" value="${p.id}" ${refuse || index === 0 ? 'checked' : ''} aria-label="Khiếu nại ${esc(p.name)} từ ${esc(p.farmName)}">${productImage(p.imageUrl, p.name)}<span><strong>${esc(p.name)}</strong><small>${esc(p.farmName)}</small><small>${money(p.price)} / ${esc(p.unit)}</small></span></label>`).join('')}</div><p id="feedback-selection-count" class="feedback-selection-count" role="status"></p></fieldset>
     <div class="feedback-total"><span>Tổng tiền đơn hàng</span><strong>${money(context.total)}</strong></div>` : '';
-  const complaintForm = complaint ? section('Thông tin khiếu nại', `<fieldset class="feedback-reasons"><legend>Lý do khiếu nại <span>*</span></legend><div>${reasons.map(([code, label]) => `<label><input type="radio" name="reason" value="${code}" required>${label}</label>`).join('')}</div></fieldset>
-    <label class="feedback-field">Mô tả chi tiết vấn đề <span>*</span><textarea name="description" required maxlength="500" rows="5" placeholder="Vui lòng mô tả rõ vấn đề bạn gặp phải: bao bì, chất lượng hoặc số lượng…"></textarea></label>
-    <p class="feedback-counter"><span id="feedback-length">0</span>/500 ký tự</p><section class="feedback-attachments" aria-label="Ảnh và video đính kèm"><div class="feedback-upload-copy">${icon('grid')}<div><strong>Ảnh và video bắt buộc</strong><span id="feedback-evidence-hint">Chọn từ 1 đến 4 ảnh JPG/PNG (tối đa 5 MB mỗi ảnh) và 1 video MP4 (tối đa 20 MB).</span></div></div>
-    <div id="feedback-previews" class="feedback-previews"></div><button class="feedback-upload-button" id="feedback-add-file" type="button" aria-describedby="feedback-evidence-hint">＋ Thêm ảnh và video</button><input type="file" id="feedback-files" accept=".jpg,.jpeg,.png,.mp4" multiple hidden></section>${actions('Gửi khiếu nại')}`) : '';
+  const reasonField = refuse
+    ? '<input type="hidden" name="reason" value="RefusedAtDelivery"><p class="feedback-field"><strong>Lý do:</strong> Từ chối nhận hàng khi giao</p>'
+    : `<fieldset class="feedback-reasons"><legend>Lý do khiếu nại <span>*</span></legend><div>${reasons.map(([code, label]) => `<label><input type="radio" name="reason" value="${code}" required>${label}</label>`).join('')}</div></fieldset>`;
+  const evidenceTitle = refuse ? 'Ảnh kiện hàng bắt buộc' : 'Ảnh và video bắt buộc';
+  const evidenceHint = refuse
+    ? 'Chọn từ 1 đến 4 ảnh JPG/PNG (tối đa 5 MB mỗi ảnh). Có thể thêm 1 video MP4 (tối đa 20 MB), không bắt buộc.'
+    : 'Chọn từ 1 đến 4 ảnh JPG/PNG (tối đa 5 MB mỗi ảnh) và 1 video MP4 (tối đa 20 MB).';
+  const complaintForm = complaint ? section(refuse ? 'Thông tin từ chối nhận hàng' : 'Thông tin khiếu nại', `${reasonField}
+    <label class="feedback-field">Mô tả chi tiết vấn đề <span>*</span><textarea name="description" required maxlength="500" rows="5" placeholder="${refuse ? 'Mô tả tình trạng kiện hàng khi giao: móp, rách, dập, ướt, thiếu…' : 'Vui lòng mô tả rõ vấn đề bạn gặp phải: bao bì, chất lượng hoặc số lượng…'}"></textarea></label>
+    <p class="feedback-counter"><span id="feedback-length">0</span>/500 ký tự</p><section class="feedback-attachments" aria-label="Ảnh và video đính kèm"><div class="feedback-upload-copy">${icon('grid')}<div><strong>${evidenceTitle}</strong><span id="feedback-evidence-hint">${evidenceHint}</span></div></div>
+    <div id="feedback-previews" class="feedback-previews"></div><button class="feedback-upload-button" id="feedback-add-file" type="button" aria-describedby="feedback-evidence-hint">＋ Thêm ảnh và video</button><input type="file" id="feedback-files" accept=".jpg,.jpeg,.png,.mp4" multiple hidden></section>${actions(submitLabel)}`) : '';
   content.innerHTML = `<div class="feedback-layout"><form id="feedback-form" class="feedback-main"><fieldset id="feedback-fields">${section(complaint ? `Đơn hàng #${esc(context.orderCode)}` : 'Thông tin sản phẩm', products + review, complaint ? 'card' : 'leaf')}${complaintForm}</fieldset></form>${sidebar(item)}</div>`;
   const form = document.getElementById('feedback-form');
   bindImageFallback(content);
@@ -171,7 +187,7 @@ async function submit(event) {
   body.set(complaint ? 'description' : 'comment', text);
   if (complaint) {
     if (!hasRequiredEvidence()) {
-      showNotice(notice, 'Vui lòng đính kèm ít nhất một ảnh JPG/PNG và một video MP4.');
+      showNotice(notice, refuse ? 'Vui lòng chụp ít nhất một ảnh JPG/PNG của kiện hàng.' : 'Vui lòng đính kèm ít nhất một ảnh JPG/PNG và một video MP4.');
       return;
     }
     files.forEach(file => body.append('files', file));
@@ -188,7 +204,7 @@ async function submit(event) {
     clearPreviews(); files = [];
     const link = complaint ? complaintsUrl : 'orders.html';
     const linkLabel = complaint ? 'Theo dõi khiếu nại' : 'Trở về đơn hàng';
-    content.innerHTML = `<section class="feedback-panel feedback-success" role="status">${icon('shield')}<h2>${complaint ? 'Đã nhận khiếu nại' : 'Đã lưu đánh giá'}</h2><p>${esc(cleanMessage(response.message))}</p><a href="${link}" class="feedback-support">${linkLabel}</a></section>`;
+    content.innerHTML = `<section class="feedback-panel feedback-success" role="status">${icon('shield')}<h2>${refuse ? 'Đã ghi nhận từ chối nhận hàng' : complaint ? 'Đã nhận khiếu nại' : 'Đã lưu đánh giá'}</h2><p>${esc(cleanMessage(response.message))}</p><a href="${link}" class="feedback-support">${linkLabel}</a></section>`;
   } catch (error) {
     showNotice(notice, Object.values(error.fields || {}).flat().join(' ') || error.message);
     if (error.status === 409) {
@@ -197,7 +213,7 @@ async function submit(event) {
   } finally {
     busy = false;
     const fields = document.getElementById('feedback-fields');
-    if (fields) { fields.disabled = false; document.getElementById('feedback-submit').textContent = complaint ? 'Gửi khiếu nại' : item.canEditReview ? 'Lưu thay đổi' : '★ Gửi đánh giá'; }
+    if (fields) { fields.disabled = false; document.getElementById('feedback-submit').textContent = complaint ? submitLabel : item.canEditReview ? 'Lưu thay đổi' : '★ Gửi đánh giá'; }
   }
 }
 async function load() {
@@ -205,7 +221,7 @@ async function load() {
   try {
     if (!/^\d+$/.test(orderId || '')) throw new Error('Vui lòng chọn một đơn hàng để tiếp tục.');
     context = await request(`/orders/${orderId}/feedback`);
-    eligible = context.items.filter(item => complaint ? item.canComplain : item.canReview || item.canEditReview);
+    eligible = context.items.filter(item => refuse ? item.canRefuseDelivery : complaint ? item.canComplain : item.canReview || item.canEditReview);
     selectedId = String(eligible[0]?.id || '');
     render();
   } catch (error) {

@@ -10,7 +10,7 @@ public sealed record OrderFeedbackItem(
     bool IsFarmVerified, string Unit, decimal Quantity, decimal Price, decimal Total,
     string? ImageUrl,
     string SellerOrderCode, DateTime? DeliveredAt, bool CanReview, bool CanComplain,
-    bool CanEditReview, ExistingReview? Review);
+    bool CanEditReview, ExistingReview? Review, bool CanRefuseDelivery = false);
 
 public sealed record ExistingReview(int Rating, string? Comment);
 
