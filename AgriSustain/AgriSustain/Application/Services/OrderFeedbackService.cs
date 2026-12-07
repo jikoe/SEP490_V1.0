@@ -44,7 +44,8 @@ public sealed class OrderFeedbackService(
                 OrderFeedbackRules.CanEditReview(order, item, userId),
                 item.ProductReview is { } review && review.UserId == userId
                     ? new ExistingReview(review.RatingStars, review.Comment)
-                    : null)).ToArray()));
+                    : null,
+                OrderFeedbackRules.CanRefuseDelivery(order, item))).ToArray()));
     }
 
     public Task<Result<FeedbackSubmissionResponse>> ReviewAsync(
@@ -127,10 +128,13 @@ public sealed class OrderFeedbackService(
             return ComplaintFailure("INVALID_COMPLAINT",
                 "Vui lòng chọn ít nhất một sản phẩm, lý do và nhập mô tả tối đa 500 ký tự.");
         }
-        if (!OrderFeedbackValidator.AreFilesValid(files))
+        bool refusal = request.Reason == OrderFeedbackRules.RefusedAtDeliveryReason;
+        if (refusal ? !OrderFeedbackValidator.AreRefusalFilesValid(files)
+            : !OrderFeedbackValidator.AreFilesValid(files))
         {
-            return ComplaintFailure("INVALID_EVIDENCE",
-                OrderFeedbackValidator.EvidenceLimitsMessage);
+            return ComplaintFailure("INVALID_EVIDENCE", refusal
+                ? OrderFeedbackValidator.RefusalEvidenceLimitsMessage
+                : OrderFeedbackValidator.EvidenceLimitsMessage);
         }
 
         var saved = new List<string>();
@@ -144,10 +148,13 @@ public sealed class OrderFeedbackService(
                 .Where(item => requestedIds.Contains(item.OrderItemId)).ToArray() ?? [];
             var now = clock.GetUtcNow().UtcDateTime;
             if (order == null || items.Length != requestedIds.Count
-                || items.Any(item => !OrderFeedbackRules.CanComplain(order, item, now)))
+                || items.Any(item => refusal ? !OrderFeedbackRules.CanRefuseDelivery(order, item)
+                    : !OrderFeedbackRules.CanComplain(order, item, now)))
             {
-                return ComplaintFailure("COMPLAINT_NOT_ELIGIBLE",
-                    "Một hoặc nhiều sản phẩm không đủ điều kiện khiếu nại, đã có yêu cầu đang xử lý "
+                return ComplaintFailure("COMPLAINT_NOT_ELIGIBLE", refusal
+                    ? "Chỉ có thể từ chối nhận hàng khi kiện hàng đang được giao và sản phẩm chưa bị từ chối "
+                        + "hoặc chưa có khiếu nại đang xử lý. Vui lòng tải lại đơn hàng."
+                    : "Một hoặc nhiều sản phẩm không đủ điều kiện khiếu nại, đã có yêu cầu đang xử lý "
                         + "hoặc đã quá 48 giờ sau giao. Vui lòng tải lại đơn hàng.",
                     "Conflict");
             }
@@ -190,8 +197,10 @@ public sealed class OrderFeedbackService(
             await transaction.CommitAsync(cancellationToken);
             committed = true;
             return Result<ComplaintSubmissionResponse>.SuccessResult(new(
-                complaints.Select(complaint => complaint.DisputeTicketId).ToArray(),
-                "Khiếu nại cho các sản phẩm đã chọn đã được gửi. Chúng tôi sẽ xem xét và phản hồi."));
+                complaints.Select(complaint => complaint.DisputeTicketId).ToArray(), refusal
+                    ? "Đã ghi nhận bạn từ chối nhận hàng. Bộ phận hỗ trợ sẽ xem xét ảnh và phản hồi; "
+                        + "bạn chưa cần xác nhận đã nhận hàng cho kiện này."
+                    : "Khiếu nại cho các sản phẩm đã chọn đã được gửi. Chúng tôi sẽ xem xét và phản hồi."));
         }
         catch (InvalidDataException exception)
         {

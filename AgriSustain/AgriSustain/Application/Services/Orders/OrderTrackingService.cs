@@ -92,8 +92,9 @@ public sealed class OrderTrackingService(
                     "Chỉ có thể xác nhận đã nhận hàng khi đơn đang vận chuyển hoặc đã giao.", "Conflict"));
             }
 
+            // Includes a refusal at the door (GBR-24): the parcel is not received while Customer Support decides.
             if (order.SellerOrders.Any(seller => seller.DisputeTickets.Any(ticket =>
-                    ticket.TicketStatus is "Open" or "Reviewing")))
+                    ticket.IsAwaitingDecision || ticket.TicketStatus == "Reviewing")))
             {
                 return Result<string>.FailureResult(new Error("COMPLAINT_IN_PROGRESS",
                     "Đơn hàng đang có khiếu nại chưa xử lý xong, chưa thể xác nhận đã nhận hàng.", "Conflict"));
@@ -107,11 +108,18 @@ public sealed class OrderTrackingService(
     private static readonly string[] s_receivable = ["Shipping", "InTransit", "Delivered", "Received"];
 
     /// <summary>The order is out for delivery or delivered, and every live seller order has left the farm.</summary>
+    /// <remarks>
+    /// A seller order refunded after a refusal at the door (GBR-24) leaves the parent in RefundPending or a refunded
+    /// status; the other farms' parcels can still be confirmed.
+    /// </remarks>
     public static bool CanConfirmReceipt(Domain.Entities.Order order) =>
-        order.OrderStatus is "Shipping" or "Delivered"
+        order.OrderStatus is "Shipping" or "Delivered" or Domain.Entities.SellerOrder.StatusRefundPending
+            or Domain.Entities.SellerOrder.StatusPartiallyRefunded
         && order.SellerOrders.Any(seller => s_receivable.Contains(seller.Status))
         && order.SellerOrders.All(seller => s_receivable.Contains(seller.Status)
-            || seller.Status is "Cancelled" or "Rejected");
+            || seller.Status is "Cancelled" or "Rejected" or Domain.Entities.SellerOrder.StatusRefundPending
+                or Domain.Entities.SellerOrder.StatusRefunded
+                or Domain.Entities.SellerOrder.StatusPartiallyRefunded);
 
     /// <summary>Delivered seller orders become Completed with ReceivedAt; the parent order becomes Completed.</summary>
     public static void ApplyReceipt(Domain.Entities.Order order, long buyerId, DateTime now)
@@ -172,12 +180,20 @@ public sealed class OrderTrackingService(
             actions.Add(OrderActions.SubmitComplaint);
         }
 
-        if (order.OrderStatus is "Shipping" or "Delivered"
+        if (order.OrderStatus is "Shipping" or "Delivered" or Domain.Entities.SellerOrder.StatusRefundPending
+                or Domain.Entities.SellerOrder.StatusPartiallyRefunded
             && order.SellerOrders.Any(seller => s_receivable.Contains(seller.Status))
             && order.SellerOrders.All(seller => s_receivable.Contains(seller.Status)
-                || seller.Status is "Cancelled" or "Rejected"))
+                || seller.Status is "Cancelled" or "Rejected" or Domain.Entities.SellerOrder.StatusRefundPending
+                    or Domain.Entities.SellerOrder.StatusRefunded
+                    or Domain.Entities.SellerOrder.StatusPartiallyRefunded))
         {
             actions.Add(OrderActions.ConfirmReceived);
+        }
+
+        if (order.CanRefuseDelivery)
+        {
+            actions.Add(OrderActions.RefuseDelivery);
         }
 
         return actions;

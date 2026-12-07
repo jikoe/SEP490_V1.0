@@ -455,6 +455,112 @@ public sealed class OrderComplaintServiceTests
         Assert.Single(_store.Tickets);
     }
 
+    // ---------- Refuse at delivery (GBR-24, committee comment 1) ----------
+
+    private static ComplaintSubmission Refusal(params long[] ids) =>
+        new(ids, OrderFeedbackRules.RefusedAtDeliveryReason, "Thùng hàng bị móp, rau dập.");
+
+    [Fact(DisplayName = "[UC-RC-06 #041] Refuse a parcel out for delivery with one photo")]
+    public async Task ComplainAsync_RefuseWhileShipping_CreatesComplaintWithoutVideo()
+    {
+        _store.Ship();
+
+        var result = await Service().ComplainAsync(20, 1, Refusal(11), [Photo()], default);
+
+        Assert.True(result.IsSuccess);
+        var ticket = Assert.Single(_store.Tickets);
+        Assert.Equal(OrderFeedbackRules.RefusedAtDeliveryReason, ticket.DisputeReason);
+        Assert.Equal(DisputeTicket.StatusWaitingInfo, ticket.TicketStatus);
+        Assert.Single(ticket.DisputeEvidences);
+        // The parcel is not received and nothing is restocked (BR-CS-06): statuses stay as they were.
+        Assert.Equal("Shipping", _store.Item.SellerOrder.Status);
+        Assert.Equal("Shipping", _store.Order.OrderStatus);
+        Assert.Equal(1, _store.Commits);
+    }
+
+    [Fact(DisplayName = "[UC-RC-06 #042] Refusal accepts four photos and one optional video")]
+    public async Task ComplainAsync_RefuseMaximumEvidence_Accepts()
+    {
+        _store.Ship();
+
+        var result = await Service().ComplainAsync(20, 1, Refusal(11),
+            [Photo(), Photo(), Photo(), Photo(), Video()], default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(5, Assert.Single(_store.Tickets).DisputeEvidences.Count);
+    }
+
+    [Theory(DisplayName = "[UC-RC-06 #043] Refusal needs 1–4 photos")]
+    [InlineData(0, 0)]
+    [InlineData(0, 1)]
+    [InlineData(5, 0)]
+    [InlineData(1, 2)]
+    public async Task ComplainAsync_RefuseWrongEvidence_RejectsBeforeSaving(int photos, int videos)
+    {
+        _store.Ship();
+        var files = Enumerable.Range(0, photos).Select(_ => Photo())
+            .Concat(Enumerable.Range(0, videos).Select(_ => Video())).ToArray();
+
+        var result = await Service().ComplainAsync(20, 1, Refusal(11), files, default);
+
+        Assert.Equal("INVALID_EVIDENCE", result.Error?.Code);
+        Assert.Empty(_store.SavedFiles);
+        Assert.Empty(_store.Tickets);
+    }
+
+    [Theory(DisplayName = "[UC-RC-06 #044] Refusal is only for a parcel out for delivery")]
+    [InlineData("Delivered")]
+    [InlineData("Completed")]
+    [InlineData("ReadyToShip")]
+    public async Task ComplainAsync_RefuseNotShipping_Rejects(string status)
+    {
+        _store.Order.OrderStatus = status;
+        _store.Item.SellerOrder.Status = status;
+
+        var result = await Service().ComplainAsync(20, 1, Refusal(11), [Photo()], default);
+
+        Assert.Equal("COMPLAINT_NOT_ELIGIBLE", result.Error?.Code);
+        Assert.Empty(_store.SavedFiles);
+    }
+
+    [Fact(DisplayName = "[UC-RC-06 #045] A line can be refused only once, even after the refusal is rejected")]
+    public async Task ComplainAsync_RefuseTwice_Rejects()
+    {
+        _store.Ship();
+        _store.Item.SellerOrder.DisputeTickets.Add(new()
+        {
+            TicketStatus = DisputeTicket.StatusRejected,
+            DisputeReason = OrderFeedbackRules.RefusedAtDeliveryReason,
+            Description = OrderFeedbackRules.DescribeComplaint([_store.Item], "first refusal")
+        });
+
+        var result = await Service().ComplainAsync(20, 1, Refusal(11), [Photo()], default);
+
+        Assert.Equal("COMPLAINT_NOT_ELIGIBLE", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-06 #046] An ordinary complaint still waits for delivery")]
+    public async Task ComplainAsync_OrdinaryReasonWhileShipping_Rejects()
+    {
+        _store.Ship();
+
+        var result = await Service().ComplainAsync(20, 1, Request(11), RequiredEvidence(), default);
+
+        Assert.Equal("COMPLAINT_NOT_ELIGIBLE", result.Error?.Code);
+    }
+
+    [Fact(DisplayName = "[UC-RC-06 #047] Feedback context offers refusal, not a complaint, while shipping")]
+    public async Task GetContextAsync_Shipping_ExposesRefusalOnly()
+    {
+        _store.Ship();
+
+        var item = Assert.Single((await Service().GetContextAsync(20, 1, default)).Value!.Items);
+
+        Assert.True(item.CanRefuseDelivery);
+        Assert.False(item.CanComplain);
+        Assert.True(OrderFeedbackRules.HasRefusableItems(_store.Order));
+    }
+
     // ---------- Test doubles ----------
 
     private sealed class FeedbackStore : IOrderFeedbackRepository, IOrderFeedbackStorage,
@@ -541,6 +647,18 @@ public sealed class OrderComplaintServiceTests
             {
                 seller.Status = "Delivered";
                 seller.ReceivedAt = null;
+            }
+        }
+
+        public void Ship()
+        {
+            Order.OrderType = "Retail";
+            Order.OrderStatus = "Shipping";
+            foreach (var seller in Order.SellerOrders)
+            {
+                seller.Status = "Shipping";
+                seller.ReceivedAt = null;
+                seller.DeliveredAt = null;
             }
         }
 

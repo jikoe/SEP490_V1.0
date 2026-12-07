@@ -24,7 +24,8 @@ public sealed record OrderSummaryDto(
     IReadOnlyList<SellerOrderGroupDto> SellerOrders,
     bool HasComplaints = false,
     bool ComplaintNeedsResponse = false,
-    bool CanSubmitComplaint = false);
+    bool CanSubmitComplaint = false,
+    bool CanRefuseDelivery = false);
 
 public sealed record SellerOrderGroupDto(
     long SellerOrderId,
@@ -75,7 +76,8 @@ public sealed record OrderDetailDto(
     IReadOnlyList<string>? AllowedActions = null,
     bool HasComplaints = false,
     bool ComplaintNeedsResponse = false,
-    bool CanSubmitComplaint = false);
+    bool CanSubmitComplaint = false,
+    bool CanRefuseDelivery = false);
 
 /// <summary>Post-order actions shown on the Order Details screen (SRS UC-RC-04 step 7).</summary>
 public static class OrderActions
@@ -85,6 +87,7 @@ public static class OrderActions
     public const string EditReview = "EditReview";
     public const string SubmitComplaint = "SubmitComplaint";
     public const string ConfirmReceived = "ConfirmReceived";
+    public const string RefuseDelivery = "RefuseDelivery";
 }
 
 public sealed record OrderStatusTimelineDto(

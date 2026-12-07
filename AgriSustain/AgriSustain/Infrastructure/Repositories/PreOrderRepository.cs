@@ -44,8 +44,8 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
                 && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
                 && x.B2bcontract.Status != "Completed"
                 && (x.ContractVersion.VersionStatus != "Pending"
-                    || (x.ContractVersion.ResponseDueAtUtc ?? x.ContractVersion.ReplyByUtc) == null
-                    || (x.ContractVersion.ResponseDueAtUtc ?? x.ContractVersion.ReplyByUtc) > now))
+                    || x.ContractVersion.ResponseDueAtUtc == null
+                    || x.ContractVersion.ResponseDueAtUtc > now))
             .Include(x => x.B2bcontract).Include(x => x.ContractMilestones)
             .ToListAsync(cancellationToken);
     }

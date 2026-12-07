@@ -64,7 +64,8 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             SellerOrders: SellerOrders(o),
             HasComplaints: complaints.ContainsKey(o.OrderId),
             ComplaintNeedsResponse: complaints.GetValueOrDefault(o.OrderId),
-            CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(o, now))).ToList();
+            CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(o, now),
+            CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o))).ToList();
 
         return new PagedResponse<OrderSummaryDto>(
             dtoList,
@@ -138,7 +139,8 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             HasComplaints: complaints.ContainsKey(orderId),
             ComplaintNeedsResponse: complaints.GetValueOrDefault(orderId),
             CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(
-                o, clock.GetUtcNow().UtcDateTime));
+                o, clock.GetUtcNow().UtcDateTime),
+            CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o));
     }
 
     private Task<Dictionary<long, bool>> GetComplaintFlagsAsync(

@@ -135,6 +135,60 @@ public sealed class RetailFeedbackApiTests
     }
 
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-RC-06")]
+    public async Task RefuseAtDelivery_CreatesOneComplaintWithoutReceiptOrRestock()
+    {
+        await using var api = await ApiHost.StartAsync();
+        await using var db = api.Open();
+        var existing = await db.DisputeTickets.SingleAsync();
+        existing.TicketStatus = DisputeTicket.StatusRejected;
+        var order = await db.Orders.Include(order => order.SellerOrders).SingleAsync();
+        order.OrderStatus = "Shipping";
+        foreach (var seller in order.SellerOrders)
+        {
+            seller.Status = "Shipping";
+            seller.DeliveredAt = null;
+            seller.ReceivedAt = null;
+        }
+        await db.SaveChangesAsync();
+        var stockBefore = await db.HarvestBatches.AsNoTracking()
+            .Select(batch => new { batch.HarvestBatchId, batch.AvailableQuantity, batch.ReservedQuantity })
+            .ToListAsync();
+        string feedback = $"api/orders/{order.OrderId}/feedback";
+        string complaints = $"api/orders/{order.OrderId}/complaints";
+        using var owner = api.NewClient(api.OtherBuyerId, "RetailCustomer");
+        byte[] image = [255, 216, 255, 217];
+
+        var context = (await owner.GetFromJsonAsync<OrderFeedbackContext>(feedback))!;
+        var spinach = context.Items.Single(item => item.Id == api.SpinachItemId);
+        Assert.True(spinach.CanRefuseDelivery);
+        Assert.False(spinach.CanComplain);
+
+        using var ordinary = ComplaintForm([api.SpinachItemId], image, null);
+        await ApiAssert.Problem(await owner.PostAsync(complaints, ordinary),
+            HttpStatusCode.BadRequest, "INVALID_EVIDENCE");
+        using var refusal = ComplaintForm([api.SpinachItemId], image, null,
+            OrderFeedbackRules.RefusedAtDeliveryReason);
+        using var refused = await owner.PostAsync(complaints, refusal);
+        await ApiAssert.Status(refused, HttpStatusCode.OK);
+        long ticketId = Assert.Single((await refused.Content.ReadFromJsonAsync<ComplaintSubmissionResponse>())!.Ids);
+
+        var ticket = await db.DisputeTickets.AsNoTracking().Include(row => row.DisputeEvidences)
+            .Include(row => row.SellerOrder).SingleAsync(row => row.DisputeTicketId == ticketId);
+        Assert.Equal(OrderFeedbackRules.RefusedAtDeliveryReason, ticket.DisputeReason);
+        Assert.Equal(DisputeTicket.StatusWaitingInfo, ticket.TicketStatus);
+        Assert.Single(ticket.DisputeEvidences);
+        Assert.Equal("Shipping", ticket.SellerOrder!.Status);
+        Assert.Equal(stockBefore, await db.HarvestBatches.AsNoTracking()
+            .Select(batch => new { batch.HarvestBatchId, batch.AvailableQuantity, batch.ReservedQuantity })
+            .ToListAsync());
+
+        using var again = ComplaintForm([api.SpinachItemId], image, null, OrderFeedbackRules.RefusedAtDeliveryReason);
+        await ApiAssert.Problem(await owner.PostAsync(complaints, again),
+            HttpStatusCode.Conflict, "COMPLAINT_NOT_ELIGIBLE");
+    }
+
+    [CommerceSqlFact]
     [Trait("UseCase", "UC-RC-07")]
     public async Task RespondToComplaint_PersistsEvidenceAndNotifiesSupportOnlyOnce()
     {
@@ -208,14 +262,15 @@ public sealed class RetailFeedbackApiTests
         }
     }
 
-    private static MultipartFormDataContent ComplaintForm(IEnumerable<long> items, byte[] image, byte[]? video)
+    private static MultipartFormDataContent ComplaintForm(IEnumerable<long> items, byte[] image, byte[]? video,
+        string reason = "Damaged")
     {
         var form = new MultipartFormDataContent();
         foreach (long item in items)
         {
             form.Add(new StringContent(item.ToString(CultureInfo.InvariantCulture)), "OrderItemIds");
         }
-        form.Add(new StringContent("Damaged"), "Reason");
+        form.Add(new StringContent(reason), "Reason");
         form.Add(new StringContent("The selected produce arrived damaged."), "Description");
         form.Add(new ByteArrayContent(image), "Files", "parcel.jpg");
         if (video is not null)

@@ -20,6 +20,8 @@
     }
     .order-complaint-action:hover { background: #e4f1e9; }
     .order-complaint-action:focus-visible { outline: 2px solid #27845b; outline-offset: 2px; }
+    .order-refuse-action { color: #9a3412; background: #fff4ed; border-color: #f2b896; }
+    .order-refuse-action:hover { background: #ffe8d9; }
   </style>
 </head>
 <body>
@@ -144,6 +146,11 @@
       return '<a class="button-link" href="' + link + '">Xem khiếu nại</a> ' + badge;
     }
 
+    // GBR-24: refuse a parcel at the door while it is out for delivery; Customer Support handles it as a complaint.
+    function refuseDeliveryLink(order) {
+      return `<a class="order-complaint-action order-refuse-action" href="${feedbackUrl(order.orderId, 'refuse')}">Từ chối nhận hàng</a>`;
+    }
+
     function submitComplaintLink(order) {
       return `<a class="order-complaint-action" href="${feedbackUrl(order.orderId, 'complaint')}">Gửi khiếu nại</a>`;
     }
@@ -218,6 +225,7 @@
                 </div>
                 <button type="button" onclick="openDetail(${Number(o.orderId)})">Xem chi tiết</button>
                 ${o.canSubmitComplaint ? submitComplaintLink(o) : ''}
+                ${o.canRefuseDelivery ? refuseDeliveryLink(o) : ''}
                 ${complaintLink(o)}
                 ${(o.orderStatus === 'PendingPayment' || (o.paymentStatus && o.paymentStatus !== 'Paid' && o.orderStatus !== 'Cancelled')) ? `<button type="button" class="primary" onclick="goToPayment('${esc(o.orderCode)}', ${Number(o.finalAmount || 0)})" style="background:#1e6546; color:#fff;">💳 Thanh toán</button>` : ''}
                 ${canReview ? `<button type="button" class="primary" onclick="window.location.href='${feedbackUrl(o.orderId, 'review')}'">⭐ Đánh giá</button>` : ''}
@@ -357,6 +365,7 @@
             ${actions.includes('ConfirmReceived')
               ? `<button type="button" class="primary" onclick="confirmReceived(${Number(d.orderId)}, '${esc(d.orderCode)}')">✓ Đã nhận được hàng</button>` : ''}
             ${actions.includes('SubmitComplaint') ? submitComplaintLink(d) : ''}
+            ${actions.includes('RefuseDelivery') ? refuseDeliveryLink(d) : ''}
             ${complaintLink(d)}
           </div>
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
