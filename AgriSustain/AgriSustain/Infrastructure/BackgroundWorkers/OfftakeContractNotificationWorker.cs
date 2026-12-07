@@ -1,3 +1,4 @@
+using AgriSustain.Application.Common;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services;
 using AgriSustain.Domain.Entities;
@@ -108,6 +109,17 @@ public sealed class OfftakeContractNotificationWorker(
     {
         var ids = await db.B2bcontracts.AsNoTracking().Where(c =>
                 (c.Status == "AwaitingDeposit" && c.DepositDueAtUtc <= now)
+                || (c.Status == "Terminated"
+                    && c.TerminationRequests.Any(t => t.RequestKind == "Unilateral"
+                        && t.SettlementAmount == null)
+                    && !c.DisputeTickets.Any(t => t.DisputeReason == "ContractDeliveryDiscrepancy"
+                        && t.TicketStatus != "Resolved" && t.TicketStatus != "Closed" && t.TicketStatus != "Rejected")
+                    && (c.TerminationRequests.Any(t => t.RequestKind == "Unilateral" && t.SettlementAmount == null
+                            && t.RequestedByUserId != c.FarmerProfile.UserId)
+                        || !c.SellerOrders.SelectMany(o => o.Shipments).Any(sh => sh.ShippedAt != null
+                            && sh.ShipmentItems.Any(i => i.ReconciliationStatus != "Accepted" && i.ReconciliationStatus != "Resolved"))
+                        && !c.ContractVersions.SelectMany(v => v.ContractMilestones).SelectMany(m => m.Invoices)
+                            .Any(i => i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid")))
                 || c.ContractVersions.Any(v => v.VersionStatus == "Pending"
                     && v.ResponseDueAtUtc <= now
                     && (c.Status == "Active" && v.VersionNo > c.CurrentVersionNo
@@ -123,9 +135,14 @@ public sealed class OfftakeContractNotificationWorker(
             {
                 var contract = await db.B2bcontracts.FromSqlInterpolated(
                         $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId={id}")
-                    .Include(c => c.ContractVersions).ThenInclude(v => v.ContractMilestones)
+                    .Include(c => c.ContractVersions).ThenInclude(v => v.ContractMilestones).ThenInclude(m => m.Invoices)
+                    .Include(c => c.DisputeTickets)
+                    .Include(c => c.SellerOrders).ThenInclude(o => o.Shipments).ThenInclude(sh => sh.ShipmentItems)
                     .Include(c => c.FarmerProfile).Include(c => c.WholesaleBuyerProfile)
-                    .Include(c => c.PaymentTransactions).Include(c => c.TerminationRequests)
+                    .Include(c => c.PaymentTransactions).ThenInclude(p => p.RefundTransactions)
+                    .Include(c => c.PaymentTransactions).ThenInclude(p => p.ContractDepositAllocations)
+                        .ThenInclude(a => a.PaymentInvoiceAllocations)
+                    .Include(c => c.TerminationRequests)
                     .AsSplitQuery().SingleAsync(ct);
                 long[] recipients = [contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId];
                 foreach (var version in contract.ContractVersions.Where(v =>
@@ -154,7 +171,58 @@ public sealed class OfftakeContractNotificationWorker(
                     }
                     db.Notifications.AddRange(OfftakeContractNotices.Create(contract, recipients,
                         "MSG-OC-10", $"deposit-overdue:{id}:{contract.CurrentVersionNo}", now));
+                    var refunds = OfftakeTermination.QueueOverdueRefunds(
+                        contract, OfftakeWorkflowMessages.DepositOverdue);
+                    if (refunds.Count > 0)
+                    {
+                        db.RefundTransactions.AddRange(refunds);
+                        var finance = await db.Users.Where(u =>
+                                u.Role == "FinanceStaff" && u.Status == "Active")
+                            .Select(u => u.UserId).ToListAsync(ct);
+                        db.Notifications.AddRange(OfftakeContractNotices.Create(contract, finance,
+                            "MSG-OC-14", $"overdue-refund:{id}", now));
+                        db.Notifications.AddRange(OfftakeContractNotices.Create(contract,
+                            [contract.WholesaleBuyerProfile.UserId], "MSG-OC-19",
+                            $"overdue-refund-account:{id}", now));
+                    }
+
                     RecordDeadline(db, contract, "DepositOverdue", contract.CurrentVersionNo, now);
+                }
+                // UC-FIN-10: resume the deposit settlement once nothing blocks it any more. A buyer termination
+                // pays the Farmer as soon as no DSP case is open (Agreed or Resolved by Support); a Farmer
+                // termination refunds the buyer only after every delivery, invoice and DSP is settled.
+                if (contract.Status == "Terminated" &&
+                    contract.ContractTerminationRequest is { SettlementAmount: null } request &&
+                    request.RequestKind == "Unilateral" &&
+                    !(request.RequestedByUserId == contract.FarmerProfile.UserId
+                        ? OfftakeTermination.HasOutstandingSettlement(contract)
+                        : OfftakeTermination.HasOpenDeliveryDispute(contract)))
+                {
+                    var byFarmer = request.RequestedByUserId == contract.FarmerProfile.UserId;
+                    int count;
+                    if (byFarmer)
+                    {
+                        count = OfftakeTermination.QueueUnilateralFarmerRefunds(contract, request);
+                    }
+                    else
+                    {
+                        var payouts = OfftakeTermination.QueueFarmerPayout(contract, request, request.RequestedByUserId,
+                            OfftakeWorkflowMessages.FarmerPayoutReason);
+                        count = payouts.Count;
+                        request.SettlementAmount = payouts.Sum(p => p.Amount);
+                    }
+                    if (count > 0)
+                    {
+                        var finance = await db.Users.Where(u => u.Role == "FinanceStaff" && u.Status == "Active")
+                            .Select(u => u.UserId).ToListAsync(ct);
+                        db.Notifications.AddRange(OfftakeContractNotices.Create(contract, finance,
+                            "MSG-OC-14", $"unilateral-refund:{id}", now));
+                        // The beneficiary confirms the receiving account: the buyer for a refund, the Farmer for a payout.
+                        var recipient = byFarmer ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId;
+                        db.Notifications.AddRange(OfftakeContractNotices.Create(contract,
+                            [recipient], byFarmer ? "MSG-OC-19" : "MSG-OC-31", $"unilateral-account:{id}", now));
+                    }
+                    request.SettlementAmount ??= 0;
                 }
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);

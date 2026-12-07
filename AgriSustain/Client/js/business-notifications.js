@@ -35,6 +35,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         link.href = "../RetailCustomer/complaints.html?id=" + encodeURIComponent(item.relatedRecordId);
         link.textContent = "Xem yêu cầu bổ sung";
         card.append(" ", link);
+      } else if (item.deliveryDisputeId > 0 && item.relatedRecordId > 0) {
+        const link = document.createElement("a");
+        link.href = "../WholesaleBuyer/contracts.html?" + new URLSearchParams({
+          record: item.relatedRecordId, dispute: item.deliveryDisputeId,
+        });
+        link.textContent = "Xem hồ sơ DSP-" + item.deliveryDisputeId;
+        card.append(" ", link);
       }
       // UC-RC-09: pre-order notices (e.g. a "deliver later" proposal) open the order in "Đơn đặt trước".
       if (item.relatedRecordType === "PreOrder" && item.relatedRecordId > 0) {

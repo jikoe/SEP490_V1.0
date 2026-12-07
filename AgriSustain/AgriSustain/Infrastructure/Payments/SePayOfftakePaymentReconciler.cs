@@ -36,7 +36,8 @@ public sealed class SePayOfftakePaymentReconciler(
                 PayableSince = m.MilestoneType == ContractPaymentRules.DepositType
                     && (m.B2bcontract.Status == "AwaitingDeposit"
                         || (m.B2bcontract.Status == "Cancelled"
-                            && m.B2bcontract.CancellationReason == "DepositOverdue"
+                            && (m.B2bcontract.CancellationReason == "DepositOverdue"
+                                || m.B2bcontract.CancellationReason == "BuyerCancelled")
                             && m.B2bcontract.DepositDueAtUtc >= recentCutoff))
                     ? m.B2bcontract.SignedDate
                     : m.MilestoneType == "DeliveryAndPayment" && m.B2bcontract.Status == "Active"

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hoàn cọc hợp đồng bao tiêu - AgriSustain</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/support-offtake.css">
+  <style>
+    .offtake-tabs { display: flex; gap: 4px; margin: 12px 0; border-bottom: 1px solid #dfe7e1; overflow-x: auto; }
+    .offtake-tabs button { border: 0; border-radius: 6px 6px 0 0; padding: 10px 16px; background: transparent; color: #526174; white-space: nowrap; cursor: pointer; }
+    .offtake-tabs [aria-selected="true"] { background: #006841; color: #fff; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <div class="workspace">
+      <header id="app-header"></header>
+      <main class="termination-page">
+        <h1>Quyết toán tiền cọc hợp đồng bao tiêu</h1>
+        <p id="refund-notice" role="status" hidden></p>
+        <div class="offtake-tabs" role="tablist" aria-label="Quyết toán tiền cọc">
+          <button type="button" role="tab" id="tab-refunds" aria-controls="refund-list" aria-selected="true">Phiếu hoàn / chi cọc</button>
+          <button type="button" role="tab" id="tab-late" aria-controls="late-deposits" aria-selected="false" tabindex="-1">Cọc đến muộn / Cần đối soát</button>
+        </div>
+        <section id="refund-list" class="cs-card termination-list" role="tabpanel" aria-labelledby="tab-refunds">
+          <form id="refund-filter" class="cs-filters">
+            <label>Từ khóa <input name="keyword" type="search" maxlength="100"></label>
+            <label>Trạng thái
+              <select name="status">
+                <option value="">Tất cả</option><option value="Pending">Chờ xác nhận tài khoản / sẵn sàng mở QR</option>
+                <option value="Processing">Chờ xác minh</option>
+                <option value="NeedsReconciliation">Cần đối soát</option>
+                <option value="Completed">Đã chuyển</option>
+                <option value="Failed">Chuyển thất bại</option>
+              </select>
+            </label>
+            <button class="cs-btn primary" type="submit">Tìm kiếm</button>
+          </form>
+          <div class="termination-scroll">
+            <table class="cs-table">
+              <thead><tr><th>Mã phiếu</th><th>Hợp đồng</th><th>Người thụ hưởng</th>
+                <th>Số tiền</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody id="refund-rows"></tbody>
+            </table>
+          </div>
+          <div class="cs-pager"><span id="refund-count"></span>
+            <button class="cs-btn" id="refund-prev" type="button">Trang trước</button>
+            <button class="cs-btn" id="refund-next" type="button">Trang sau</button>
+          </div>
+        </section>
+        <section id="late-deposits" class="cs-card termination-list" role="tabpanel" aria-labelledby="tab-late" hidden>
+          <p class="muted">Tiền cọc chuyển đến sau khi hợp đồng đã hủy (quá hạn cọc hoặc doanh nghiệp hủy). Xác minh giao dịch để tạo phiếu hoàn về doanh nghiệp.</p>
+          <form id="late-filter" class="cs-filters">
+            <label>Từ khóa <input name="keyword" type="search" maxlength="100" placeholder="Mã hợp đồng, mã giao dịch"></label>
+            <button class="cs-btn primary" type="submit">Lọc</button>
+          </form>
+          <div class="termination-scroll">
+            <table class="cs-table">
+              <thead><tr><th>Hợp đồng</th><th>Mã giao dịch</th><th>Tham chiếu ngân hàng</th><th>Số tiền</th>
+                <th>Thời điểm nhận</th><th>Thao tác</th></tr></thead>
+              <tbody id="late-rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section id="refund-detail" hidden>
+          <button class="cs-btn" id="refund-back" type="button">← Danh sách yêu cầu</button>
+          <div id="refund-summary" class="cs-card"></div>
+          <div class="cs-card">
+            <button class="cs-btn primary" id="refund-open" type="button" hidden>Mở QR chuyển tiền</button>
+            <button class="cs-btn" id="refund-check" type="button" hidden>Kiểm tra kết quả chuyển tiền</button>
+            <div id="refund-qr" class="termination-grid" hidden></div>
+          </div>
+          <div class="cs-card"><h2>Lịch sử xử lý</h2><ul id="refund-history"></ul></div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="../js/config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../messages/index.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/components.js"></script>
+  <script type="module" src="../js/offtake-deposit-refunds.js"></script>
+</body>
+</html>

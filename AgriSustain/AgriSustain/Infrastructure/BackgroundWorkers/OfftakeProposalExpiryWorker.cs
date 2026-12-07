@@ -18,7 +18,7 @@ public sealed class OfftakeProposalExpiryWorker(IServiceScopeFactory scopes, Tim
                 var now = clock.GetUtcNow().UtcDateTime;
                 await db.B2bcontracts.Where(c => (c.Status == "PendingApproval" || c.Status == "Negotiating"
                     || c.Status == "UnderNegotiation") && c.ContractVersions.Any(v =>
-                        v.VersionNo == c.CurrentVersionNo && v.ReplyByUtc <= now))
+                        v.VersionNo == c.CurrentVersionNo && v.VersionStatus == "Pending" && v.ResponseDueAtUtc <= now))
                     .ExecuteUpdateAsync(set => set.SetProperty(c => c.Status, "Expired"), stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)

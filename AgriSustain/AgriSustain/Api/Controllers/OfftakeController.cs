@@ -37,16 +37,19 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         ToActionResult(await service.CloseRejectedAsync(id, version, ct));
 
     [HttpPost("contracts/{id:long}/cancellation")]
-    public async Task<IActionResult> Cancel(long id, CancellationToken ct) =>
-        ToActionResult(await service.CancelAsync(id, ct));
+    public async Task<IActionResult> Cancel(long id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] OfftakeCancelRequest? request,
+        CancellationToken ct) =>
+        ToActionResult(await service.CancelAsync(id, request?.Reason, ct));
 
     [HttpPost("contracts/{id:long}/versions/{versionNo:int}/farmer-deposit/confirm")]
     public async Task<IActionResult> ConfirmFarmerDeposit(long id, int versionNo, CancellationToken ct) =>
         ToActionResult(await service.ConfirmFarmerDepositAsync(id, versionNo, ct));
 
     [HttpPost("contracts/{id:long}/termination")]
-    public async Task<IActionResult> RequestTermination(long id, TerminateContractRequest request,
-        CancellationToken ct) => ToActionResult(await service.RequestTerminationAsync(id, request, ct));
+    public async Task<IActionResult> RequestTermination(long id, OfftakeBuyerTerminationRequest request,
+        [FromServices] IFarmerComplaintFiles files, CancellationToken ct) =>
+        ToActionResult(await service.RequestTerminationAsync(id, request, files, ct));
 
     [HttpPost("contracts/{id:long}/deposit")]
     public async Task<IActionResult> Deposit(long id, [FromServices] IPaymentQrProvider qrProvider,
@@ -78,10 +81,20 @@ public sealed class OfftakeController(IOfftakeService service, IActorContext act
         OfftakeDiscrepancyDecision request, CancellationToken ct) =>
         ToActionResult(await service.DecideDiscrepancyAsync(id, shipmentId, ticketId, request, ct));
 
+    [HttpPost("contracts/{id:long}/milestones/{milestoneId:long}/settle-shortage")]
+    public async Task<IActionResult> SettleShortage(long id, long milestoneId,
+        [FromBody] OfftakeShortageSettlementRequest request, CancellationToken ct) =>
+        ToActionResult(await service.SettleShortageAsync(id, milestoneId, request, ct));
+
     [HttpPost("contracts/{id:long}/termination/decision")]
     public async Task<IActionResult> DecideTermination(long id, [FromBody] OfftakeTerminationDecision request,
         CancellationToken ct) =>
         ToActionResult(await service.DecideTerminationAsync(id, request, ct));
+
+    [HttpPost("contracts/{id:long}/termination/cancel")]
+    public async Task<IActionResult> CancelTermination(long id, [FromBody] OfftakeTerminationCancel? request,
+        CancellationToken ct) =>
+        ToActionResult(await service.CancelTerminationAsync(id, request?.RequestId, ct));
 
     [HttpGet("contracts/{id:long}/termination/evidence")]
     public async Task<IActionResult> TerminationEvidence(long id, [FromServices] IOfftakeRepository repository,

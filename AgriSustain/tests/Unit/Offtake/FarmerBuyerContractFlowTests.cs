@@ -259,7 +259,7 @@ public sealed class FarmerBuyerContractFlowTests
             var resend = await store.Buyer.UpdateDraftAsync(10, draft.Data.Version, proposal, true, default);
             Assert.True(resend.Success, resend.Message);
             Assert.Equal("PendingApproval", store.Contract.Status);
-            Assert.Equal(14, (store.Current.ReplyByUtc!.Value - store.Current.CreatedAt).Days);
+            Assert.Equal(store.Current.CreatedAt.AddDays(14), store.Current.ResponseDueAtUtc);
         }
         Assert.Equal(4, store.Contract.ContractVersions.Count);
         Assert.False((await store.Buyer.CloseRejectedAsync(10, 1, default)).Success);
@@ -272,8 +272,9 @@ public sealed class FarmerBuyerContractFlowTests
     {
         var store = new FlowStore();
         await store.Submit();
-        store.Current.ReplyByUtc = DateTime.UtcNow.AddSeconds(-1);
-        Assert.False((await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default)).IsSuccess);
+        store.Current.ResponseDueAtUtc = DateTime.UtcNow.AddSeconds(-1);
+        var result = await store.Farmer.ConfirmTermsAsync(7, 10, store.Confirmation(), default);
+        Assert.Equal("MSG-OC-09", result.Error?.Code);
     }
 
     [Fact]
@@ -281,8 +282,8 @@ public sealed class FarmerBuyerContractFlowTests
     {
         var store = new FlowStore();
         await store.Submit();
-        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
-        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, "Đổi kế hoạch thu mua.", default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, "Đổi kế hoạch thu mua.", default)).Success);
         Assert.Single(store.Notices, n => n.NotificationType == "OfftakeWithdrawal");
         var amend = await store.Farmer.RequestAmendmentAsync(7, 10, new AmendContractRequest {
             ExpectedVersion = store.Version, RequestKey = Guid.NewGuid().ToString(),

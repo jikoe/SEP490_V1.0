@@ -24,7 +24,8 @@ public sealed class SePayWebhookController(
     IConfiguration configuration,
     ILogger<SePayWebhookController> logger,
     IWebHostEnvironment environment,
-    FinanceFarmerPayoutService? payoutService = null) : ControllerBase
+    FinanceFarmerPayoutService? payoutService = null,
+    OfftakeDepositRefundService? depositRefunds = null) : ControllerBase
 {
     private const string Gateway = "SePay";
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
@@ -70,7 +71,11 @@ public sealed class SePayWebhookController(
                 Request.Headers.Authorization.ToString(), Request.Headers["x-api-key"].ToString())) return Unauthorized();
             var transfer = PayoutWebhookReader.Read(payload);
             if (transfer == null) return BadRequest(new { success = false });
-            await payoutService.RecordOutgoingAsync(transfer, cancellationToken);
+            if (depositRefunds == null
+                || !await depositRefunds.RecordOutgoingAsync(transfer, cancellationToken))
+            {
+                await payoutService.RecordOutgoingAsync(transfer, cancellationToken);
+            }
             return Ok(new { success = true });
         }
         if (!string.Equals(payload.TransferType, "in", StringComparison.OrdinalIgnoreCase))

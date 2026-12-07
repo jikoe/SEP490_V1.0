@@ -26,7 +26,7 @@ const statuses = {
   Pending: ['Đang chờ', 'warm'],
   UnderNegotiation: ['Đang thương thảo', 'blue'],
   Negotiating: ['Đang thương thảo', 'blue'],
-  PendingApproval: ['Chờ nhà cung cấp xác nhận', 'warm'],
+  PendingApproval: ['Chờ phản hồi', 'warm'],
   AwaitingConfirmation: ['Chờ xác nhận', 'warm'],
   PendingConfirmation: ['Chờ xác nhận', 'warm'],
   AwaitingDeposit: ['Chờ đặt cọc', 'warm'],
@@ -35,8 +35,10 @@ const statuses = {
   Active: ['Đang thực hiện', 'green'],
   InProgress: ['Đang thực hiện', 'green'],
   Fulfilling: ['Đang thực hiện', 'green'],
-  Rejected: ['Đã từ chối', 'red'],
+  Rejected: ['Bị từ chối', 'red'],
   Cancelled: ['Đã hủy', 'red'],
+  Withdrawn: ['Đã rút', 'red'],
+  Superseded: ['Đã thay thế', 'red'],
   Completed: ['Hoàn thành', 'green'],
   Terminated: ['Đã chấm dứt', 'red'],
   Confirmed: ['Đã xác nhận', 'green'],
@@ -71,7 +73,7 @@ const statuses = {
   NeedsReconciliation: ['Cần đối soát', 'warm'],
   Failed: ['Thất bại', 'red'],
   Approved: ['Đã phê duyệt', 'green'],
-  Expired: ['Đã hết hạn', 'red'],
+  Expired: ['Hết hạn', 'red'],
 };
 export const statusName = (status, fallback = status) =>
   Object.hasOwn(statuses, status) ? statuses[status][0] : fallback;
@@ -111,7 +113,7 @@ export function detailMarkup(detail, depositText = money(detail.deposit)) {
     info.push(['Phiên bản', detail.version], ['Hiệu lực', dateRange(detail.validFrom, detail.validUntil)],
       ['Tiền cọc', depositText]);
   }
-  if (detail.replyByUtc) info.push(['Hạn trả lời đề xuất', localTime(detail.replyByUtc)]);
+  if (detail.responseDueAtUtc) info.push(['Hạn trả lời đề xuất', localTime(detail.responseDueAtUtc)]);
   if (detail.depositDue) info.push(['Hạn đặt cọc', date(detail.depositDue)]);
   const feedback = [];
   if (detail.rejectedAt) feedback.push(['Bên từ chối', detail.partner], ['Thời điểm từ chối', localTime(detail.rejectedAt)]);

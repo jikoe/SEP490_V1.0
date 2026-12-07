@@ -23,7 +23,22 @@ internal static class OfftakeContractNotices
         var content = string.Join(" ", new[]
         {
             $"Hợp đồng {contract.ContractNumber}, phiên bản {contract.CurrentVersionNo}.",
-            FarmerBusinessMessages.Text(code),
+            code switch
+            {
+                "MSG158" => OfftakeDisputeMessages.Referred,
+                "MSG-CS-10" => OfftakeDisputeMessages.DecisionNotice,
+                "MSG-OC-14" => OfftakeWorkflowMessages.RefundReady,
+                "MSG-OC-15" => OfftakeWorkflowMessages.DepositReturned,
+                "MSG-OC-16" => OfftakeWorkflowMessages.ScheduleDecision,
+                "MSG-OC-17" => OfftakeWorkflowMessages.EvidenceRequested,
+                "MSG-OC-18" => OfftakeWorkflowMessages.EvidenceReceived,
+                "MSG-OC-19" => OfftakeWorkflowMessages.AccountRequired,
+                "MSG-OC-20" => OfftakeWorkflowMessages.Refunded,
+                "MSG-OC-25" => OfftakeWorkflowMessages.TerminationWithdrawn,
+                "MSG-OC-30" => OfftakeWorkflowMessages.BuyerCancelled,
+                "MSG-OC-31" => OfftakeWorkflowMessages.FarmerPayoutReady,
+                _ => FarmerBusinessMessages.Text(code),
+            },
             detail,
             reason?.Trim(),
         }.Where(x => !string.IsNullOrWhiteSpace(x)));

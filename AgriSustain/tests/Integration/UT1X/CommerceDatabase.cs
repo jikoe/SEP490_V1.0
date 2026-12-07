@@ -61,6 +61,15 @@ internal sealed class TestClock : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => new(2026, 10, 27, 1, 0, 0, TimeSpan.Zero);
 }
+/// <summary>UC-FIN-10 tests never open a real transfer; QR creation is unavailable.</summary>
+internal sealed class NoPayoutGateway : AgriSustain.Application.Interfaces.IPayoutGateway
+{
+    public AgriSustain.Application.DTOs.Payouts.PayoutTransferPlan? CreateQr(FarmerPayout payout) => null;
+    public bool AuthenticateWebhook(string authorization, string alternateKey) => false;
+    public Task<AgriSustain.Application.DTOs.Payouts.PayoutGatewayLookup> GetTransferStatusAsync(
+        AgriSustain.Application.DTOs.Payouts.PayoutTransferPlan plan, CancellationToken ct) =>
+        Task.FromResult(new AgriSustain.Application.DTOs.Payouts.PayoutGatewayLookup([], false, null));
+}
 internal sealed class FailNextSave : SaveChangesInterceptor
 {
     public bool Armed;
@@ -108,10 +117,10 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     public AgriSustainContext Open() => new(Options);
 
     public static async Task<CommerceDatabase> Create(IDictionary<string, string?>? settings = null,
-        HttpMessageHandler? financeGateway = null)
+        HttpMessageHandler? financeGateway = null, IPayoutGateway? payoutGateway = null)
     {
         var fixture = new CommerceDatabase();
-        try { await fixture.Initialize(settings, financeGateway); return fixture; }
+        try { await fixture.Initialize(settings, financeGateway, payoutGateway); return fixture; }
         catch (Exception original)
         {
             try { await fixture.DisposeAsync(); }
@@ -119,7 +128,8 @@ internal sealed class CommerceDatabase : IAsyncDisposable
             throw;
         }
     }
-    private async Task Initialize(IDictionary<string, string?>? settings, HttpMessageHandler? financeGateway)
+    private async Task Initialize(IDictionary<string, string?>? settings, HttpMessageHandler? financeGateway,
+        IPayoutGateway? payoutGateway)
     {
         var server = Environment.GetEnvironmentVariable("AGRISUSTAIN_TEST_SQL_SERVER");
         var configured = Environment.GetEnvironmentVariable("AGRISUSTAIN_TEST_SQL_CONNECTION");
@@ -351,6 +361,13 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<IFarmerOfftakeContractRepository, FarmerOfftakeContractRepository>();
         builder.Services.AddSingleton<OfftakeContractRules>();
         builder.Services.AddScoped<FarmerOfftakeContractService>();
+        builder.Services.AddScoped<OfftakeDisputeRepository>();
+        builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDisputeService>();
+        builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDeliveryDisputeSupportService>();
+        builder.Services.AddScoped<OfftakeReviewRepository>();
+        builder.Services.AddScoped<OfftakeDepositRefundRepository>();
+        builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDepositRefundService>();
+        builder.Services.AddSingleton<IPayoutGateway>(payoutGateway ?? new NoPayoutGateway());
         builder.Services.AddScoped<FarmerBusinessInputFilter>();
         builder.Services.AddScoped<IFarmerComplaintFiles, FarmerComplaintFileStorage>();
         builder.Services.AddSingleton<IPaymentQrProvider, AgriSustain.Infrastructure.Payments.SePayQrProvider>();

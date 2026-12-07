@@ -72,7 +72,7 @@ public sealed class OfftakeSqlTests
                 Assert.Equal("InApp", inApp.DeliveryChannel);
                 Assert.Equal("Sent", inApp.DeliveryStatus);
             });
-        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddDays(7), detail.ReplyByUtc);
+        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddDays(7), detail.ResponseDueAtUtc);
         Assert.Equal(proposal.DeliveryDate, Assert.Single(detail.Milestones).DueDate);
         Assert.Null(await repository.DetailAsync(fixture.OtherBuyerId, false, id, default));
         var farmerUrl = $"api/farmer/offtake-proposals/{id}";
@@ -115,7 +115,7 @@ public sealed class OfftakeSqlTests
         var revisedDetail = await repository.DetailAsync(fixture.BuyerId, false, id, default);
         Assert.Equal("PendingApproval", revisedDetail!.Status);
         Assert.Equal(rejection, revisedDetail.Versions.Single(v => v.Version == 1).Feedback);
-        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddDays(2), revisedDetail.ReplyByUtc);
+        Assert.Equal(fixture.Clock.GetUtcNow().UtcDateTime.AddDays(2), revisedDetail.ResponseDueAtUtc);
 
         var draftProposal = proposal with { RequestId = Guid.NewGuid() };
         using var saveResponse = await buyer.PostAsJsonAsync("api/b2b/contracts/drafts", draftProposal);
@@ -158,6 +158,7 @@ public sealed class OfftakeSqlTests
         Assert.Equal("PendingApproval", sent.Status);
         Assert.Equal("Confirmed", Assert.Single(sent.Confirmations).Status);
 
+        db.ChangeTracker.Clear();
         var negotiating = await db.B2bcontracts.SingleAsync(x => x.B2bcontractId == draftId);
         var farmerVersion = new ContractVersion
         {
@@ -197,6 +198,8 @@ public sealed class OfftakeSqlTests
         var negotiationList = await repository.TrackAsync(fixture.BuyerId, false,
             new OfftakeTrackingQuery(Status: "Negotiating"), default);
         Assert.True(Assert.Single(negotiationList.Items).CanEditRevision);
+        using var blockedByCommitment = await buyer.PostAsync($"api/b2b/contracts/{draftId}/cancellation", null);
+        Assert.Equal(HttpStatusCode.Conflict, blockedByCommitment.StatusCode);
 
         var edit = Assert.IsType<OfftakeDraft>((await buyer.GetFromJsonAsync<Result<OfftakeDraft>>(draftUrl))?.Data);
         Assert.Equal("Giao 26 kg.", edit.RevisionChanges);
@@ -212,12 +215,10 @@ public sealed class OfftakeSqlTests
         Assert.Equal(26, Assert.Single(returned.Milestones).Quantity);
         Assert.Equal("WholesaleBuyer", Assert.Single(returned.Confirmations).Role);
 
-        fixture.As(fixture.BuyerId, "WholesaleBuyer");
-        using var cancelled = await buyer.PostAsync($"api/b2b/contracts/{draftId}/cancellation", null);
-        Assert.Equal(HttpStatusCode.Conflict, cancelled.StatusCode);
+        Assert.False(await repository.HasCommitmentsAsync(draftId, default));
 
         await db.ContractVersions.Where(v => v.B2bcontractId == id && v.VersionNo == 2)
-            .ExecuteUpdateAsync(s => s.SetProperty(v => v.ReplyByUtc, fixture.Clock.GetUtcNow().UtcDateTime));
+            .ExecuteUpdateAsync(s => s.SetProperty(v => v.ResponseDueAtUtc, fixture.Clock.GetUtcNow().UtcDateTime));
         using var expiry = new OfftakeProposalExpiryWorker(fixture.Host.Services.GetRequiredService<IServiceScopeFactory>(),
             fixture.Clock, NullLogger<OfftakeProposalExpiryWorker>.Instance);
         await expiry.StartAsync(default);
@@ -429,7 +430,7 @@ public sealed class OfftakeSqlTests
             WholesaleBuyerProfile = new WholesaleBuyerProfile { UserId = fixture.BuyerId, CompanyName = "Buyer", TaxCode = "0123456789",
                 RepresentativeName = "Buyer", BusinessAddress = "Depot", VerificationStatus = "Approved" },
             ContractNumber = "OFT-TERM", Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now,
-            CurrentVersionNo = 1, ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now
+            CurrentVersionNo = 1, ValidFrom = new(2026, 10, 1), ValidUntil = new(2030, 12, 31), CreatedAt = now
         };
         contract.ContractVersions.Add(new ContractVersion { VersionNo = 1, ProposedByUserId = fixture.BuyerId,
             VersionStatus = "Signed", TermsAndConditions = "Theo vụ", CreatedAt = now });
@@ -520,7 +521,7 @@ public sealed class OfftakeSqlTests
         {
             WholesaleBuyerProfile = buyer, FarmerProfileId = farmId, ContractNumber = "OFTC-INSPECTION",
             Status = "Active", DigitalSignatureStatus = "FullySigned", SignedDate = now.AddMinutes(-1), CurrentVersionNo = 1,
-            ValidFrom = new(2026, 10, 1), ValidUntil = new(2026, 11, 30), CreatedAt = now
+            ValidFrom = new(2026, 10, 1), ValidUntil = new(2030, 12, 31), CreatedAt = now
         };
         var version = new ContractVersion
         {

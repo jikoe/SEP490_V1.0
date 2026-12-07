@@ -1,3 +1,4 @@
+using AgriSustain.Application.Services;
 using System.Data;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Offtake;
@@ -125,8 +126,12 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
             .ThenInclude(x => x.ContractDepositAllocations)
             .ThenInclude(x => x.PaymentInvoiceAllocations)
             .Include(x => x.TerminationRequests)
-            .Include(x => x.DisputeTickets)
-            .ThenInclude(x => x.DisputeEvidences)
+            .Include(x => x.DisputeTickets).ThenInclude(x => x.DisputeEvidenceRequests)
+            .Include(x => x.DisputeTickets).ThenInclude(x => x.DisputeEvidences)
+            .Include(x => x.ContractVersions).ThenInclude(v => v.ContractMilestones)
+            .ThenInclude(m => m.Invoices).ThenInclude(a => a.InvoiceLines)
+            .Include(x => x.ContractVersions).ThenInclude(v => v.ContractMilestones)
+            .ThenInclude(m => m.Invoices).ThenInclude(a => a.PaymentInvoiceAllocations)
             .Include(x => x.SellerOrders)
             .ThenInclude(x => x.OrderItems)
             .Include(x => x.SellerOrders)
@@ -168,8 +173,8 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
                 && x.B2bcontract.Status != "Completed"
                 && (x.ContractVersion.VersionStatus != "Pending"
-                    || (x.ContractVersion.ResponseDueAtUtc ?? x.ContractVersion.ReplyByUtc) == null
-                    || (x.ContractVersion.ResponseDueAtUtc ?? x.ContractVersion.ReplyByUtc) > DateTime.UtcNow)
+                    || x.ContractVersion.ResponseDueAtUtc == null
+                    || x.ContractVersion.ResponseDueAtUtc > DateTime.UtcNow)
             )
             .Include(x => x.B2bcontract)
             .Include(x => x.ContractMilestones)
@@ -242,11 +247,17 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                     || (x.SellerOrder != null && x.SellerOrder.B2bcontractId == id)
                 )
                 .Include(x => x.DisputeEvidences)
+                .Include(x => x.DisputeEvidenceRequests)
                 .ToListAsync(ct),
             History = await db
                 .AuditLogs.Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == id)
                 .OrderBy(x => x.AuditLogId)
                 .ToListAsync(ct),
+            WaitingForTerminationEvidence = OfftakeTermination.IsOpen(contract.ContractTerminationRequest)
+                && await db.Set<OfftakeTerminationEvidence>().AnyAsync(e =>
+                    e.ContractTerminationRequestId == contract.ContractTerminationRequest!.ContractTerminationRequestId
+                    && e.DueAt > DateTime.UtcNow && !db.Set<OfftakeTerminationEvidence>()
+                        .Any(reply => reply.ResponseToId == e.OfftakeTerminationEvidenceId), ct),
             SupportReview = contract.ContractTerminationRequest is
                 { RequestStatus: "Approved" or "Rejected", RequestKind: "Violation" or "Breach" } reviewed
                 ? await db.Set<ContractTerminationReview>().AsNoTracking().SingleOrDefaultAsync(x =>

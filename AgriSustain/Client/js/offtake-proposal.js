@@ -148,12 +148,21 @@ function updateSummary(current) {
   const card = byId('proposal-product-card');
   card.hidden = !selected;
   card.innerHTML = selected ? thumbnail(selected.imageUrl) + '<div><strong>' + esc(selected.name)
-    + '</strong><small>' + esc(selected.category) + ' · Đơn vị ' + esc(selected.unit) + '</small></div>' : '';
+    + '</strong><small>Nhà cung cấp ' + esc(selected.farmer) + ' · ' + esc(selected.category)
+    + ' · Đơn vị ' + esc(selected.unit) + '</small></div>' : '';
   byId('proposal-price-unit').textContent = selected ? '(VND/' + selected.unit + ')' : '(VND)';
+  updateTotal();
+}
+
+const goodsValue = () => selected && quantity.valueAsNumber > 0 && unitPrice.valueAsNumber > 0
+  ? Math.round(quantity.valueAsNumber * unitPrice.valueAsNumber) : null;
+
+function updateTotal() {
+  const total = goodsValue();
   byId('proposal-summary').innerHTML = facts([
-    ['Mã hợp đồng', byId('proposal-code').value], ['Loại', 'Hợp đồng Offtake'],
     ['Nhà cung cấp', selected?.farmer || 'Chưa chọn'],
-    ['Sản phẩm', selected?.name || 'Chưa chọn'],
+    ['Sản phẩm', selected ? selected.name + ' (' + selected.unit + ')' : 'Chưa chọn'],
+    ['Tổng giá trị hàng hóa', total == null ? '—' : money(total)],
   ]);
 }
 
@@ -254,6 +263,7 @@ function showReview(body) {
     ['Bên mua', buyerParty?.name], ['Nhà cung cấp', selected.farmer], ['Sản phẩm', selected.name],
     ['Số lượng', number(body.quantity) + ' ' + selected.unit],
     ['Đơn giá', money(body.unitPrice) + '/' + selected.unit],
+    ['Tổng giá trị hàng hóa', money(Math.round(body.quantity * body.unitPrice)) + ' (số lượng × đơn giá)'],
     ['Ngày giao dự kiến', date(body.deliveryDate)],
     ['Hạn phản hồi', body.replyDays + ' ngày sau khi gửi'],
     ['Tiền cọc', draft?.proposal.depositAmount > 0
@@ -317,7 +327,7 @@ async function loadDraft() {
   try {
     draft = await request('/b2b/contracts/' + edit + '/draft');
     editingRevision = draft.isRejected || draft.revisionChanges != null;
-    byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake';
+    byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake ' + draft.code;
     byId('proposal-code').value = draft.code;
     byId('proposal-today').value = date(draft.createdAt);
     updateSummary(draft.product);
@@ -331,7 +341,7 @@ async function loadDraft() {
     }
     updateDateLimits();
     if (editingRevision) {
-      byId('proposal-title').textContent = 'Chỉnh sửa và gửi lại đề xuất Offtake';
+      byId('proposal-title').textContent = 'Chỉnh sửa và gửi lại đề xuất Offtake ' + draft.code;
       byId('proposal-description').textContent = 'Cập nhật điều khoản theo yêu cầu của nông dân rồi gửi lại để nông dân xác nhận.';
       byId('proposal-status').innerHTML = 'Trạng thái hợp đồng ' + badge(draft.isRejected ? 'Rejected' : 'Negotiating');
       byId('proposal-amendment-details').innerHTML = facts([
@@ -350,7 +360,7 @@ async function loadDraft() {
       if (!selected) {
         notice(message, 'Sản phẩm cũ không còn khả dụng. Vui lòng chọn lại sản phẩm.', true);
       } else if (params.has('review')) {
-        byId('proposal-title').textContent = 'Gửi phê duyệt đề xuất Offtake';
+        byId('proposal-title').textContent = 'Gửi phê duyệt đề xuất Offtake ' + draft.code;
         if (missingArticle() || [...panels[1].querySelectorAll('input, textarea')].some(field => !field.checkValidity())
           || readProposal().deliveryTerms.length > 10000) {
           showStep(1);
@@ -367,7 +377,6 @@ async function loadDraft() {
 
 if (Auth.requireAuth('WholesaleBuyer')) {
   appendArticle({ title: 'Nội dung hợp đồng' });
-  appendArticle({ title: 'Quyền rút đề xuất', body: 'Bên mua có quyền hủy đề nghị trước khi bên bán chấp nhận.' });
   numberArticles();
   addArticle.addEventListener('click', () => {
     const article = appendArticle();
@@ -391,6 +400,8 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   validFrom.value = todayInVietnam.format(new Date());
   updateDateLimits();
   validFrom.addEventListener('input', updateDateLimits);
+  quantity.addEventListener('input', updateTotal);
+  unitPrice.addEventListener('input', updateTotal);
   validUntil.addEventListener('input', updateDateLimits);
   keyword.addEventListener('focus', () => { catalogResults.hidden = !catalogResults.childElementCount; });
   keyword.addEventListener('input', () => {

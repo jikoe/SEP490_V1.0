@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo thực hiện kết quả duyệt: 11 UC</title>
+<style>
+  :root { --text:#1f2328; --muted:#59636e; --line:#d1d9e0; --head:#f3f5f8; --accent:#0b5cad; --bg:#ffffff; --zebra:#fafbfc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --text:#e6e8eb; --muted:#9aa4af; --line:#3a4149; --head:#22272e; --accent:#6cb6ff; --bg:#16191d; --zebra:#1b1f24; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .layout { display:grid; grid-template-columns: 280px minmax(0,1fr); max-width: 1440px; margin: 0 auto; }
+  nav { position: sticky; top:0; height:100vh; overflow:auto; padding: 24px 16px 24px 24px; border-right:1px solid var(--line); font-size: 13.5px; }
+  nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing:.06em; color:var(--muted); margin: 0 0 8px; border:0; padding:0; }
+  nav ul { list-style:none; margin:0; padding:0; }
+  nav li { margin: 2px 0; }
+  nav li.l3 { padding-left: 14px; font-size: 13px; }
+  nav a { color: var(--text); text-decoration:none; display:block; padding: 3px 6px; border-radius:4px; }
+  nav a:hover { background: var(--head); color: var(--accent); }
+  main { padding: 32px 48px 80px; min-width:0; }
+  h1 { font-size: 28px; line-height:1.25; margin: 0 0 20px; }
+  h2 { font-size: 22px; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 18px; margin: 32px 0 10px; color: var(--accent); }
+  h2, h3 { scroll-margin-top: 16px; }
+  p, ul, ol { margin: 8px 0 12px; }
+  li { margin: 3px 0; }
+  a { color: var(--accent); word-break: break-word; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.88em; background: var(--head); padding: 1px 5px; border-radius: 4px; }
+  strong { font-weight: 650; }
+  .table-wrap { overflow-x:auto; margin: 12px 0 20px; border:1px solid var(--line); border-radius:6px; }
+  table { border-collapse: collapse; width:100%; font-size: 14px; }
+  th, td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding: 8px 10px; text-align:left; vertical-align: top; }
+  th:last-child, td:last-child { border-right:0; }
+  tbody tr:last-child td { border-bottom:0; }
+  thead th { background: var(--head); font-weight: 650; position: sticky; top: 0; }
+  tbody tr:nth-child(even) td { background: var(--zebra); }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  @media (max-width: 900px) { .layout { display:block; } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } main { padding: 20px; } }
+  @media print { nav { display:none; } .layout { display:block; } main { padding:0; } .table-wrap { overflow:visible; border:0; } thead th { position: static; } a { color: inherit; } h2, h3 { page-break-after: avoid; } tr { page-break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav><h2>Mục lục</h2><ul>
+<li class="l2"><a href="#1-tom-tat-theo-tung-muc">1. Tóm tắt theo từng mục</a></li>
+<li class="l2"><a href="#2-nhung-gi-da-thay-doi">2. Những gì đã thay đổi</a></li>
+<li class="l3"><a href="#2-1-code-chua-commit">2.1 Code (chưa commit)</a></li>
+<li class="l3"><a href="#2-2-report-3-da-sua-tren-google-docs">2.2 Report 3 (đã sửa trên Google Docs)</a></li>
+<li class="l2"><a href="#3-report-5-x-can-sua-thu-cong">3. Report 5.x: cần sửa thủ công</a></li>
+<li class="l3"><a href="#3-1-report-5-1-unit-test-xlsx">3.1 Report-5.1_Unit Test.xlsx</a></li>
+<li class="l3"><a href="#3-2-report-5-2-integration-test-xlsx">3.2 Report-5.2_Integration Test.xlsx</a></li>
+<li class="l3"><a href="#3-3-report-5-3-system-test-frs-xlsx">3.3 Report-5.3_System Test_FRs.xlsx</a></li>
+<li class="l3"><a href="#3-4-report-5-4-system-test-nfrs-xlsx">3.4 Report-5.4_System Test_NFRs.xlsx</a></li>
+<li class="l3"><a href="#3-5-xoa-round-2-round-3-g3">3.5 Xóa Round 2 / Round 3 (G3)</a></li>
+<li class="l2"><a href="#4-s3-chay-lai-system-test-order-refund">4. S3: chạy lại system test Order_Refund</a></li>
+<li class="l2"><a href="#5-giai-thich-chi-tiet-cac-muc-khac">5. Giải thích chi tiết các mục &quot;Khác&quot;</a></li>
+<li class="l3"><a href="#5-1-s1-y-1-cua-hoi-dong-khach-tu-choi-nhan-hang-loi">5.1 S1: Ý 1 của Hội đồng, khách từ chối nhận hàng lỗi</a></li>
+<li class="l3"><a href="#5-2-f1-nguon-hoan-tien-cua-uc-fin-03">5.2 F1: Nguồn hoàn tiền của UC-FIN-03</a></li>
+<li class="l3"><a href="#5-3-f2-y-1-va-y-8-tao-them-nguon-hoan-tien">5.3 F2: Ý 1 và ý 8 tạo thêm nguồn hoàn tiền</a></li>
+<li class="l3"><a href="#5-4-f3-sau-khi-hoan-tien-cham-dut-hop-dong-thi-sao">5.4 F3: Sau khi hoàn tiền chấm dứt hợp đồng thì sao</a></li>
+<li class="l3"><a href="#5-5-d3-hang-doi-viec-cho-tren-dashboard-uc-adm-01">5.5 D3: Hàng đợi việc chờ trên dashboard (UC-ADM-01)</a></li>
+<li class="l2"><a href="#6-viec-moi-can-ban-duyet">6. Việc mới cần bạn duyệt</a></li>
+<li class="l2"><a href="#7-nhung-gi-chua-lam-va-ly-do">7. Những gì chưa làm và lý do</a></li>
+</ul></nav>
+<main>
+<h1 id="bao-cao-thuc-hien-ket-qua-duyet-11-uc">Báo cáo thực hiện kết quả duyệt: 11 UC</h1>
+<p><strong>Căn cứ:</strong> kết quả duyệt ngày 03/12/2026 (38 Duyệt, 10 Khác, 2 Từ chối) cho file <code>Danh-sach-can-duyet-11-UC</code>.
+<strong>Code:</strong> nhánh <code>Huy</code> trên máy, đã fast-forward lên <code>main</code> (<code>c5d22b7</code>). Mọi thay đổi chưa commit, chưa push.
+<strong>Report 3:</strong> đã sửa trực tiếp trên Google Docs, link giữ nguyên.
+<strong>Report 5.1–5.4:</strong> chưa sửa được trên Drive (lý do ở mục 3). Mục 3 liệt kê chi tiết cần sửa gì, ở sheet nào, dòng nào, cột nào.</p>
+<h2 id="1-tom-tat-theo-tung-muc">1. Tóm tắt theo từng mục</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Mục</th>
+<th>Quyết định</th>
+<th>Kết quả</th>
+<th>Ghi chú</th>
+</tr>
+</thead><tbody><tr>
+<td>G1</td>
+<td>Khác: dùng &quot;System Administrator&quot;</td>
+<td><strong>Xong</strong></td>
+<td>Report 3: đổi 110 chỗ &quot;Administrator&quot; thành &quot;System Administrator&quot;; 16 chỗ vốn đã đúng</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Viết lại Postconditions của UC-ADM-03 và UC-ADM-05</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>Khác: không có Round 2/3 thì xóa</td>
+<td><strong>Chưa</strong> (Report 5)</td>
+<td>Cách xóa ở mục 3.5</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>Duyệt</td>
+<td><strong>Chưa</strong> (Report 5.2)</td>
+<td>Câu cần thêm ở mục 3.2</td>
+</tr>
+<tr>
+<td>G5</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Thêm <code>ConnectionStrings__MyCnn</code> (LocalDB) vào <code>.env</code> trên máy. <code>.env</code> không được commit</td>
+</tr>
+<tr>
+<td>G6</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Sửa lỗi chữ tiếng Việt trong <code>tests/Integration/UseCaseApi/ApiHost.cs</code>; 2 test hết lỗi</td>
+</tr>
+<tr>
+<td>G7</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td><code>Huy</code> được fast-forward lên <code>main</code> (không cần merge vì <code>Huy</code> là tổ tiên của <code>main</code>)</td>
+</tr>
+<tr>
+<td>A1</td>
+<td>Duyệt (sửa tài liệu)</td>
+<td><strong>Xong</strong></td>
+<td>BR-UM-06 ghi rõ access token bị chặn trong vòng 10 giây</td>
+</tr>
+<tr>
+<td>A2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Report 3: thêm MSG-UM-15, MSG-UM-16 và sửa AF Step 4. Code: sửa câu cho tài khoản staff trong <code>users.html</code></td>
+</tr>
+<tr>
+<td>A3</td>
+<td>Khác: <code>huynvhe181603@fpt.edu.vn</code></td>
+<td><strong>Xong một phần</strong></td>
+<td>Đã điền <code>Support__Email</code> trong <code>.env</code>. TC-SEC-004 (Report 5.4) chưa sửa, xem mục 3.4</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>Từ chối</td>
+<td>Không làm</td>
+<td></td>
+</tr>
+<tr>
+<td>A5</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Validator tính 500 ký tự sau khi bỏ khoảng trắng; thêm unit test #52</td>
+</tr>
+<tr>
+<td>A6</td>
+<td>Duyệt</td>
+<td><strong>Chưa</strong> (Report 5.1)</td>
+<td>Mục 3.1</td>
+</tr>
+<tr>
+<td>C1</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>AF Delete của UC-ADM-05 nhắc BR-CAT-05</td>
+</tr>
+<tr>
+<td>C2</td>
+<td>Duyệt</td>
+<td><strong>Chưa</strong> (Report 5.1)</td>
+<td>Mục 3.1</td>
+</tr>
+<tr>
+<td>C3</td>
+<td>Khác: b (giữ nguyên, ghi hạn chế)</td>
+<td><strong>Xong</strong></td>
+<td>BR-CAT-01 thêm ghi chú hạn chế về collation</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>Từ chối</td>
+<td>Không làm</td>
+<td></td>
+</tr>
+<tr>
+<td>R1</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>§4.2 đổi thành &quot;Checkout and Place Retail Order&quot;</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Thêm quy tắc <strong>BR-CO-01</strong> (báo giá có hiệu lực 5 phút); bước 7 dẫn BR-CO-01</td>
+</tr>
+<tr>
+<td>R3</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>§6.1.1: chỉ còn SePay; mã VietQR hiện ở màn thanh toán</td>
+</tr>
+<tr>
+<td>R4</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>GBR-16: giữ hàng 15 phút sau khi đặt</td>
+</tr>
+<tr>
+<td>R5</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>AF bước 11: đóng hộp xác nhận, hiện MSG-CO-04</td>
+</tr>
+<tr>
+<td>R6</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>GBR-13 (FEFO, giá bán hợp lệ), DBR-32 (cùng báo giá trả đơn cũ), BR-RP-01 và <strong>MSG-CO-06</strong> (chưa cấu hình điểm)</td>
+</tr>
+<tr>
+<td>R7</td>
+<td>Duyệt</td>
+<td><strong>Đã chạy lại, cả 2 pass</strong>; Report 5.3 chưa cập nhật</td>
+<td>Mục 3.3</td>
+</tr>
+<tr>
+<td>P1–P3</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Code: thu hồi refresh token, gỡ khóa tạm, gửi email báo đổi mật khẩu. Report 3: BR-OTP-03 và bước 7 của UC-AUTH-07</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>Duyệt</td>
+<td><strong>Test đã có trong code</strong>; Report 5.1/5.2 chưa cập nhật</td>
+<td>Mục 3.1, 3.2</td>
+</tr>
+<tr>
+<td>O1</td>
+<td>Khác: a (ghi hạn chế)</td>
+<td><strong>Xong</strong></td>
+<td>Description của UC-AUTH-08 ghi OTP lưu trong bộ nhớ là hạn chế đã biết</td>
+</tr>
+<tr>
+<td>O2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>UC-AUTH-08: OTP chỉ để xác minh email, không phải yếu tố đăng nhập</td>
+</tr>
+<tr>
+<td>S1</td>
+<td>Khác: giải thích chi tiết</td>
+<td><strong>Giải thích ở mục 5.1</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>S2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Preconditions của UC-CS-01 dẫn sang UC-CS-02</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>Duyệt</td>
+<td><strong>Chưa chạy lại</strong></td>
+<td>Mục 4</td>
+</tr>
+<tr>
+<td>F1, F2, F3</td>
+<td>Khác: giải thích chi tiết</td>
+<td><strong>Giải thích ở mục 5.2–5.4</strong></td>
+<td>F3 phát hiện thêm một lỗi thật, xem N2</td>
+</tr>
+<tr>
+<td>F4</td>
+<td>Duyệt</td>
+<td><strong>Test đã có trong code</strong>; Report 5.2 chưa cập nhật</td>
+<td>IT-FIN03-16, IT-FIN03-17</td>
+</tr>
+<tr>
+<td>V1, V2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>BR-PV-01 (giới hạn tên, mô tả), BR-PV-04 (dung sai 1 phút), BR-PV-06 (trạng thái tính khi đọc)</td>
+</tr>
+<tr>
+<td>V3</td>
+<td>Duyệt</td>
+<td><strong>Test đã có sẵn</strong> (<code>SqlUseCaseTests</code>); Report 5.1 chưa cập nhật</td>
+<td>Mục 3.1</td>
+</tr>
+<tr>
+<td>D1, D2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>BR-DB-02 (tính cả Rejected), bước 3 của UC-ADM-01 (tối đa 200 dòng)</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>Khác: giải thích chi tiết</td>
+<td><strong>Giải thích ở mục 5.5</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>D4</td>
+<td>Duyệt</td>
+<td><strong>Test đã có trong code</strong>; Report 5.2 chưa cập nhật</td>
+<td>IT-ADM01-06</td>
+</tr>
+<tr>
+<td>T1</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>BR-ST-01 thêm giới hạn 3.650 ngày, dưới 10 tỷ, số nguyên VNĐ</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>Duyệt</td>
+<td><strong>Test đã có trong code</strong>; Report 5.2 chưa cập nhật</td>
+<td>IT-ADM09-05</td>
+</tr>
+<tr>
+<td>E1</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Thêm <strong>MSG-FEE-01</strong>; bước 7 của UC-FIN-05 dẫn MSG-FEE-01</td>
+</tr>
+<tr>
+<td>E2</td>
+<td>Duyệt</td>
+<td><strong>Xong</strong></td>
+<td>Bước 9 của UC-FIN-05 ghi trạng thái tính theo ngày hiệu lực</td>
+</tr>
+<tr>
+<td>E3</td>
+<td>Duyệt</td>
+<td><strong>Đã kiểm tra, giữ nguyên</strong></td>
+<td>Nghị định 117/2025: hàng hóa chịu GTGT 1%, TNCN 0,5% (cá nhân cư trú), khớp BR-FEE-06</td>
+</tr>
+<tr>
+<td>X1</td>
+<td>Duyệt</td>
+<td><strong>Đã xác minh: không phải do <code>.env</code></strong></td>
+<td>Nguyên nhân thật và đề xuất sửa ở N1</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-nhung-gi-da-thay-doi">2. Những gì đã thay đổi</h2>
+<h3 id="2-1-code-chua-commit">2.1 Code (chưa commit)</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>File</th>
+<th>Thay đổi</th>
+<th>Mục</th>
+</tr>
+</thead><tbody><tr>
+<td><code>AgriSustain/Application/Validators/Administration/AccountActionValidator.cs</code></td>
+<td>Giới hạn 500 ký tự tính trên lý do đã bỏ khoảng trắng</td>
+<td>A5</td>
+</tr>
+<tr>
+<td><code>AgriSustain/Application/Services/Authentication/PasswordResetService.cs</code></td>
+<td>Sau khi đặt lại: gỡ khóa tạm và bộ đếm sai, đưa email &quot;mật khẩu đã thay đổi&quot; vào hàng đợi (loại <code>AccountStatusEmail</code>, JOB-09 gửi), thu hồi mọi refresh token</td>
+<td>P1–P3</td>
+</tr>
+<tr>
+<td><code>AgriSustain/Application/Interfaces/IUserRepository.cs</code>, <code>AgriSustain/Infrastructure/Repositories/UserRepository.cs</code></td>
+<td>Thêm <code>AddNotification</code></td>
+<td>P2</td>
+</tr>
+<tr>
+<td><code>AgriSustain/Client/Administrator/users.html</code></td>
+<td>Câu thông báo cho tài khoản staff (MSG-UM-16) nói rõ vẫn Mở khóa được khi đang bị khóa tạm</td>
+<td>A2</td>
+</tr>
+<tr>
+<td><code>tests/Integration/UseCaseApi/ApiHost.cs</code></td>
+<td>Sửa lỗi mã hóa tiếng Việt</td>
+<td>G6</td>
+</tr>
+<tr>
+<td><code>tests/Unit/...</code> (4 file giả lập <code>IUserRepository</code>)</td>
+<td>Thêm <code>AddNotification</code> cho khớp interface</td>
+<td>P2</td>
+</tr>
+<tr>
+<td><code>AgriSustain/.env</code> (chỉ trên máy)</td>
+<td><code>ConnectionStrings__MyCnn</code> (LocalDB), <code>Support__Email=huynvhe181603@fpt.edu.vn</code>. Bản sao lưu: <code>C:\Users\HUYNG_~1\AppData\Local\Temp\claude\c64699f8d7638cb6\081e6d4e-01dd-41d8-a594-19717bb9c169\scratchpad\env.backup</code></td>
+<td>G5, A3</td>
+</tr>
+</tbody></table></div>
+<p><strong>Test mới (đều pass)</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th>Mã</th>
+<th>File</th>
+<th>Kiểm tra</th>
+</tr>
+</thead><tbody><tr>
+<td><code>[UC-ADM-03 #52]</code> (UTC-ADM03-52)</td>
+<td><code>tests/Unit/Administration/AdministrationServiceTests.cs</code></td>
+<td>Lý do 500 ký tự sau khi bỏ khoảng trắng hợp lệ; 501 thì không</td>
+</tr>
+<tr>
+<td>UTC-AUTH07-021 … 024</td>
+<td><code>tests/Unit/Authentication/PasswordResetServiceTests.cs</code></td>
+<td>Thu hồi refresh token; email báo đổi mật khẩu không chứa mật khẩu; gỡ khóa tạm; đặt lại bị từ chối thì không làm gì</td>
+</tr>
+<tr>
+<td>IT-AUTH07-14</td>
+<td><code>tests/Integration/UseCaseApi/AuthOtpApiTests.cs</code></td>
+<td>Như trên, kiểm tra trên SQL</td>
+</tr>
+<tr>
+<td>IT-ADM01-06</td>
+<td><code>tests/Integration/SqlUseCaseTests.cs</code></td>
+<td>Công thức KPI với số liệu mẫu: giao thành công 66,7%, hủy 40% (tính cả Rejected)</td>
+</tr>
+<tr>
+<td>IT-ADM09-05</td>
+<td><code>tests/Integration/UseCaseApi/DashboardTierFeeApiTests.cs</code></td>
+<td>Sửa gói đã có người mua: gói đổi, gói đang dùng giữ nguyên điều khoản cũ</td>
+</tr>
+<tr>
+<td>IT-FIN03-16, IT-FIN03-17</td>
+<td><code>tests/Integration/UseCaseApi/SupportFinancePromotionApiTests.cs</code></td>
+<td>Hoàn tiền chấm dứt hợp đồng hiện trong danh sách Refund Processing kèm số hợp đồng và WholesaleBuyer; nhắc tài khoản gửi tới WholesaleBuyer, tối đa 1 lần/24 giờ</td>
+</tr>
+</tbody></table></div>
+<p><strong>Kết quả chạy toàn bộ (03/12/2026)</strong></p>
+<ul>
+<li>Unit: 1287/1313 pass. 26 test lỗi đã lỗi từ trước khi sửa, thuộc UC-FAR-08, UC-WB-03/05/06, UC-FAR-01; không có test nào của 11 UC.</li>
+<li>Integration: 480/500 pass, giảm từ 23 xuống 20 lỗi.<ul>
+<li>5 lỗi SePay là do test chưa cập nhật (N1).</li>
+<li>15 lỗi còn lại thuộc UC-FAR-02/03/04/08 và Commerce, ngoài 11 UC.</li>
+</ul>
+</li>
+</ul>
+<h3 id="2-2-report-3-da-sua-tren-google-docs">2.2 Report 3 (đã sửa trên Google Docs)</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Loại</th>
+<th>Nội dung</th>
+</tr>
+</thead><tbody><tr>
+<td>Dòng mới trong bảng message</td>
+<td>315 <strong>MSG-UM-15</strong>, 316 <strong>MSG-UM-16</strong>, 317 <strong>MSG-FEE-01</strong>, 318 <strong>MSG-CO-06</strong> (cuối bảng, đánh số tiếp theo)</td>
+</tr>
+<tr>
+<td>Dòng mới trong bảng quy tắc</td>
+<td><strong>BR-CO-01</strong> Order summary validity (cuối bảng)</td>
+</tr>
+<tr>
+<td>Sửa câu</td>
+<td>G1, G2, A1, A2, C1, C3, R1, R2, R3, R4, R5, R6, P1–P3, O1, O2, S2, V1, V2, D1, D2, T1, E1, E2 (mỗi câu khớp đúng 1 chỗ)</td>
+</tr>
+</tbody></table></div>
+<p>Đã đọc lại sau khi sửa: không còn &quot;System System Administrator&quot;, không còn &quot;Administrator&quot; đứng một mình, các dòng mới và câu mới đều đúng chỗ. <strong>Chưa kiểm tra bằng mắt bản hiển thị</strong> (định dạng của các dòng mới trong bảng). Bạn nên mở tài liệu xem lại cuối bảng message và cuối bảng quy tắc.</p>
+<h2 id="3-report-5-x-can-sua-thu-cong">3. Report 5.x: cần sửa thủ công</h2>
+<p><strong>Lý do chưa sửa được:</strong> Report 5.1–5.4 là file <code>.xlsx</code> thường trên Drive (không phải Google Sheets). Drive báo <code>canEdit: false</code> với connector, vì connector chỉ sửa được file do chính nó tạo. Không có connector nào sửa nội dung <code>.xlsx</code> tại chỗ.</p>
+<p><strong>Cách làm khuyến nghị:</strong> tải file về, sửa bằng Excel, rồi trên Drive chọn <strong>Quản lý phiên bản → Tải phiên bản mới lên</strong> để giữ nguyên link.</p>
+<p>Quy ước bên dưới: &quot;Dòng&quot; và &quot;Cột&quot; là địa chỉ ô trong Excel. Ngày test ghi 03/12/2026. Tester ghi <code>xUnit runner</code> cho test tự động, <code>Claude</code> cho test chạy tay.</p>
+<h3 id="3-1-report-5-1-unit-test-xlsx">3.1 Report-5.1_Unit Test.xlsx</h3>
+<p><strong>Sheet UC-ADM-03</strong> (A6, A5)</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Dòng</th>
+<th>Cột</th>
+<th>Hiện tại</th>
+<th>Sửa thành</th>
+</tr>
+</thead><tbody><tr>
+<td>66</td>
+<td>A</td>
+<td>&quot;Proposed 07/11/2026 – test cases required by the SRS but not automated yet…&quot;</td>
+<td>&quot;Proposed 07/11/2026 – automated and passed 03/12/2026&quot;</td>
+</tr>
+<tr>
+<td>67 (UTC-ADM03-48)</td>
+<td>F / G / H / P</td>
+<td>Pending / trống / trống / trống</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>tests/Unit/Administration/AdministrationServiceTests.cs:331 · [UC-ADM-03 #48] A reason of only spaces is blank (MSG-UM-05) and nothing starts</code></td>
+</tr>
+<tr>
+<td>68 (UTC-ADM03-49)</td>
+<td>F / G / H / P</td>
+<td>như trên</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>…AdministrationServiceTests.cs:343 · [UC-ADM-03 #49] Optional Unlock reason keeps the 500/501 limit</code></td>
+</tr>
+<tr>
+<td>69 (UTC-ADM03-50)</td>
+<td>F / G / H / P</td>
+<td>như trên</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>…AdministrationServiceTests.cs:355 · [UC-ADM-03 #50] Administrator cannot unlock or reactivate their own account</code></td>
+</tr>
+<tr>
+<td>70 (UTC-ADM03-51)</td>
+<td>F / G / H / P</td>
+<td>như trên</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>…AdministrationServiceTests.cs:367 · [UC-ADM-03 #51] A KYC-Rejected Farmer has no account action</code></td>
+</tr>
+<tr>
+<td>71 (<strong>dòng mới</strong>)</td>
+<td>A–Q</td>
+<td>—</td>
+<td>A <code>UTC-ADM03-52</code> · B <code>Validator instantiated; no repository involved.</code> · C <code>Action=&quot;suspend&quot;; Reason = 3 spaces + 500 (then 501) characters + 3 spaces; Confirmed=true</code> · D <code>500 characters after trimming → IsValid = true; 501 → IsValid = false with MSG-UM-05 on Reason (BR-UM-04 counts the trimmed reason).</code> · E <code>Boundary</code> · F <code>Passed</code> · G <code>03/12/2026</code> · H <code>xUnit runner</code> · P <code>tests/Unit/Administration/AdministrationServiceTests.cs · [UC-ADM-03 #52] The 500-character limit applies to the trimmed reason (BR-UM-04)</code> · Q <code>BVA – reason max after trim (BR-UM-04, MSG-UM-05)</code></td>
+</tr>
+<tr>
+<td>3, 5, 9</td>
+<td>B–D</td>
+<td>Công thức dùng vùng <code>E13:E70</code> / <code>F13:F70</code></td>
+<td>Mở rộng thành <code>E13:E71</code> / <code>F13:F71</code></td>
+</tr>
+</tbody></table></div>
+<p>Sau khi sửa: Number of TCs 52; Round 1 = 52 Passed, 0 Pending; Testing Type = 13 / 29 / 10.</p>
+<p><strong>Sheet UC-ADM-05</strong> (C2)</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Dòng</th>
+<th>Cột</th>
+<th>Hiện tại</th>
+<th>Sửa thành</th>
+</tr>
+</thead><tbody><tr>
+<td>44 (UTC-ADM05-26)</td>
+<td>F / G / H / P</td>
+<td>Pending</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>tests/Unit/Administration/AdministrationServiceTests.cs:612 · [UC-ADM-05 #26] Activate an inactive category (MSG-CAT-01)</code></td>
+</tr>
+<tr>
+<td>45 (UTC-ADM05-27)</td>
+<td>F / G / H / P</td>
+<td>Pending</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>tests/Integration/SqlUseCaseTests.cs:138 · [UC-ADM-05 #27] The deactivate confirmation counts the published products (MSG-CAT-03) (SQL level)</code></td>
+</tr>
+<tr>
+<td>46 (UTC-ADM05-28)</td>
+<td>F / G / H / P</td>
+<td>Pending</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>tests/Integration/SqlUseCaseTests.cs:157 · [UC-ADM-05 #28] Delete counts a published product whatever its moderation; an unpublished one only archives (SQL level)</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>C</td>
+<td><code>0</code> gõ tay</td>
+<td><code>=COUNTIF(F13:F46,&quot;Failed&quot;)</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>D</td>
+<td><code>0</code> gõ tay</td>
+<td><code>=COUNTIF(F13:F46,&quot;Pending&quot;)</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>B</td>
+<td><code>=COUNTIF(#REF!,&quot;Passed&quot;)</code> (lỗi)</td>
+<td>Xóa cả dòng theo G3 (mục 3.5)</td>
+</tr>
+</tbody></table></div>
+<p>Sau khi sửa: Round 1 = 28 Passed, 0 Failed, 0 Pending.</p>
+<p><strong>Sheet UC-PS-01</strong> (V3)</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Dòng</th>
+<th>Cột</th>
+<th>Hiện tại</th>
+<th>Sửa thành</th>
+</tr>
+</thead><tbody><tr>
+<td>37</td>
+<td>A</td>
+<td>&quot;Proposed 07/11/2026 – required by the SRS but not automated yet…&quot;</td>
+<td>&quot;Proposed 07/11/2026 – automated at SQL level, passed 03/12/2026&quot;</td>
+</tr>
+<tr>
+<td>38 (UTC-PS01-24)</td>
+<td>F / G / H / P</td>
+<td>Pending</td>
+<td>Passed / 03/12/2026 / xUnit runner / <code>tests/Integration/SqlUseCaseTests.cs:319 · [UC-PS-01 BR-PV-01] A code of a deleted voucher is never reused (SQL level: the code is found in the voucher audit history)</code></td>
+</tr>
+</tbody></table></div>
+<p><strong>Sheet UC-AUTH-07</strong> (P4): thêm 4 dòng mới, dòng 35–38, cùng định dạng với dòng 34.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Dòng</th>
+<th>A</th>
+<th>B (Pre-conditions)</th>
+<th>C (Input)</th>
+<th>D (Expected)</th>
+<th>E</th>
+<th>P</th>
+</tr>
+</thead><tbody><tr>
+<td>35</td>
+<td>UTC-AUTH07-021</td>
+<td>Verified reset session; refresh-token service fake.</td>
+<td>ResetPasswordAsync(token, &quot;NewPass123&quot;)</td>
+<td>Success; RevokeAllForUserAsync called once for user 7 (BR-OTP-03).</td>
+<td>Normal</td>
+<td><code>tests/Unit/Authentication/PasswordResetServiceTests.cs · ResetPassword_Valid_RevokesAllSessions</code></td>
+</tr>
+<tr>
+<td>36</td>
+<td>UTC-AUTH07-022</td>
+<td>Verified reset session.</td>
+<td>ResetPasswordAsync(token, &quot;NewPass123&quot;)</td>
+<td>One notification: Email, Pending, type AccountStatusEmail, contains the account email, does not contain the new password; saved once.</td>
+<td>Normal</td>
+<td><code>…PasswordResetServiceTests.cs · ResetPassword_Valid_QueuesPasswordChangedEmail</code></td>
+</tr>
+<tr>
+<td>37</td>
+<td>UTC-AUTH07-023</td>
+<td>FailedLoginCount = 5; LockedUntil 10 minutes ahead; verified reset session.</td>
+<td>ResetPasswordAsync(token, &quot;NewPass123&quot;)</td>
+<td>LockedUntil = null; FailedLoginCount = 0 (BR-UM-09).</td>
+<td>Normal</td>
+<td><code>…PasswordResetServiceTests.cs · ResetPassword_Valid_ClearsTemporaryLock</code></td>
+</tr>
+<tr>
+<td>38</td>
+<td>UTC-AUTH07-024</td>
+<td>Verified reset session.</td>
+<td>ResetPasswordAsync(&quot;ABCDEF&quot;, &quot;NewPass123&quot;) (forged token)</td>
+<td>Failure; no refresh token revoked; no email queued.</td>
+<td>Abnormal</td>
+<td><code>…PasswordResetServiceTests.cs · ResetPassword_Refused_KeepsSessions</code></td>
+</tr>
+</tbody></table></div>
+<p>Các dòng 35–38: F <code>Passed</code>, G <code>03/12/2026</code>, H <code>xUnit runner</code>. Mở rộng công thức dòng 3, 5, 9 từ <code>A12:A34</code> / <code>F12:F34</code> / <code>E12:E34</code> thành <code>…38</code>. Sau khi sửa: 24 TC, 24 Passed, loại 5 / 12 / 7.</p>
+<p><strong>Sheet Test_Statistics:</strong> các số tự cập nhật bằng công thức. Kiểm tra lại các dòng sau:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Dòng</th>
+<th>Kỳ vọng sau khi sửa</th>
+</tr>
+</thead><tbody><tr>
+<td>UC-AUTH-07</td>
+<td>Passed 24, Untested 0, N 5, A 12, B 7, Total 24</td>
+</tr>
+<tr>
+<td>UC-ADM-03</td>
+<td>Passed 52, Untested 0, N 13, A 29, B 10, Total 52</td>
+</tr>
+<tr>
+<td>UC-ADM-05</td>
+<td>Passed 28, Untested 0, Total 28</td>
+</tr>
+<tr>
+<td>UC-PS-01</td>
+<td>Passed 24, Untested 0, Total 24</td>
+</tr>
+<tr>
+<td>Sub total</td>
+<td>Passed 1120, Untested 10, Total 1131</td>
+</tr>
+</tbody></table></div>
+<p>Nếu số không đổi, nghĩa là công thức trên Test_Statistics có vùng cố định: mở rộng vùng cho UC-ADM-03 và UC-AUTH-07.</p>
+<p><strong>Sheet Cover:</strong> thêm một dòng vào Record of change: <code>03/12/2026 | 1.0 | Update after Committee review | A, M | UC-ADM-03 #48–#52, UC-ADM-05 #26–#28, UC-PS-01 #24 set to Passed with xUnit evidence; UC-AUTH-07 #021–#024 added (password reset revokes sessions, clears the lock, emails the owner); Round 2/3 columns removed. | Report 3 BR-UM-04, BR-OTP-03</code>.</p>
+<h3 id="3-2-report-5-2-integration-test-xlsx">3.2 Report-5.2_Integration Test.xlsx</h3>
+<p><strong>Sheet Test_Cases, dòng 4 (Test Environment Setup Description)</strong> (G4): thêm vào cuối đoạn:
+&quot;SQL and HTTP integration tests need the environment variable <code>AGRISUSTAIN_TEST_SQL_SERVER</code> (for example <code>(localdb)\MSSQLLocalDB</code>) or <code>AGRISUSTAIN_TEST_SQL_CONNECTION</code>. Without it these tests are reported as Skipped, not Failed. Each test creates its own database named <code>AgriSustain_UcTests_&lt;guid&gt;</code>.&quot;</p>
+<p>Cùng sheet, cột Description: sửa số case của UC-AUTH-07 từ 13 thành 14, UC-ADM-01 từ 5 thành 6, UC-ADM-09 từ 4 thành 5, UC-FIN-03 từ 15 thành 17.</p>
+<p><strong>Dòng mới trong các sheet UC</strong> (cùng định dạng với dòng ngay trên; F <code>Passed</code>, G <code>03/12/2026</code>, H <code>xUnit runner</code>)</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Sheet / dòng</th>
+<th>A</th>
+<th>B (Pre-conditions)</th>
+<th>C (Procedure)</th>
+<th>D (Expected)</th>
+<th>E</th>
+<th>P (xUnit evidence)</th>
+</tr>
+</thead><tbody><tr>
+<td>UC-AUTH-07 / 28</td>
+<td>IT-AUTH07-14</td>
+<td>Reset user with FailedLoginCount 5, lock 10 minutes ahead and one active refresh token; valid reset token.</td>
+<td>1. POST /api/auth/reset-password with NewPass123. 2. Read Users, RefreshTokens and Notifications.</td>
+<td>200 (MSG11); LockedUntil NULL, FailedLoginCount 0; every refresh token of the user has RevokedAt; one Email notification of type AccountStatusEmail (payload password-reset) that does not contain the password.</td>
+<td>Normal</td>
+<td><code>tests/Integration/UseCaseApi/AuthOtpApiTests.cs · ResetPassword_Valid_RevokesSessionsClearsLockQueuesEmail</code></td>
+</tr>
+<tr>
+<td>UC-ADM-01 / 19</td>
+<td>IT-ADM01-06</td>
+<td>Isolated SQL database; six orders: 2 Delivered, 1 DeliveryFailed, 1 Cancelled, 1 Rejected in the period, 1 Delivered three days earlier.</td>
+<td>1. Call PlatformDashboardRepository.OrderStatsAsync for the period.</td>
+<td>OrderStats (5 created, 3 final, 2 delivered, 66.7 %, 2 cancelled, 40 %); Rejected counts as a cancellation; the older order is excluded (BR-DB-02).</td>
+<td>Normal</td>
+<td><code>tests/Integration/SqlUseCaseTests.cs · PlatformDashboard_KpiFormulas_SampleData</code></td>
+</tr>
+<tr>
+<td>UC-ADM-09 / 18</td>
+<td>IT-ADM09-05</td>
+<td>Tier with an Active subscription (snapshot 100 000 ₫, 30 days, no limit, no benefits).</td>
+<td>1. PUT /api/admin/subscription-tiers/{id} with 250 000 ₫, 60 days, limit 10, both benefits. 2. Read the tier and the subscription.</td>
+<td>200; the tier has the new values; the subscription keeps 100 000 ₫, 30 days, no limit, no benefits and its end date (BR-ST-03).</td>
+<td>Normal</td>
+<td><code>tests/Integration/UseCaseApi/DashboardTierFeeApiTests.cs · Tier_EditAfterPurchase_SubscriptionKeepsSnapshot</code></td>
+</tr>
+<tr>
+<td>UC-FIN-03 / 29</td>
+<td>IT-FIN03-16</td>
+<td>Contract terminated by agreement; deposit payment 500 000 ₫; Pending termination refund 300 000 ₫ without a receiving account.</td>
+<td>1. GET /api/finance/refunds as Finance Staff.</td>
+<td>The refund is listed with sourceType ContractTermination, the contract number as order code, the WholesaleBuyer as buyer, hasReceivingAccount = false.</td>
+<td>Normal</td>
+<td><code>tests/Integration/UseCaseApi/SupportFinancePromotionApiTests.cs · Refunds_TerminationRefund_ListedWithContractSource</code></td>
+</tr>
+<tr>
+<td>UC-FIN-03 / 30</td>
+<td>IT-FIN03-17</td>
+<td>Same termination refund.</td>
+<td>1. POST remind-account. 2. POST remind-account again at once.</td>
+<td>First 200 with an email and an in-app notice to the WholesaleBuyer naming the contract; second 409 REFUND_REMINDER_TOO_SOON (BR-RF-08).</td>
+<td>Abnormal</td>
+<td><code>…SupportFinancePromotionApiTests.cs · Refunds_TerminationRefund_RemindsWholesaleBuyer</code></td>
+</tr>
+</tbody></table></div>
+<p>Mở rộng các công thức dòng 4 và 6 của từng sheet cho bao phủ dòng mới: UC-AUTH-07 <code>A12:A27</code>/<code>F12:F27</code> → <code>…28</code>; UC-ADM-01 <code>E12:E18</code>/<code>F12:F18</code> → <code>…19</code>; UC-ADM-09 <code>E12:E17</code>/<code>F12:F17</code> → <code>…18</code>; UC-FIN-03 <code>E12:E28</code>/<code>F12:F28</code> → <code>…30</code>.</p>
+<p><strong>Sheet Cover:</strong> thêm dòng Record of change: <code>03/12/2026 | 1.0 | Update after Committee review | A, M | IT-AUTH07-14, IT-ADM01-06, IT-ADM09-05, IT-FIN03-16/17 added; test environment variable documented; Round 2/3 columns removed.</code></p>
+<h3 id="3-3-report-5-3-system-test-frs-xlsx">3.3 Report-5.3_System Test_FRs.xlsx</h3>
+<p><strong>Sheet WF-Retail-Purchase</strong> (R7)</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Dòng</th>
+<th>Cột</th>
+<th>Hiện tại</th>
+<th>Sửa thành</th>
+</tr>
+</thead><tbody><tr>
+<td>35 (ST-PUR-021)</td>
+<td>F / G / H</td>
+<td>Failed / …</td>
+<td>Passed / 03/12/2026 / Claude</td>
+</tr>
+<tr>
+<td>35</td>
+<td>O (Note)</td>
+<td>&quot;MSG-CO-04 shown after &gt;5 min… BUT the confirm dialog stays open…&quot;</td>
+<td>&quot;03/12/2026 retest on main c5d22b7: MSG-CO-04 shown, the confirm dialog closes, a new summary is quoted, no order created. The 5-minute wait was simulated by setting the quote&#39;s ExpiresAt in the past.&quot;</td>
+</tr>
+<tr>
+<td>67 (ST-PUR-049)</td>
+<td>F / G / H</td>
+<td>Failed / …</td>
+<td>Passed / 03/12/2026 / Claude</td>
+</tr>
+<tr>
+<td>67</td>
+<td>O (Note)</td>
+<td>&quot;16/11/2026 (Claude): … dialog stays open…&quot;</td>
+<td>&quot;03/12/2026 retest on main c5d22b7: product hidden after quoting; MSG88 shown, the dialog closes, the customer is sent back to the cart with the item deselected; no order or reservation created.&quot;</td>
+</tr>
+<tr>
+<td>6</td>
+<td>B / C</td>
+<td>55 / 3 (gõ tay)</td>
+<td>57 / 1 (ST-PUR-035 thuộc UC-RC-01 vẫn Failed)</td>
+</tr>
+</tbody></table></div>
+<p>Nếu sheet thống kê của 5.3 có dòng WF-Retail-Purchase, sửa Passed thành 57, Failed thành 1.</p>
+<p><strong>Sheet Order_Refund</strong> (S3): chưa chạy lại, xem mục 4. Khi chạy lại xong thì cập nhật cột F/G/H/O.</p>
+<p><strong>Sheet Cover:</strong> thêm dòng Record of change: <code>03/12/2026 | Retest ST-PUR-021 and ST-PUR-049 on main c5d22b7: both Passed; Round 2/3 columns removed.</code></p>
+<h3 id="3-4-report-5-4-system-test-nfrs-xlsx">3.4 Report-5.4_System Test_NFRs.xlsx</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Sheet / dòng</th>
+<th>Cột</th>
+<th>Hiện tại</th>
+<th>Sửa thành</th>
+</tr>
+</thead><tbody><tr>
+<td>Security / 5 (TC-SEC-004)</td>
+<td>F (Then)</td>
+<td>&quot;…instructing user to contact <a href="mailto:support@agrisustain.vn" target="_blank" rel="noopener">support@agrisustain.vn</a>&quot;</td>
+<td>&quot;…instructing user to contact <a href="mailto:huynvhe181603@fpt.edu.vn" target="_blank" rel="noopener">huynvhe181603@fpt.edu.vn</a> (the configured Support__Email)&quot;</td>
+</tr>
+<tr>
+<td>Security / 5</td>
+<td>J (Notes)</td>
+<td>&quot;Validates active account check middleware&quot;</td>
+<td>&quot;Validates active account check middleware; the support address comes from configuration Support__Email (A3, 03/12/2026)&quot;</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-5-xoa-round-2-round-3-g3">3.5 Xóa Round 2 / Round 3 (G3)</h3>
+<p>Không UC nào chạy Round 2 hay Round 3 (mọi ô đều Pending hoặc trống), nên xóa theo quyết định G3.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>File</th>
+<th>Trong mỗi sheet UC / workflow</th>
+<th>Xóa dòng</th>
+<th>Xóa cột</th>
+</tr>
+</thead><tbody><tr>
+<td>5.1 (49 sheet UC)</td>
+<td>Khối tóm tắt và bảng test</td>
+<td>6 (Round 2), 7 (Round 3)</td>
+<td>I–N (Round 2, Test date, Tester, Round 3, Test date, Tester)</td>
+</tr>
+<tr>
+<td>5.2 (49 sheet UC)</td>
+<td>Như trên</td>
+<td>7 (Round 2), 8 (Round 3)</td>
+<td>I–N</td>
+</tr>
+<tr>
+<td>5.3 (6 sheet workflow)</td>
+<td>Như trên</td>
+<td>7 (Round 2), 8 (Round 3)</td>
+<td>I–M (Round 2, Test date, Tester, Test date, Tester)</td>
+</tr>
+<tr>
+<td>5.4</td>
+<td>Không có cột Round</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody></table></div>
+<p>Cách nhanh trong Excel: bấm sheet UC đầu tiên, giữ Shift bấm sheet UC cuối để nhóm các sheet; chọn dòng 6:7 (hoặc 7:8), Delete; chọn cột I:N (hoặc I:M), Delete; bỏ nhóm sheet. <strong>Không nhóm sheet Cover, Test_Cases, Test_Statistics.</strong> Excel tự điều chỉnh các công thức của Round 1 và Testing Type.</p>
+<p>Xóa trước khi thêm các dòng mới ở 3.1–3.3 thì địa chỉ cột trong bảng trên đổi: Defect IDs sang cột I, Note sang J, Technique/Method sang K (5.1, 5.2). Ở 5.3, Defect IDs sang I, Note sang J. Số dòng ở 3.1–3.3 cũng giảm 2.</p>
+<h2 id="4-s3-chay-lai-system-test-order-refund">4. S3: chạy lại system test Order_Refund</h2>
+<p><strong>Chưa chạy lại.</strong> Sheet có 75 case thủ công trải trên 4 vai trò: Retail Customer, Farmer, Customer Support, Finance Staff. Nhiều case cần đổi thời gian hệ thống, tải lên ảnh và video, và chạy worker hết hạn bằng chứng. Phần này cần chạy trên giao diện, không làm kịp trong lượt này.</p>
+<p><strong>Vì sao phải chạy lại:</strong> từ bản 27/11 (khi 75/75 Passed), <code>main</code> đã thay đổi:</p>
+<ul>
+<li><code>CustomerComplaintService</code> (mới, khoảng 237 dòng);</li>
+<li><code>FarmerComplaintService</code> (khoảng 366 dòng);</li>
+<li><code>ComplaintResolutionService</code> (62 dòng);</li>
+<li><code>CustomerComplaintValidator</code>, <code>FarmerComplaintEvidenceRules</code> (mới);</li>
+<li><code>RefundProcessingService</code> (6 dòng).</li>
+</ul>
+<p><strong>Phần đã kiểm tra tự động:</strong> integration test của UC-CS-01, UC-FIN-03, UC-RC-06, UC-RC-07, UC-FAR-10 đều pass trên <code>main</code>.</p>
+<p><strong>Thứ tự đề xuất khi chạy lại</strong> (có thể chia cho nhóm):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Ưu tiên</th>
+<th>Case</th>
+<th>Nội dung</th>
+<th>Lý do</th>
+</tr>
+</thead><tbody><tr>
+<td>1</td>
+<td>ST-FR-RF-001 – 008</td>
+<td>Luồng chính: hoàn toàn bộ, hoàn một phần, hai farm, cửa sổ 48 giờ, bằng chứng, từ chối</td>
+<td>Chạm cả 4 service đã đổi</td>
+</tr>
+<tr>
+<td>1</td>
+<td>ST-FR-RF-015 – 026</td>
+<td>Gửi khiếu nại: sở hữu đơn, mốc 48 giờ, ảnh/video, số lượng, tạm giữ payout</td>
+<td><code>CustomerComplaintService</code> và validator mới</td>
+</tr>
+<tr>
+<td>1</td>
+<td>ST-FR-RF-028 – 046</td>
+<td>Yêu cầu bằng chứng, hạn chót, tự động quyết định</td>
+<td><code>FarmerComplaintService</code> thay đổi nhiều</td>
+</tr>
+<tr>
+<td>2</td>
+<td>ST-FR-RF-047 – 057</td>
+<td>Quyết định của Customer Support, trần hoàn tiền</td>
+<td><code>ComplaintResolutionService</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>ST-FR-RF-068 – 072</td>
+<td>Phản hồi của Retail Customer, báo giao thất bại</td>
+<td></td>
+</tr>
+<tr>
+<td>3</td>
+<td>ST-FR-RF-009 – 014, 058 – 067, 073 – 075</td>
+<td>Tài khoản nhận và chuyển tiền của Finance</td>
+<td>Thay đổi nhỏ</td>
+</tr>
+</tbody></table></div>
+<p>Điều kiện chạy: dùng cấu hình <code>api-localdb</code> và <code>client-dev</code> trong <code>.claude/launch.json</code> (G5 đã xong); tài khoản demo trong file seed (retail1, farmer1…, mật khẩu 123456).</p>
+<h2 id="5-giai-thich-chi-tiet-cac-muc-khac">5. Giải thích chi tiết các mục &quot;Khác&quot;</h2>
+<h3 id="5-1-s1-y-1-cua-hoi-dong-khach-tu-choi-nhan-hang-loi">5.1 S1: Ý 1 của Hội đồng, khách từ chối nhận hàng lỗi</h3>
+<p><strong>Hội đồng nói gì:</strong> khi demo luồng khiếu nại, hệ thống chưa xử lý trường hợp khách nhận hàng thấy lỗi và từ chối nhận ngay. Khiếu nại hiện chỉ xử lý sau khi khách đã nhận hàng.</p>
+<p><strong>Hiện trạng</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th>Nơi</th>
+<th>Có gì</th>
+<th>Thiếu gì</th>
+</tr>
+</thead><tbody><tr>
+<td>Report 3, UC-RC-06 + GBR-24</td>
+<td>Khiếu nại chỉ gửi được khi seller order đã <strong>Delivered</strong> và trong 48 giờ</td>
+<td>Không có bước từ chối khi đang giao</td>
+</tr>
+<tr>
+<td>Report 3, UC-RC-04 + GBR-33</td>
+<td>GBR-33 nói khách là người xác nhận đã nhận</td>
+<td>UC-RC-04 không có bước &quot;Đã nhận hàng&quot; / &quot;Từ chối nhận&quot;</td>
+</tr>
+<tr>
+<td>Code <code>OrderTrackingService</code></td>
+<td>Khách bấm &quot;Đã nhận hàng&quot; được khi đơn đang giao hoặc Delivered</td>
+<td>Không có hành động &quot;Từ chối nhận&quot;</td>
+</tr>
+<tr>
+<td>Code <code>OrderFulfillmentService.ReportDelivery</code></td>
+<td>Farmer báo &quot;Giao thất bại&quot; hoặc &quot;Hàng hoàn&quot;; hệ thống tạo ticket DeliveryIssue cho Customer Support</td>
+<td>Đây là Farmer báo, không phải khách từ chối; khách không có bằng chứng của mình</td>
+</tr>
+<tr>
+<td>BR-CS-06</td>
+<td>Không trả hàng, không cộng lại tồn kho</td>
+<td>Chưa nói gì về hàng bị từ chối nhận</td>
+</tr>
+</tbody></table></div>
+<p><strong>Hai phương án</strong></p>
+<p><strong>Phương án A: UC mới UC-RC-08 Confirm or Refuse Delivery</strong> (phương án trong báo cáo nhận xét trước)</p>
+<ol>
+<li>Khi seller order đang Shipping/In Transit, màn Track Order có 2 nút &quot;Đã nhận hàng&quot; và &quot;Từ chối nhận hàng&quot;.</li>
+<li>Từ chối: khách chọn lý do (dập/hỏng, sai sản phẩm, thiếu số lượng, đổi ý, khác), chụp 1–4 ảnh. Seller order chuyển <strong>DeliveryRefused</strong>, hệ thống tự tạo khiếu nại loại &quot;Refused at delivery&quot; cho Customer Support, không cần chờ Delivered, đồng thời tạm giữ payout.</li>
+<li>Farmer xác nhận đã nhận lại hàng trong UC-FAR-06; quá 48 giờ không xác nhận thì coi như đã nhận.</li>
+<li>Customer Support quyết định trong UC-CS-01:<ul>
+<li>lỗi người bán: hoàn 100% gồm phí ship;</li>
+<li>lý do của khách: hoàn tiền hàng, trừ phí ship hai chiều.</li>
+</ul>
+</li>
+<li>Không tự cộng lại tồn kho; Farmer tự điều chỉnh có lý do (UC-FAR-04 AF4).</li>
+<li>Job mới: khách không bấm gì sau 3 ngày thì tự chuyển Delivered.</li>
+</ol>
+<p><strong>Phương án B: mở rộng UC-RC-06, không thêm UC</strong></p>
+<ol>
+<li>Cho phép gửi khiếu nại ngay khi seller order đang Shipping/In Transit, với lý do mới &quot;Từ chối nhận hàng&quot;.</li>
+<li>Gửi khiếu nại loại này thì seller order chuyển DeliveryRefused; mọi bước sau dùng nguyên luồng khiếu nại hiện có (bằng chứng, Customer Support quyết định, Finance hoàn tiền).</li>
+<li>Thêm nút &quot;Đã nhận hàng&quot; vào đặc tả UC-RC-04 (code đã có).</li>
+</ol>
+<p><strong>So sánh</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>A</th>
+<th>B</th>
+</tr>
+</thead><tbody><tr>
+<td>Report 3</td>
+<td>1 UC mới + sửa 6 UC + 4 BR mới + message + màn hình</td>
+<td>Sửa UC-RC-04, UC-RC-06, UC-CS-01, GBR-24, GBR-33, BR-CS-06</td>
+</tr>
+<tr>
+<td>Code</td>
+<td>Endpoint mới, trạng thái mới, 2 nút, job tự xác nhận, xác nhận nhận lại hàng</td>
+<td>Mở điều kiện thời điểm khiếu nại, thêm 1 lý do, đổi trạng thái seller order</td>
+</tr>
+<tr>
+<td>Test</td>
+<td>Unit + integration + system mới cho cả luồng</td>
+<td>Sửa và thêm vài case trong bộ test khiếu nại</td>
+</tr>
+<tr>
+<td>Trả lời Hội đồng</td>
+<td>Rõ nhất: có hẳn bước nhận/từ chối</td>
+<td>Đủ trả lời: khiếu nại được ngay lúc nhận hàng</td>
+</tr>
+<tr>
+<td>Công sức ước tính</td>
+<td>Khoảng 3–4 ngày công</td>
+<td>Khoảng 1–1,5 ngày công</td>
+</tr>
+</tbody></table></div>
+<p><strong>Đề xuất:</strong> chọn <strong>B</strong> nếu thời gian còn ít trước bảo vệ lại, chọn <strong>A</strong> nếu muốn trình bày như một chức năng riêng. Cả hai đều giữ BR-CS-06: không tự cộng lại tồn kho.</p>
+<p><strong>Cần bạn chọn:</strong> A hay B; có tính phí ship hai chiều khi lý do là của khách không; có cần job tự xác nhận nhận hàng không.</p>
+<h3 id="5-2-f1-nguon-hoan-tien-cua-uc-fin-03">5.2 F1: Nguồn hoàn tiền của UC-FIN-03</h3>
+<p><strong>Hiện trạng trong code <code>main</code>:</strong> màn Refund Processing nhận <strong>3 nguồn</strong> (bộ lọc ở <code>RefundRepository.cs:52</code>, nhãn nguồn <code>RefundSources</code>):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Nguồn</th>
+<th>Tạo ở đâu</th>
+<th>Người nhận tiền</th>
+<th>Hiện ở FIN-03?</th>
+</tr>
+</thead><tbody><tr>
+<td>Complaint</td>
+<td>Customer Support duyệt hoàn tiền (UC-CS-01)</td>
+<td>RetailCustomer</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>ContractTermination</td>
+<td>Chấm dứt theo thỏa thuận (UC-WB-06/FAR-08) hoặc Customer Support duyệt chấm dứt do vi phạm (UC-CS-02)</td>
+<td>WholesaleBuyer (hoàn cọc/tạm ứng)</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>FarmerRejection</td>
+<td>Farmer từ chối đơn đã thanh toán (UC-FAR-06 AF1)</td>
+<td>Người mua</td>
+<td><strong>Chỉ đơn không phải bán lẻ</strong> (đơn sỉ, pre-order). Đơn bán lẻ chuyển sang UC-FIN-09 (hoàn bằng QR)</td>
+</tr>
+</tbody></table></div>
+<p><strong>Report 3 hiện ghi:</strong> Description và Normal Flow chỉ nói &quot;approved complaint refund to the RetailCustomer&quot;. AF bước 3 lại nhắc WholesaleBuyer và &quot;rejected seller order&quot; mà không giải thích. Vì vậy tài liệu đang mâu thuẫn với chính nó và với code.</p>
+<p><strong>Đề xuất sửa Report 3</strong> (văn bản để dán vào, chờ bạn duyệt):</p>
+<ul>
+<li><strong>Description:</strong> &quot;Finance Staff transfers an approved refund outside the platform and records the transfer. A refund request comes from a complaint decision (UC-CS-01), a contract termination settlement (UC-WB-06, UC-FAR-08 or UC-CS-02), or a Farmer&#39;s rejection of a paid wholesale or pre-order order. Refunds for rejected retail orders are processed in UC-FIN-09.&quot;</li>
+<li><strong>Bước 4:</strong> &quot;System displays the refund source (complaint decision, contract termination or Farmer rejection) with its reference (complaint ticket, contract number or seller order), the authorized amount, the customer-confirmed receiving account, RefundCode and transfer history.&quot;</li>
+<li><strong>Bước 9:</strong> tách theo nguồn: complaint thì đóng khiếu nại và cập nhật seller order; termination thì ghi nhận khoản hoàn vào quyết toán hợp đồng (xem F3); Farmer rejection thì cập nhật seller order.</li>
+<li><strong>AF bước 3 (nhắc tài khoản):</strong> giữ nguyên, vì code đã đúng (người nhận là RetailCustomer hoặc WholesaleBuyer tùy nguồn).</li>
+</ul>
+<h3 id="5-3-f2-y-1-va-y-8-tao-them-nguon-hoan-tien">5.3 F2: Ý 1 và ý 8 tạo thêm nguồn hoàn tiền</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Tình huống</th>
+<th>Nguồn trong FIN-03</th>
+<th>Cần đổi FIN-03?</th>
+</tr>
+</thead><tbody><tr>
+<td>Từ chối nhận hàng (S1), phương án A hoặc B</td>
+<td>Vẫn là <strong>Complaint</strong>, vì Customer Support quyết định qua UC-CS-01, chỉ khác lý do khiếu nại</td>
+<td><strong>Không</strong> cần nguồn mới. Chỉ cần hiện lý do &quot;Từ chối nhận hàng&quot; trong chi tiết và xử lý phí ship theo quyết định</td>
+</tr>
+<tr>
+<td>Hoàn cọc pre-order khi đợt bị hủy, mất mùa hoặc thiếu hàng (ý 8)</td>
+<td>Nguồn mới <strong>PreOrderCancellation</strong></td>
+<td><strong>Có</strong>, nhưng chỉ khi nhóm làm UC-FAR-12 và UC-WB-04. Hiện pre-order chưa có trong code nên chưa phát sinh</td>
+</tr>
+</tbody></table></div>
+<p><strong>Đề xuất:</strong> chưa sửa FIN-03 cho F2. Khi chốt S1 thì thêm một câu vào bước 4 về lý do &quot;Refused at delivery&quot;. Khi làm pre-order thì thêm nguồn thứ tư vào Description và bộ lọc.</p>
+<h3 id="5-4-f3-sau-khi-hoan-tien-cham-dut-hop-dong-thi-sao">5.4 F3: Sau khi hoàn tiền chấm dứt hợp đồng thì sao</h3>
+<p><strong>Kiểm tra code <code>main</code> cho thấy một lỗi thật</strong>, không chỉ là thiếu câu chữ:</p>
+<ol>
+<li>Khi Customer Support duyệt chấm dứt có khoản phải trả cho <strong>Farmer</strong> (cọc chuyển cho Farmer) hoặc có <strong>khoản bổ sung</strong>, <code>OfftakeReviewService.cs:165</code> đặt <code>ContractTerminationReview.FinanceStatus = &quot;Pending&quot;</code>.</li>
+<li><strong>Không có chỗ nào trong code đổi <code>FinanceStatus</code> khỏi &quot;Pending&quot;.</strong> Payout (UC-FIN-04) không nhận khoản này, và FIN-03 chỉ xử lý tiền hoàn cho người mua.</li>
+<li><code>FarmerOfftakeContractService.cs:1105</code> dùng <code>FinanceStatus == &quot;Pending&quot;</code> để báo &quot;đang chờ tài chính&quot; (MSG162). Vì vậy hợp đồng đó <strong>báo chờ tài chính mãi mãi</strong>, và khoản tiền của Farmer không bao giờ được trả.</li>
+<li>Với khoản <strong>hoàn cho WholesaleBuyer</strong> thì không lỗi: trạng thái &quot;chờ&quot; dựa vào RefundTransaction, và khi FIN-03 ghi nhận thành công thì hết &quot;chờ&quot;.</li>
+</ol>
+<p><strong>Đề xuất:</strong></p>
+<ul>
+<li><strong>Code:</strong> khoản trả cho Farmer khi chấm dứt được đưa vào payout của Farmer (UC-FIN-04) như một dòng payout riêng. Khi payout đó Paid thì đặt <code>FinanceStatus = &quot;Completed&quot;</code>. Khi FIN-03 hoàn thành khoản hoàn chấm dứt cho WholesaleBuyer thì cũng kiểm tra và đóng <code>FinanceStatus</code> nếu không còn khoản nào chờ.</li>
+<li><strong>Report 3:</strong> thêm vào bước 9 của UC-FIN-03 câu &quot;For a contract-termination refund, the system records the refunded amount in the termination settlement and, when no settlement payment remains, marks the termination finance status Completed&quot;. Thêm vào UC-FIN-04 một AF cho khoản quyết toán chấm dứt trả cho Farmer.</li>
+<li>Đây là việc mới, xem <strong>N2</strong>.</li>
+</ul>
+<h3 id="5-5-d3-hang-doi-viec-cho-tren-dashboard-uc-adm-01">5.5 D3: Hàng đợi việc chờ trên dashboard (UC-ADM-01)</h3>
+<p><strong>Hiện trạng:</strong> BR-DB-03 và code có 4 hàng đợi: KYC (VO-01), sản phẩm chờ duyệt (CM-01), khiếu nại chưa quyết định (CS-01), hoàn tiền chờ chuyển (FIN-03).</p>
+<p><strong>Thiếu và lệch</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Vấn đề</th>
+<th>Chi tiết</th>
+</tr>
+</thead><tbody><tr>
+<td>1</td>
+<td>Thiếu việc của <strong>chính System Administrator</strong></td>
+<td>Chính sách phí chờ duyệt (UC-FIN-05 bước 8, màn <code>fee-approvals.html</code>) không hiện trên dashboard. System Administrator chỉ biết qua thông báo</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Thiếu yêu cầu <strong>chấm dứt hợp đồng chờ Customer Support</strong></td>
+<td>UC-CS-02 mới có hàng đợi riêng nhưng dashboard không đếm</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Hoàn tiền của <strong>UC-FIN-09</strong> bị gán sai</td>
+<td>Hàng đợi hoàn tiền lấy mọi RefundTransaction đang mở (<code>PlatformDashboardRepository.cs:200</code>), kể cả khoản hoàn do Farmer từ chối đơn lẻ, nhưng ghi người xử lý là UC-FIN-03. Đúng ra là UC-FIN-09</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Hoàn tiền chấm dứt hợp đồng <strong>không có tên người gửi</strong></td>
+<td>Cột &quot;Submitted By&quot; lấy từ người mua của đơn; khoản hoàn chấm dứt không có đơn nên để trống. Đúng ra là WholesaleBuyer của hợp đồng</td>
+</tr>
+</tbody></table></div>
+<p><strong>Đề xuất:</strong></p>
+<ul>
+<li><p><strong>Code:</strong> thêm 2 loại việc vào <code>PlatformDashboardService.s_owners</code>:</p>
+<ul>
+<li>&quot;FeeApproval&quot; (System Administrator, UC-FIN-05): chính sách phí ở PendingApproval, thời gian chờ tính từ lúc gửi duyệt;</li>
+<li>&quot;Termination&quot; (Customer Support, UC-CS-02): yêu cầu chấm dứt do vi phạm đang Pending.</li>
+</ul>
+<p>Ngoài ra gán đúng UC-FIN-09 cho hoàn tiền do Farmer từ chối đơn lẻ, và lấy tên WholesaleBuyer cho hoàn tiền chấm dứt.</p>
+</li>
+<li><p><strong>Report 3:</strong> BR-DB-03 thêm 2 nguồn trên, tách hoàn tiền thành FIN-03 và FIN-09. Bảng màn hình §III Platform Dashboard thêm 2 loại vào bộ lọc Pending-work type.</p>
+</li>
+<li><p><strong>Test:</strong> thêm 1 integration test cho mỗi loại việc mới.</p>
+</li>
+<li><p>Công sức ước tính khoảng nửa ngày công. Xem <strong>N3</strong>.</p>
+</li>
+</ul>
+<h2 id="6-viec-moi-can-ban-duyet">6. Việc mới cần bạn duyệt</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Vấn đề</th>
+<th>Đề xuất</th>
+</tr>
+</thead><tbody><tr>
+<td>N1</td>
+<td>5 integration test SePay (gồm IT-PS01-15) lỗi do test chưa cập nhật. (a) 4 test thanh toán vào gửi ngày giao dịch cố định &quot;2026-11-02&quot;, trong khi <code>main</code> thêm quy tắc chỉ ghép thanh toán xảy ra sau khi tạo đơn và trước hạn giữ hàng (<code>BankTransferReconciler</code>). (b) Test chuyển tiền ra lỗi 401 vì test host không đăng ký <code>FinanceFarmerPayoutService</code>; bản chạy thật có đăng ký (<code>Program.cs:377</code>)</td>
+<td>Sửa test: dùng giờ hiện tại của đồng hồ test cho <code>transactionDate</code>, và đăng ký <code>FinanceFarmerPayoutService</code> trong <code>CommerceDatabase</code>. Không sửa code sản phẩm</td>
+</tr>
+<tr>
+<td>N2</td>
+<td><code>ContractTerminationReview.FinanceStatus</code> không bao giờ được đóng; khoản quyết toán trả cho Farmer khi chấm dứt không được trả (mục 5.4)</td>
+<td>Làm theo đề xuất ở 5.4: code payout + đóng trạng thái, sửa UC-FIN-03 bước 9 và UC-FIN-04, thêm test</td>
+</tr>
+<tr>
+<td>N3</td>
+<td>Dashboard thiếu hàng đợi duyệt phí và chấm dứt hợp đồng; gán sai UC cho hoàn tiền FIN-09; thiếu tên người gửi cho hoàn tiền chấm dứt (mục 5.5)</td>
+<td>Làm theo đề xuất ở 5.5</td>
+</tr>
+<tr>
+<td>N4</td>
+<td>F1: viết lại Description, bước 4, bước 9 của UC-FIN-03 theo 3 nguồn hoàn tiền (mục 5.2)</td>
+<td>Dán văn bản đề xuất ở 5.2 vào Report 3</td>
+</tr>
+<tr>
+<td>N5</td>
+<td>S1: chọn phương án A hay B (mục 5.1)</td>
+<td>Đề xuất B nếu cần nhanh</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-nhung-gi-chua-lam-va-ly-do">7. Những gì chưa làm và lý do</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Việc</th>
+<th>Lý do</th>
+</tr>
+</thead><tbody><tr>
+<td>Sửa Report 5.1–5.4</td>
+<td>Connector không có quyền sửa file <code>.xlsx</code> này (<code>canEdit: false</code>); chi tiết cần sửa ở mục 3</td>
+</tr>
+<tr>
+<td>Chạy lại 75 case Order_Refund (S3)</td>
+<td>Cần chạy tay trên giao diện với 4 vai trò, đổi giờ hệ thống, tải ảnh/video; khối lượng lớn. Thứ tự ưu tiên ở mục 4</td>
+</tr>
+<tr>
+<td>Kiểm tra bằng mắt định dạng các dòng mới trong Report 3</td>
+<td>Không xuất PDF để xem; nên mở tài liệu xem cuối bảng message và bảng quy tắc</td>
+</tr>
+<tr>
+<td>Commit và push</td>
+<td>Chưa được yêu cầu. Nhánh <code>Huy</code> trên máy đã ở <code>main</code> + thay đổi chưa commit; <code>origin/Huy</code> vẫn ở <code>b7b7018</code></td>
+</tr>
+<tr>
+<td>Khôi phục các file trong stash GitHub Desktop</td>
+<td>Để bạn tự chuyển nhánh trong GitHub Desktop, tránh xung đột</td>
+</tr>
+</tbody></table></div>
+
+</main>
+</div>
+</body>
+</html>

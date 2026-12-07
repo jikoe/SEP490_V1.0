@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AgriSustain.Application.DTOs.Orders;
 using AgriSustain.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -40,9 +41,10 @@ public sealed class SePayWebhookSqlTests
     }
 
     // Shape exactly as SePay sends it; MB wraps the transfer content with its own prefix/suffix.
-    private static object Webhook(string orderCode, decimal amount, long id, string transferType = "in") => new
+    private static object Webhook(string orderCode, decimal amount, long id, string transferType = "in",
+        string transactionDate = "2026-11-02 13:45:10") => new
     {
-        id, gateway = "MBBank", transactionDate = "2026-11-02 13:45:10", accountNumber = "0000499456980",
+        id, gateway = "MBBank", transactionDate, accountNumber = "0000499456980",
         subAccount = "", code = (string?)null,
         content = $"{orderCode.Replace("-", "").ToUpperInvariant()[..18]} FT26306123456789",
         transferType, description = "BankAPINotify NGUYEN VAN A chuyen tien", transferAmount = amount,
@@ -157,6 +159,47 @@ public sealed class SePayWebhookSqlTests
         Assert.Equal(VoucherRedemptionStatus.Applied, Assert.Single(saved.VoucherRedemptions).Status);
         Assert.Equal(1, saved.UsedCount);
         Assert.False(saved.IsActive);
+    }
+
+[CommerceSqlFact(DisplayName = "[IT-RC03-HOLD] A paid order keeps its stock hold: the farmer can still confirm after the 15-minute payment window (GBR-16)"),
+        Trait("UseCase", "UC-RC-03"), Trait("UseCase", "UC-FAR-06")]
+    public async Task PaidOrder_FarmerConfirmsAfterPaymentWindow()
+    {
+        await using var f = await CommerceDatabase.Create(Settings);
+        var code = $"RC-{Guid.NewGuid():N}";
+        var farmerNow = f.Clock.GetUtcNow().UtcDateTime;
+        await f.Edit(async db =>
+        {
+            // The seeded order becomes an unpaid checkout order: placed now, payment window of 15 minutes.
+            var order = await db.Orders.Include(x => x.SellerOrders).Include(x => x.PaymentTransactions).SingleAsync();
+            db.PaymentTransactions.RemoveRange(order.PaymentTransactions);
+            order.OrderCode = code;
+            order.OrderStatus = "PendingPayment";
+            order.OrderDate = DateTime.UtcNow.AddMinutes(-3);
+            order.ReservationExpiresAt = DateTime.UtcNow.AddMinutes(12);
+            foreach (var seller in order.SellerOrders) seller.Status = "PendingPayment";
+            // By the time the farmer opens the order (the farmer-side clock) that 15-minute hold has run out.
+            (await db.OrderItemBatchAllocations.SingleAsync()).ExpiresAt = farmerNow.AddMinutes(-75);
+        });
+
+        var paidAt = DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss");
+        await AssertAcknowledged(await Send(f.Client, Webhook(code, 160000, 92800, transactionDate: paidAt)));
+
+        await using (var db = f.Open())
+        {
+            var order = await db.Orders.Include(x => x.SellerOrders).SingleAsync();
+            Assert.Equal("Pending", order.OrderStatus);
+            var hold = await db.OrderItemBatchAllocations.SingleAsync();
+            Assert.Equal("Reserved", hold.AllocationStatus);
+            Assert.Null(hold.ExpiresAt);                         // kept until the farmer ships or rejects
+        }
+
+        var view = await f.Farmer().GetFromJsonAsync<SellerOrderResponse>($"api/farmer/orders/{f.SellerId}");
+        Assert.True(view!.CanConfirm);
+        var confirm = await f.Farmer().PostAsJsonAsync($"api/farmer/orders/{f.SellerId}/confirm", await f.Action());
+        Assert.True(confirm.IsSuccessStatusCode, await confirm.Content.ReadAsStringAsync());
+        await using var check = f.Open();
+        Assert.Equal("Confirmed", (await check.SellerOrders.SingleAsync()).Status);
     }
 
     [CommerceSqlFact, Trait("UseCase", "UC-RC-03")]

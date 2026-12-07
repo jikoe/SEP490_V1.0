@@ -377,8 +377,9 @@ public sealed class FarmerOfftakeContractTests
         var result = await f.Service.GetContextAsync(7, 10, default);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
-        var detail = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
-        Assert.Equal(requestStatus, detail.GetProperty("termination").GetProperty("RequestStatus").GetString());
+        var detail = System.Text.Json.JsonSerializer.SerializeToElement(result.Value,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Equal(requestStatus, detail.GetProperty("termination").GetProperty("requestStatus").GetString());
         Assert.Equal("Active", f.Context.Contract.Status);
         Assert.Empty(f.Context.History);
         Assert.Empty(f.Notifications);

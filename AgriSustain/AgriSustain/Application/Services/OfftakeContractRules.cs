@@ -12,6 +12,31 @@ public sealed class OfftakeContractRules
 {
     public const string AmendmentHeading = "\n\nĐề xuất sửa đổi:\n";
     public const string DepositTitle = "Đặt cọc";
+    public const string ShortageSettledAction = "ShortageSettled";
+
+    public static bool IsShortageSettled(ContractMilestone milestone, IEnumerable<AuditLog> history) =>
+        milestone.FulfillmentStatus == "Delivered"
+        && milestone.AcceptedQuantity > 0
+        && history.Any(a => a.Action == ShortageSettledAction
+            && ReadMilestoneId(a.NewValue) == milestone.ContractMilestoneId);
+
+    private static long? ReadMilestoneId(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("milestoneId", out var property)
+                && property.TryGetInt64(out var id)
+                ? id : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     public static (string Terms, string? Changes) SplitAmendment(string terms)
     {
@@ -40,6 +65,10 @@ public sealed class OfftakeContractRules
     public static bool OpenDispute(DisputeTicket ticket) =>
         ticket.TicketStatus is not ("Resolved" or "Closed" or "Rejected");
 
+    /// <summary>UC-WB-07: a lot can be inspected only if it was dispatched on or before ValidUntil (Vietnam date).</summary>
+    public static bool ShippedWithinValidity(Shipment shipment, DateOnly validUntil) =>
+        shipment.ShippedAt is { } shipped && DateOnly.FromDateTime(shipped.AddHours(7)) <= validUntil;
+
     public static bool CanInspect(Shipment shipment) =>
         shipment.ShippedAt.HasValue
         && !shipment.ReceivedAt.HasValue
@@ -53,7 +82,8 @@ public sealed class OfftakeContractRules
         signature.ConfirmationStatus == "Confirmed" && signature.ConfirmedAt.HasValue;
 
     public static bool CanConfirmProposal(ContractVersion version, long farmerUserId) =>
-        version.ProposedByUserId != farmerUserId
+        version.DepositReturnReason != null
+        || version.ProposedByUserId != farmerUserId
         || version.ContractSignatures.Any(x =>
             (x.PartyRole is "WholesaleBuyer" or "Buyer") && Confirmed(x)
         );
@@ -71,6 +101,22 @@ public sealed class OfftakeContractRules
 
     public static bool Feedback(string? text) => text?.Trim().Length is >= 20 and <= 500;
 
+    /// <summary>UC-WB-05: the deposit must be 10–80% of the goods value (quantity × unit price).</summary>
+    public const int MinDepositRate = 10;
+    public const int MaxDepositRate = 80;
+
+    public static decimal GoodsValue(IEnumerable<ContractLine> lines) =>
+        decimal.Round(lines.Sum(l => l.CommittedQuantity * (l.AgreedPrice ?? 0)), 0, MidpointRounding.AwayFromZero);
+
+    public static decimal? DepositRate(decimal? deposit, decimal goodsValue) =>
+        deposit is { } amount && goodsValue > 0
+            ? decimal.Round(amount * 100 / goodsValue, 2, MidpointRounding.AwayFromZero) : null;
+
+    public static bool DepositRateAllowed(decimal deposit, decimal goodsValue) =>
+        goodsValue > 0
+        && deposit >= decimal.Round(goodsValue * MinDepositRate / 100, 0, MidpointRounding.AwayFromZero)
+        && deposit <= decimal.Round(goodsValue * MaxDepositRate / 100, 0, MidpointRounding.AwayFromZero);
+
     public static bool Text(string? text, int max = 1000) =>
         !string.IsNullOrWhiteSpace(text) && text.Trim().Length <= max;
 
@@ -82,6 +128,8 @@ public sealed class OfftakeContractRules
                 context.Contract.CurrentVersionNo,
                 context.Contract.Status,
                 History = context.History.LastOrDefault()?.AuditLogId,
+                Disputes = context.Disputes.OrderBy(x => x.DisputeTicketId)
+                    .Select(x => new { x.DisputeTicketId, x.TicketStatus, x.LastPartyReplyAt }),
                 Signatures = Current(context)
                     .ContractSignatures.OrderBy(x => x.ContractSignatureId)
                     .Select(x => new
@@ -345,6 +393,7 @@ public sealed class OfftakeContractRules
             || line == null
             || milestone.DeliveryQuantity is not > 0
             || context.Contract.ValidFrom > today
+            || context.Contract.ValidUntil < today
         )
             return "MSG120";
         if (
@@ -406,11 +455,17 @@ public sealed class OfftakeContractRules
         if (line is null)
             return 0;
 
-        bool allowReplacement = !context.Disputes.Any(OpenDispute);
-        decimal accounted = AccountedDispatch(milestone, allowReplacement);
+        decimal accounted = AccountedDispatch(milestone, !HasOpenShipmentDispute(milestone));
         decimal lineAccounted = Milestones(context)
             .Where(x => x.ContractLineId == line.ContractLineId)
-            .Sum(x => AccountedDispatch(x, allowReplacement));
+            .Sum(x => AccountedDispatch(x, !HasOpenShipmentDispute(x)));
+        bool HasOpenShipmentDispute(ContractMilestone item)
+        {
+            var sellerOrderIds = item.Shipments.Select(s => s.SellerOrderId).ToHashSet();
+            return context.Disputes.Any(d => d.SellerOrderId is long id
+                && sellerOrderIds.Contains(id) && OpenDispute(d));
+        }
+
         return Math.Max(0, Math.Min(
             milestone.DeliveryQuantity.Value - accounted,
             line.CommittedQuantity - lineAccounted));
@@ -478,7 +533,8 @@ public sealed class OfftakeContractRules
             x.DeliveryQuantity > 0
             && (x.FulfillmentStatus != "Delivered" || x.DeliveredQuantity < x.AcceptedQuantity
                 || (x.AcceptedQuantity < x.DeliveryQuantity
-                    && !WithinTolerance(x.AcceptedQuantity, x.DeliveryQuantity.Value)))))
+                    && !WithinTolerance(x.AcceptedQuantity, x.DeliveryQuantity.Value)
+                    && !IsShortageSettled(x, context.History)))))
             return "MSG-OC-02";
 
         var items = milestones

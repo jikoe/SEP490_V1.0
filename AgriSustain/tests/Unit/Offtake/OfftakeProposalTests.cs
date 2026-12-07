@@ -5,6 +5,7 @@ using AgriSustain.Application.Services;
 using AgriSustain.Application.Validators;
 using AgriSustain.Domain.Entities;
 using AgriSustain.UnitTests.DuIte1;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace AgriSustain.UnitTests.Offtake;
@@ -181,6 +182,7 @@ public sealed class OfftakeProposalTests
         Assert.Equal("PendingApproval", contract.Status);
         var version = Assert.Single(contract.ContractVersions);
         Assert.Equal(1, version.VersionNo);
+        Assert.Equal(version.CreatedAt.AddDays(7), version.ResponseDueAtUtc);
         var signature = Assert.Single(version.ContractSignatures);
         Assert.Equal("Confirmed", signature.ConfirmationStatus);
         Assert.Equal("WholesaleBuyer", signature.PartyRole);
@@ -255,6 +257,172 @@ public sealed class OfftakeProposalTests
         Assert.Equal(new DateOnly(2026, 12, 6), OfftakeContractRules.DepositDueDate(friday, 3, new(2026, 12, 7)));
     }
 
+    // UC-WB-05: goods value is 10 x 10,000 = 100,000 VND, so the deposit must be 10,000..80,000 (10–80%).
+    [Theory]
+    [InlineData(10000, "AwaitingDeposit")]
+    [InlineData(80000, "AwaitingDeposit")]
+    public async Task BuyerUsesFarmerDepositAndTheAgreedWorkingDayLimit(int proposedDeposit, string expectedStatus)
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal() with { ReplyDays = 14, DepositDays = 1 }, default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        var version = Assert.Single(contract.ContractVersions);
+        Assert.Equal(version.CreatedAt.AddDays(14), version.ResponseDueAtUtc);
+        contract.Status = "Negotiating";
+        contract.FarmerProfile = new FarmerProfile { UserId = 7 };
+        version.FarmerProposedDeposit = proposedDeposit;
+        version.ContractSignatures.Add(new ContractSignature
+        {
+            PartyRole = "Farmer", SignedByUserId = 7, ConfirmationStatus = "Confirmed", ConfirmedAt = version.CreatedAt
+        });
+
+        var result = await service.ConfirmFarmerDepositAsync(contract.B2bcontractId, version.VersionNo, default);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(expectedStatus, contract.Status);
+        Assert.Equal(proposedDeposit, contract.DepositAmount);
+        Assert.Equal(proposedDeposit == 0 ? (DateTime?)null : new DateTime(2026, 11, 10, 17, 0, 0, DateTimeKind.Utc),
+            contract.DepositDueAtUtc);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9000)]
+    [InlineData(81000)]
+    public async Task BuyerCannotConfirmDepositOutsideTenToEightyPercent(int proposedDeposit)
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal() with { ReplyDays = 14, DepositDays = 1 }, default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        var version = Assert.Single(contract.ContractVersions);
+        contract.Status = "Negotiating";
+        contract.FarmerProfile = new FarmerProfile { UserId = 7 };
+        version.FarmerProposedDeposit = proposedDeposit;
+        version.ContractSignatures.Add(new ContractSignature
+        {
+            PartyRole = "Farmer", SignedByUserId = 7, ConfirmationStatus = "Confirmed", ConfirmedAt = version.CreatedAt
+        });
+
+        var result = await service.ConfirmFarmerDepositAsync(contract.B2bcontractId, version.VersionNo, default);
+
+        Assert.False(result.Success);
+        Assert.Equal("Negotiating", contract.Status);
+    }
+
+    [Fact]
+    [Trait("UseCase", "UC-WB-06")]
+    public async Task BuyerViolationRequiresOwnedEvidenceAndQueuesReviewWithoutTerminatingContract()
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal(), default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        contract.Status = "Active";
+        contract.FarmerProfile = new FarmerProfile { UserId = 7 };
+        var input = new OfftakeBuyerTerminationRequest("Violation", "Không giao đúng hàng đã cam kết", null, null,
+            ["other-user.pdf"]);
+
+        Assert.False((await service.RequestTerminationAsync(contract.B2bcontractId, input, store, default)).Success);
+        Assert.Empty(contract.TerminationRequests);
+        var valid = input with { Evidence = ["buyer-evidence.pdf"] };
+        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
+        Assert.Equal(409, (await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).StatusCode);
+
+        var review = Assert.Single(contract.TerminationRequests);
+        Assert.Equal("PendingReview", review.RequestStatus);
+        Assert.Equal("buyer-evidence.pdf", review.EvidenceUrl);
+        Assert.Equal("Active", contract.Status);
+        Assert.Equal(new[] { "Email", "InApp" }, store.Notices.Where(n => n.UserId == 11)
+            .Select(n => n.DeliveryChannel).Order().ToArray());
+    }
+
+    [Fact]
+    [Trait("UseCase", "UC-WB-06")]
+    public async Task BuyerCanOnlyApproveCurrentAgreementAndRefundVerifiedUnusedDepositOnce()
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal(), default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        contract.Status = "Active";
+        contract.FarmerProfile = new FarmerProfile { UserId = 7 };
+        var oldRefund = new RefundTransaction { Amount = 100, RefundStatus = "Pending" };
+        var payment = new PaymentTransaction
+        {
+            PaymentTransactionId = 20, PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded",
+            Amount = 500, PaidAt = contract.CreatedAt
+        };
+        payment.RefundTransactions.Add(oldRefund);
+        contract.PaymentTransactions.Add(payment);
+        var agreement = new ContractTerminationRequest
+        {
+            ContractTerminationRequestId = 21, RequestKind = "Agreement", RequestStatus = "Pending",
+            RequestedAt = contract.CreatedAt, RequestedByUserId = 7, Reason = "Hai bên thống nhất dừng hợp đồng",
+            SettlementAmount = 401
+        };
+        contract.TerminationRequests.Add(agreement);
+        var decision = new OfftakeTerminationDecision(true, null, 21);
+
+        Assert.Equal(409, (await service.DecideTerminationAsync(contract.B2bcontractId, decision, default)).StatusCode);
+        agreement.SettlementAmount = 400;
+        Assert.Equal(409, (await service.DecideTerminationAsync(contract.B2bcontractId, decision with { RequestId = 20 }, default)).StatusCode);
+        Assert.True((await service.DecideTerminationAsync(contract.B2bcontractId, decision, default)).Success);
+        Assert.Equal(409, (await service.DecideTerminationAsync(contract.B2bcontractId, decision, default)).StatusCode);
+
+        Assert.Equal("Terminated", contract.Status);
+        Assert.Equal("Approved", agreement.RequestStatus);
+        var refund = Assert.Single(agreement.RefundTransactions);
+        Assert.Same(payment, refund.PaymentTransaction);
+        Assert.Equal(400, refund.Amount);
+        Assert.Equal("Pending", refund.RefundStatus);
+    }
+
+    [Theory]
+    [Trait("UseCase", "UC-WB-07")]
+    [InlineData(95, true, "Delivered", 950000)]
+    [InlineData(94, true, "PartiallyShipped", null)]
+    [InlineData(95, false, "PartiallyShipped", null)]
+    public async Task BuyerInspectionBillsAcceptedQuantityOnlyWhenTheDeliveryCanBeSettled(
+        int quantity, bool settle, string status, int? invoiceAmount)
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal() with { Quantity = 100 }, default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        contract.Status = "Active";
+        var version = Assert.Single(contract.ContractVersions);
+        version.B2bcontract = contract;
+        var milestone = Assert.Single(version.ContractMilestones);
+        Assert.Single(version.ContractLines).ContractLineId = 40;
+        milestone.ContractLineId = 40;
+        milestone.DeliveredQuantity = quantity;
+        var shipment = new Shipment
+        {
+            ShipmentId = 30, ShipmentStatus = "InTransit", ShippedAt = contract.CreatedAt,
+            ContractMilestone = milestone, SellerOrder = new SellerOrder { Order = new Order() }
+        };
+        shipment.ShipmentItems.Add(new ShipmentItem
+        {
+            ShipmentItemId = 31, ShippedQuantity = quantity, ReconciliationStatus = "Pending",
+            OrderItemBatchAllocation = new OrderItemBatchAllocation
+            {
+                OrderItem = new OrderItem { ContractLineId = milestone.ContractLineId, UnitPriceSnapshot = 10000 }
+            }
+        });
+        milestone.Shipments.Add(shipment);
+        store.Shipment = shipment;
+
+        var result = await service.InspectAsync(contract.B2bcontractId, shipment.ShipmentId,
+            new OfftakeInspectionRequest([new(31, quantity, quantity, "A")], null, null, settle), store, default);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(quantity, milestone.AcceptedQuantity);
+        Assert.Equal(status, milestone.FulfillmentStatus);
+        Assert.Equal((decimal?)invoiceAmount, milestone.Invoices.SingleOrDefault()?.TotalAmount);
+    }
+
     private static OfftakeProposalRequest Proposal() => new(
         Guid.NewGuid(), 1, 2, 10, 10000, new DateOnly(2026, 11, 9),
         new DateOnly(2026, 12, 30), new DateOnly(2026, 12, 25),
@@ -263,7 +431,7 @@ public sealed class OfftakeProposalTests
 }
 
 internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
-    ITransaction, IPersistenceErrorClassifier, IActorContext
+    ITransaction, IPersistenceErrorClassifier, IActorContext, IFarmerComplaintFiles
 {
     public B2bcontract? Contract { get; private set; }
     public int Commits { get; private set; }
@@ -274,6 +442,7 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public Exception? SaveConflict { get; init; }
     public OfftakeTrackingPage TrackingPage { get; init; } = new([], 0, 1, 10, []);
     public OfftakeTrackingDetail? TrackingDetail { get; init; }
+    public Shipment? Shipment { get; set; }
     public (long UserId, bool Orders, OfftakeTrackingQuery Query)? TrackCall { get; private set; }
     public (long UserId, bool Orders, long Id)? DetailCall { get; private set; }
 
@@ -325,12 +494,16 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
         Task.FromResult(false);
 
     public Task<Shipment?> FindShipmentForInspectionAsync(long buyerId, long contractId, long shipmentId,
-        CancellationToken ct) => throw new NotSupportedException();
+        CancellationToken ct) => Task.FromResult(Shipment?.ShipmentId == shipmentId ? Shipment : null);
     public Task<DisputeEvidence?> FindContractEvidenceAsync(long buyerUserId, long contractId, long evidenceId,
         CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<OfftakeDiscrepancyReply>> DiscrepancyRepliesAsync(long contractId, long ticketId,
         CancellationToken ct) => throw new NotSupportedException();
-    public Task<IReadOnlyList<long>> OfftakeReviewersAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<long>> OfftakeReviewersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<long>>([11]);
+    public Task<bool> IsValidOwnedAsync(long actor, string url, CancellationToken ct) =>
+        Task.FromResult(actor == UserId && url == "buyer-evidence.pdf");
+    public Task<string> SaveAsync(long actor, IFormFile file, CancellationToken ct) => throw new NotSupportedException();
+    public string? Resolve(long actor, string url) => throw new NotSupportedException();
 
     public Task<long> FarmerUserIdAsync(long farmerId, CancellationToken ct) =>
         Task.FromResult(7L);

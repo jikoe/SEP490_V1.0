@@ -375,6 +375,15 @@
       try { return JSON.parse(sessionStorage.getItem(key) || 'null'); } catch { return null; }
     }
 
+    /** Why a voucher cannot be picked, from the server's ineligibleReason (GBR-17 / BR-PV-03). */
+    function voucherIneligibleText(voucher) {
+      switch (voucher.ineligibleReason) {
+        case 'USAGE_LIMIT': return 'Bạn đã dùng hết lượt của voucher này';
+        case 'MIN_ORDER': return 'Chưa đủ giá trị đơn tối thiểu';
+        default: return 'Voucher chưa áp dụng được cho đơn này';
+      }
+    }
+
     function voucherTitle(voucher) {
       return voucher.discountType === 'Percentage'
         ? `Giảm ${voucher.discountValue}%${voucher.maxDiscountAmount ? ` tối đa ${Utils.formatVND(voucher.maxDiscountAmount)}` : ''}`
@@ -410,6 +419,9 @@
       quoteError: null,
       quoting: false,
       feeCache: { area: '', fees: {} },
+      // BR-RP-01..03: the most points the order accepts, per voucher code, as the server quoted it (quote.maxPoints).
+      maxPointsByVoucher: {},
+      fillMaxPointsAfterQuote: false,
       order: null,
       placeError: null,
       loadError: '',
@@ -892,7 +904,7 @@
               <span>${Utils.escapeHtml(voucherTitle(v))}</span>
             </span>
             <small>${minOrder}${farmText}${expiry}</small>
-            ${!v.eligible ? '<small class="co-hint-error">Chưa đủ giá trị đơn tối thiểu</small>' : ''}
+            ${!v.eligible ? `<small class="co-hint-error">${voucherIneligibleText(v)}</small>` : ''}
           </button>
         `;
       }).join('');
@@ -902,16 +914,33 @@
 
     function handlePointsChange(val) {
       const maxPts = state.context?.availablePoints || 0;
+      state.fillMaxPointsAfterQuote = false;
       let pts = Math.max(0, Math.floor(Number(val) || 0));
       if (pts > maxPts) pts = maxPts;
       state.form.points = pts;
       triggerQuoteDebounced();
     }
 
+    function setPoints(pts) {
+      state.form.points = pts;
+      document.getElementById('points-input').value = pts;
+    }
+
+    // "Dùng hết" fills the most points this order accepts (balance and the 50% cap after the voucher),
+    // not the whole balance, so it never triggers MSG-CO-03 by itself.
     function useAllPoints() {
-      const maxPts = state.context?.availablePoints || 0;
-      state.form.points = maxPts;
-      document.getElementById('points-input').value = maxPts;
+      const balance = state.context?.availablePoints || 0;
+      const known = state.maxPointsByVoucher[state.form.voucherCode || ''];
+      if (known != null) {
+        state.fillMaxPointsAfterQuote = false;
+        setPoints(Math.min(balance, known));
+      } else if (isQuoteReady()) {
+        // No quote for this voucher yet: quote with 0 points first, then fill the maximum it returns.
+        state.fillMaxPointsAfterQuote = true;
+        setPoints(0);
+      } else {
+        setPoints(balance);
+      }
       triggerQuoteDebounced();
     }
 
@@ -988,6 +1017,19 @@
               state.feeCache = { area: areaKey, fees: {} };
             }
             state.feeCache.fees[body.deliveryMethod] = res.data.deliveryFee;
+
+            if (res.data.maxPoints != null) {
+              state.maxPointsByVoucher[body.voucherCode || ''] = res.data.maxPoints;
+              if (state.fillMaxPointsAfterQuote && state.quotedFor === getFormKey()) {
+                state.fillMaxPointsAfterQuote = false;
+                const max = Math.min(state.context?.availablePoints || 0, res.data.maxPoints);
+                if (max > 0) {
+                  setPoints(max);
+                  // after the finally block below has rendered this quote
+                  setTimeout(triggerQuoteDebounced, 0);
+                }
+              }
+            }
           } else {
             state.quote = null;
             state.quotedFor = formKey;

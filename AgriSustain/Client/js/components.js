@@ -116,7 +116,7 @@ const ROLE_CONFIGS = {
     navItems: [
       { key: 'support-dash', label: 'Trung tâm hỗ trợ', icon: '📊', path: 'CustomerSupport/dashboard.html' },
       { key: 'support-complaints', label: 'Xử lý khiếu nại', icon: '⚖️', path: 'CustomerSupport/complaints.html' },
-      { key: 'support-offtake', label: 'Xét chấm dứt hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-termination.html' },
+      { key: 'support-offtake', label: 'Khiếu nại giao hàng hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-delivery-disputes.html' },
     ],
   },
   promotion_staff: {
@@ -147,6 +147,7 @@ const ROLE_CONFIGS = {
       { key: 'finance-payouts', label: 'Chi trả cho nông dân', icon: '💸', path: 'FinanceStaff/farmer-payouts.html' },
       { key: 'finance-rejected-refunds', label: 'Hoàn tiền đơn bị từ chối', icon: '↩', path: 'FinanceStaff/rejected-order-refunds.html' },
       { key: 'finance-refunds', label: 'Xử lý hoàn tiền', icon: '🔄', path: 'FinanceStaff/refunds.html' },
+      { key: 'finance-offtake-refunds', label: 'Hoàn cọc bao tiêu', icon: '↩', path: 'FinanceStaff/offtake-deposit-refunds.html' },
       { key: 'finance-contracts', label: 'Thanh toán hợp đồng B2B', icon: '📑', path: 'FinanceStaff/contract-payments.html' },
       { key: 'finance-fees', label: 'Phí nền tảng', icon: '%', path: 'FinanceStaff/fees.html' },
     ],
