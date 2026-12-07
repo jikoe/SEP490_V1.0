@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đơn đặt trước - AgriSustain</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/account.css">
+  <style>
+    .po-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .po-tabs button { border:1px solid #d5e0d8; background:#fff; color:#2d4a3a; border-radius:999px; padding:7px 14px; font-size:13px; cursor:pointer; }
+    .po-tabs button.active { background:#1e6546; border-color:#1e6546; color:#fff; }
+    .po-tabs b { font-weight:700; margin-left:4px; }
+    .po-toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:16px; }
+    .po-toolbar .field { min-width:220px; margin-bottom:0; }
+    .po-badge { border-radius:999px; padding:4px 10px; font-weight:600; font-size:12px; white-space:nowrap; }
+    .po-table { width:100%; min-width:980px; }
+    .po-table th, .po-table td { vertical-align:middle; padding:12px 10px; }
+    .po-table .nw { white-space:nowrap; }
+    .po-table .po-wide { min-width:220px; max-width:300px; }
+    .po-table .po-wide .acc-hint { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .po-link { display:inline-block; white-space:nowrap; border:1px solid #1e6546; color:#1e6546; border-radius:8px; padding:6px 12px; font-size:13px; font-weight:600; text-decoration:none; }
+    .po-link:hover { background:#1e6546; color:#fff; }
+    .po-flow { background:#f4f9f4; border:1px solid #d5e6d6; border-radius:10px; padding:10px 14px; font-size:13px; margin-bottom:16px; color:#2d4a3a; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <div class="workspace">
+      <header id="app-header"></header>
+      <main>
+        <div style="padding:24px 32px; max-width:1240px; margin:0 auto;">
+          <!-- UC-FAR-05 Manage Pre-Order Campaign: pre-orders of every campaign in one list -->
+          <div style="margin-bottom:18px;">
+            <p style="color:#1e6546; font-size:11px; font-weight:700; margin:0;">⏳ ĐẶT TRƯỚC THEO MÙA VỤ</p>
+            <h1 style="color:#1c2e24; margin:6px 0; font-size:30px;">Đơn đặt trước</h1>
+            <p class="muted" style="margin:0;">Tất cả đơn khách đặt trước ở các chiến dịch của nông trại.</p>
+          </div>
+          <div class="po-flow">Chờ thanh toán → <strong>Chờ thu hoạch</strong> (khách đã trả tiền) → khi có lô thu hoạch, bấm <em>Phân bổ hàng</em> ở <a href="preorder-campaigns.html">Chiến dịch đặt trước</a> → đơn sang <strong>Đang xử lý</strong> và xử lý tiếp ở <a href="orders.html">Xử lý đơn hàng</a>.</div>
+          <div id="page-notice" class="notice error" style="display:none;"></div>
+
+          <div class="po-tabs" id="group-tabs"></div>
+          <form class="po-toolbar" id="filter-form">
+            <label class="field"><span>Từ khóa</span><input name="keyword" maxlength="255" placeholder="Mã đơn, khách hàng, sản phẩm"></label>
+            <label class="field"><span>Chiến dịch</span><select name="campaignId"><option value="">Tất cả chiến dịch</option></select></label>
+            <button type="submit" class="acc-btn">Tìm kiếm</button>
+          </form>
+
+          <div class="acc-card" id="order-list" style="padding:0; overflow:hidden;"><p class="muted" style="padding:20px;">Đang tải…</p></div>
+          <div id="pager" style="display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:12px;"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/components.js"></script>
+  <script src="../js/farmer-preorders.js"></script>
+</body>
+</html>

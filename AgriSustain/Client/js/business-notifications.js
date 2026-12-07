@@ -43,6 +43,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         link.textContent = "Xem hồ sơ DSP-" + item.deliveryDisputeId;
         card.append(" ", link);
       }
+      // UC-RC-09: pre-order notices (e.g. a "deliver later" proposal) open the order in "Đơn đặt trước".
+      if (item.relatedRecordType === "PreOrder" && item.relatedRecordId > 0) {
+        // A button like "Đánh dấu đã đọc" beside it, same style and spacing.
+        const open = document.createElement("button");
+        open.type = "button";
+        open.textContent = "Xem đơn";
+        open.style.marginRight = "8px";
+        open.onclick = () => {
+          window.location.href = "../RetailCustomer/my-preorders.html?orderId=" + encodeURIComponent(item.relatedRecordId);
+        };
+        card.append(open);
+      }
       if (!item.isRead) {
         const button = document.createElement("button");
         button.textContent = "Đánh dấu đã đọc";

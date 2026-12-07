@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using AgriSustain.Application.Services;
 using AgriSustain.Application.Services.B2B;
 using AgriSustain.Application.Services.Finance;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 using AgriSustain.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -189,7 +190,9 @@ public sealed class BankTransferReconciler(
             && (paymentId.HasValue ? p.PaymentTransactionId == paymentId : p.RequestKey == "ORDER-" + order.OrderCode));
         var outcome = order is null || order.OrderStatus is not ("PendingPayment" or "Pending")
             || order.PaymentTransactions.Any(p => FinancePaymentRules.Captured.Contains(p.PaymentStatus))
-            || order.ReservationExpiresAt < paidAt || paidAt.AddSeconds(1) < order.OrderDate
+            // The bank stamps transfers to the minute, so a transfer made right after checkout can look older than the
+            // order. The unique order code in the content and the exact amount identify the order; time only caps expiry.
+            || order.ReservationExpiresAt < paidAt
             || paymentId.HasValue && payment == null
             || payment != null && !FinancePaymentRules.MatchesReference(transfer.ReferenceTexts,
                 FinancePaymentRules.OrderReference(order.OrderCode))
@@ -220,8 +223,15 @@ public sealed class BankTransferReconciler(
         IReadOnlyList<long> appliedVouchers = [];
         if (outcome == BankTransferOutcome.Success)
         {
-            ConfirmOrder(order!, transfer, now);
-            await KeepPaidHoldsAsync(order!, cancellationToken);
+            if (order!.IsPreOrder)
+            {
+                await ConfirmPreOrderAsync(order, transfer, now, cancellationToken);
+            }
+            else
+            {
+                ConfirmOrder(order, transfer, now);
+                await KeepPaidReservationsAsync(order, cancellationToken);
+            }
             appliedVouchers = await ApplyVoucherUsesAsync(order!, now, cancellationToken);
         }
 
@@ -260,20 +270,18 @@ public sealed class BankTransferReconciler(
     }
 
     /// <summary>
-    /// GBR-16: the 15-minute hold only covers the payment wait. Once the order is paid its batch allocations are
-    /// kept until the farmer ships or rejects the order, so the hold expiry is cleared. Otherwise the farmer cannot
-    /// confirm, mark ready or ship after the 15 minutes (FulfillmentRules.AllocationsValid), and the held stock
-    /// stops being counted as held on the farmer's batch screens.
+    /// The batch quantity held at checkout expired with the 15-minute payment window. Once paid it belongs to the
+    /// order, so the hold no longer expires; otherwise the farm could not confirm the order after that window.
     /// </summary>
-    private async Task KeepPaidHoldsAsync(Order order, CancellationToken cancellationToken)
+    private async Task KeepPaidReservationsAsync(Order order, CancellationToken cancellationToken)
     {
-        var holds = await db.OrderItemBatchAllocations
-            .Where(a => a.OrderItem.SellerOrder.OrderId == order.OrderId
-                && a.AllocationStatus == "Reserved" && a.ExpiresAt != null)
+        var allocations = await db.OrderItemBatchAllocations
+            .Where(x => x.OrderItem.SellerOrder.OrderId == order.OrderId && x.AllocationStatus == "Reserved"
+                && x.ExpiresAt != null)
             .ToListAsync(cancellationToken);
-        foreach (var hold in holds)
+        foreach (var allocation in allocations)
         {
-            hold.ExpiresAt = null;
+            allocation.ExpiresAt = null;
         }
     }
 
@@ -304,6 +312,47 @@ public sealed class BankTransferReconciler(
             RelatedRecordType = "Order",
             RelatedRecordId = order.OrderId
         });
+    }
+
+    /// <summary>
+    /// UC-RC-09 Step 10: a paid pre-order waits for the harvest (Awaiting Harvest) instead of going to the Farmer; its
+    /// reservation becomes Confirmed and the quantity is counted as committed in the campaign. MSG208 is sent
+    /// in-system and by email.
+    /// </summary>
+    private async Task ConfirmPreOrderAsync(Order order, BankTransfer transfer, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var reservations = await db.PreOrderReservations.Include(r => r.PreOrderCampaign)
+            .Where(r => r.OrderItem.SellerOrder.OrderId == order.OrderId
+                && (r.ReservationStatus == PreOrderRules.Reserved || r.ReservationStatus == "Pending"))
+            .ToListAsync(cancellationToken);
+        foreach (var reservation in reservations)
+        {
+            reservation.ReservationStatus = PreOrderRules.Confirmed;
+            reservation.PreOrderCampaign.CommittedYield += reservation.Quantity;
+        }
+        order.OrderStatus = PreOrderRules.AwaitingHarvest;
+        foreach (var sellerOrder in order.SellerOrders)
+        {
+            sellerOrder.OrderStatusHistories.Add(new OrderStatusHistory
+            {
+                OldStatus = sellerOrder.Status,
+                NewStatus = PreOrderRules.AwaitingHarvest,
+                OccurredAt = now,
+                Reason = $"Thanh toán đặt trước thành công qua {transfer.Gateway}, chờ thu hoạch"
+            });
+            sellerOrder.Status = PreOrderRules.AwaitingHarvest;
+        }
+        var campaign = reservations.Select(r => r.PreOrderCampaign).FirstOrDefault();
+        var window = campaign?.DeliveryFrom is DateOnly from && campaign.DeliveryTo is DateOnly to
+            ? $"{from:dd/MM/yyyy} - {to:dd/MM/yyyy}" : "theo chiến dịch";
+        var content = $"MSG208: Đơn đặt trước {order.OrderCode} đã được xác nhận ({transfer.Amount:N0} đ qua {transfer.Gateway}). "
+            + $"Dự kiến giao {window}.";
+        foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đặt trước thành công", content,
+                     "Order", order.OrderId, now, $"preorder-paid:{order.OrderId}"))
+        {
+            db.Notifications.Add(notice);
+        }
     }
 
     private async Task<Order?> FindOrderAsync(BankTransfer transfer, CancellationToken cancellationToken)

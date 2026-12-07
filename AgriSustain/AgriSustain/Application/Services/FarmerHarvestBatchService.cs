@@ -13,7 +13,8 @@ public sealed class FarmerHarvestBatchService(
     IFarmerEvidenceStorage storage,
     FarmerTraceabilityLabelService labels,
     TimeProvider clock,
-    IConfiguration config
+    IConfiguration config,
+    AgriSustain.Application.Services.PreOrders.PreOrderStockHold? preOrderHold = null
 ) : FarmerManagementService(repo, unit)
 {
     public Task<FeatureResult<FarmOptions>> OptionsAsync(long actor, CancellationToken ct) =>
@@ -100,6 +101,8 @@ public sealed class FarmerHarvestBatchService(
                 rules.ReconcileStock(batch);
                 var balance = rules.Balance(batch);
                 batch.CalculateAvailable(balance.Adjustment, balance.Held, balance.Shipped);
+                // UC-FAR-05: a season with a pre-order campaign keeps its harvest for the pre-orders first.
+                var preOrderCampaign = preOrderHold is null ? null : await preOrderHold.HoldAsync(batch, ct);
                 repo.Add(batch);
                 // Flush obtains the identity; the outer write transaction still owns the complete operation.
                 await repo.SaveBatchAsync(Unit, ct);
@@ -125,7 +128,12 @@ public sealed class FarmerHarvestBatchService(
                     input
                 );
                 await Unit.FlushAsync(ct);
-                return (await Map(batch, ct)) with { Message = FarmManagementMessages.MSG135 };
+                return (await Map(batch, ct)) with
+                {
+                    Message = FarmManagementMessages.MSG135 + (preOrderCampaign is null ? ""
+                        : $" Lô được giữ cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
+                          + "và chưa bán trên sàn cho đến khi bạn mở bán thường."),
+                };
             },
             ct
         );

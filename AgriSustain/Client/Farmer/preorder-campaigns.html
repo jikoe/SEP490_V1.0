@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chiến dịch đặt trước - AgriSustain</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/account.css">
+  <style>
+    .po-toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:16px; }
+    .po-toolbar .field { min-width:180px; }
+    .po-badge { border-radius:999px; padding:4px 10px; font-weight:600; font-size:12px; white-space:nowrap; }
+    .po-progress { height:6px; background:#e3e8e2; border-radius:999px; overflow:hidden; margin-top:4px; }
+    .po-progress span { display:block; height:100%; background:#1e6546; }
+    .po-actions { display:flex; gap:6px; flex-wrap:wrap; }
+    .po-actions button { font-size:12px; padding:4px 10px; }
+    dialog.po-dialog { border:none; border-radius:14px; padding:0; width:min(760px, 94vw); box-shadow:0 20px 60px rgba(0,0,0,.25); }
+    dialog.po-dialog::backdrop { background:rgba(15,30,20,.45); }
+    .po-dialog header { padding:18px 22px; border-bottom:1px solid #e3e8e2; display:flex; justify-content:space-between; align-items:center; }
+    .po-dialog header h2 { margin:0; font-size:19px; }
+    .po-dialog .po-body { padding:18px 22px; max-height:70vh; overflow:auto; }
+    .po-dialog footer { padding:14px 22px; border-top:1px solid #e3e8e2; display:flex; justify-content:flex-end; gap:10px; }
+    .po-capacity { background:#f4f9f4; border:1px solid #d5e6d6; border-radius:10px; padding:10px 12px; font-size:13px; margin:6px 0 14px; }
+    .acc-err { color:#b3261e; font-size:12px; min-height:14px; display:block; }
+    #campaign-dialog { width:min(940px, 96vw); }
+    .po-step .field { margin-bottom:6px; }
+    .po-suffix input:focus { outline:none; box-shadow:none; }
+    .po-suffix:focus-within { border-color:#1e6546; }
+    .po-step { border:1px solid #e3e8e2; border-radius:12px; padding:14px 16px 6px; margin-bottom:14px; }
+    .po-step h3 { margin:0 0 10px; font-size:15px; color:#1c2e24; display:flex; align-items:center; gap:8px; }
+    .po-step h3 span { width:22px; height:22px; border-radius:50%; background:#1e6546; color:#fff; font-size:12px; display:inline-flex; align-items:center; justify-content:center; }
+    .po-chips { display:flex; flex-wrap:wrap; gap:8px; margin:2px 0 10px; }
+    .po-chip { background:#eef6ef; color:#1e5a3c; border-radius:999px; padding:5px 12px; font-size:13px; }
+    .po-chip.muted { background:#f3f5f3; color:#6b7c72; }
+    .po-suffix { display:flex; align-items:center; border:1px solid #cfd8d1; border-radius:8px; overflow:hidden; background:#fff; }
+    .po-suffix input { border:none !important; flex:1; min-width:0; }
+    .po-suffix em { font-style:normal; color:#6b7c72; padding:0 10px; white-space:nowrap; font-size:13px; }
+    .po-timeline { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,.8fr) auto minmax(0,1fr) auto minmax(0,1fr); gap:6px; align-items:start; }
+    .po-timeline > i { font-style:normal; color:#9aa9a0; padding-top:30px; }
+    .po-timeline input { width:100%; min-width:0; }
+    .po-harvest { background:#fff8ec; border:1px dashed #f1c27d; border-radius:8px; padding:6px 8px; text-align:center; }
+    .po-harvest strong { display:block; color:#9a5b00; margin:4px 0 0; }
+    @media (max-width: 760px) { .po-timeline { grid-template-columns:1fr; } .po-timeline > i { display:none; } }
+    .po-preview { background:#f7f9f6; border-radius:10px; padding:10px 12px; font-size:13px; margin-bottom:10px; }
+    .po-note { background:#fff8ec; color:#9a5b00; border-radius:8px; padding:8px 12px; margin-top:0; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <div class="workspace">
+      <header id="app-header"></header>
+      <main>
+        <div style="padding:24px 32px; max-width:1240px; margin:0 auto;">
+          <!-- UC-FAR-05 Manage Pre-Order Campaign (Pre-Order Campaign Management Screen) -->
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:22px; flex-wrap:wrap;">
+            <div>
+              <p style="color:#1e6546; font-size:11px; font-weight:700; margin:0;">⏳ ĐẶT TRƯỚC THEO MÙA VỤ</p>
+              <h1 style="color:#1c2e24; margin:6px 0; font-size:30px;">Chiến dịch đặt trước</h1>
+              <p class="muted" style="margin:0;">Bán trước sản lượng của mùa vụ sắp thu hoạch. Sản lượng dự kiến không được hiển thị như hàng tồn kho.</p>
+            </div>
+            <button type="button" class="acc-btn primary" id="btn-new" style="border-radius:999px;">+ Tạo chiến dịch</button>
+          </div>
+          <div id="page-notice" class="notice error" style="display:none;"></div>
+
+          <form class="po-toolbar" id="filter-form">
+            <label class="field"><span>Từ khóa</span><input name="keyword" maxlength="255" placeholder="Tên chiến dịch hoặc sản phẩm"></label>
+            <label class="field"><span>Trạng thái</span>
+              <select name="status">
+                <option value="">Tất cả</option><option value="Draft">Nháp</option>
+                <option value="Running">Đang chạy (sắp mở, đang nhận đặt)</option>
+                <option value="Delivering">Chờ giao (đã đóng, đang giao)</option>
+                <option value="Ended">Đã kết thúc (hoàn tất, đã hủy)</option>
+              </select></label>
+            <button type="submit" class="acc-btn">Tìm kiếm</button>
+          </form>
+
+          <div class="acc-card" id="campaign-list" style="padding:0; overflow:hidden;"><p class="muted" style="padding:20px;">Đang tải…</p></div>
+          <div id="pager" style="display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:12px;"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="po-dialog" id="campaign-dialog">
+    <form id="campaign-form" novalidate>
+      <header><h2 id="campaign-title">Tạo chiến dịch đặt trước</h2><button type="button" class="text-button" data-close>✕</button></header>
+      <div class="po-body">
+        <p id="locked-hint" class="po-note" style="display:none;">Chiến dịch đang nhận đặt trước: chỉ được đổi tên, tăng tổng số nhận đặt và số tối đa mỗi khách.</p>
+
+        <section class="po-step">
+          <h3><span>1</span>Bán trước sản phẩm nào?</h3>
+          <div class="acc-grid">
+            <label class="field"><span>Sản phẩm *</span><select name="productId"></select><small class="acc-err" data-error="productId"></small></label>
+            <label class="field"><span>Mùa vụ *</span><select name="cropSeasonId"></select><small class="acc-err" data-error="cropSeasonId"></small></label>
+          </div>
+          <div class="po-chips" id="capacity-box"><span class="po-chip muted">Chọn mùa vụ để xem ngày thu hoạch và số lượng có thể bán trước.</span></div>
+        </section>
+
+        <section class="po-step">
+          <h3><span>2</span>Giá và số lượng</h3>
+          <div class="acc-grid3">
+            <label class="field"><span id="label-price">Giá đặt trước *</span>
+              <div class="po-suffix"><input name="preOrderPrice" type="number" min="1" step="1" placeholder="vd 100000"><em data-suffix="price">đ</em></div>
+              <small class="acc-hint" id="hint-price"></small><small class="acc-err" data-error="preOrderPrice"></small></label>
+            <label class="field"><span id="label-target">Tổng số nhận đặt *</span>
+              <div class="po-suffix"><input name="targetQuantity" type="number" min="0.001" step="0.001" placeholder="vd 200"><em data-suffix="unit"></em></div>
+              <small class="acc-hint" id="hint-target"></small><small class="acc-err" data-error="targetQuantity"></small></label>
+            <label class="field"><span id="label-max">Mỗi khách đặt tối đa *</span>
+              <div class="po-suffix"><input name="maxPerCustomer" type="number" min="0.001" step="0.001" placeholder="vd 10"><em data-suffix="unit"></em></div>
+              <small class="acc-err" data-error="maxPerCustomer"></small></label>
+          </div>
+        </section>
+
+        <section class="po-step">
+          <h3><span>3</span>Thời gian</h3>
+          <div class="po-timeline">
+            <label class="field"><span>Mở nhận đặt *</span><input name="startDate" type="date"><small class="acc-err" data-error="startDate"></small></label>
+            <i>→</i>
+            <label class="field"><span>Đóng nhận đặt *</span><input name="cutOffDate" type="date"><small class="acc-err" data-error="cutOffDate"></small></label>
+            <i>→</i>
+            <div class="field po-harvest"><span>Thu hoạch dự kiến</span><strong id="harvest-day">—</strong><small class="acc-hint">theo mùa vụ</small></div>
+            <i>→</i>
+            <label class="field"><span>Giao từ *</span><input name="deliveryFrom" type="date"><small class="acc-err" data-error="deliveryFrom"></small></label>
+            <i>→</i>
+            <label class="field"><span>Giao đến *</span><input name="deliveryTo" type="date"><small class="acc-err" data-error="deliveryTo"></small></label>
+          </div>
+          <p class="acc-hint" style="margin:4px 0 0;">Chọn mùa vụ là hệ thống gợi ý sẵn ngày, bạn có thể sửa. Khách thanh toán 100% khi đặt.</p>
+        </section>
+
+        <section class="po-step">
+          <h3><span>4</span>Tên chiến dịch</h3>
+          <label class="field"><span>Tên hiển thị cho khách *</span><input name="campaignName" maxlength="255" placeholder="vd Dâu tây Tết 2027"><small class="acc-err" data-error="campaignName"></small></label>
+          <div class="po-preview" id="po-preview"></div>
+        </section>
+      </div>
+      <footer>
+        <button type="button" class="acc-btn" data-close>Hủy</button>
+        <button type="submit" class="acc-btn" value="draft" id="btn-draft">Lưu nháp</button>
+        <button type="submit" class="acc-btn primary" value="open" id="btn-open">Mở chiến dịch</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="po-dialog" id="action-dialog">
+    <form id="action-form" novalidate>
+      <header><h2 id="action-title"></h2><button type="button" class="text-button" data-close>✕</button></header>
+      <div class="po-body" id="action-body"></div>
+      <footer><label id="last-harvest-box" style="display:none; margin-right:auto; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="last-harvest-check"> Đây là lô thu hoạch cuối của mùa vụ</label><button type="button" class="acc-btn" data-close>Quay lại</button><button type="submit" class="acc-btn primary" id="action-submit">Xác nhận</button></footer>
+    </form>
+  </dialog>
+
+  <dialog class="po-dialog" id="confirm-dialog" style="width:min(520px, 92vw);">
+    <header><h2 id="confirm-title">Xác nhận</h2><button type="button" class="text-button" data-confirm="no">✕</button></header>
+    <div class="po-body" id="confirm-body"></div>
+    <footer><button type="button" class="acc-btn" data-confirm="no">Quay lại</button><button type="button" class="acc-btn primary" id="confirm-ok" data-confirm="yes">Đồng ý</button></footer>
+  </dialog>
+
+  <dialog class="po-dialog" id="detail-dialog">
+    <header><h2 id="detail-title"></h2><button type="button" class="text-button" data-close>✕</button></header>
+    <div class="po-body" id="detail-body"></div>
+  </dialog>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/components.js"></script>
+  <script src="../js/farmer-preorder-campaigns.js"></script>
+</body>
+</html>

@@ -174,13 +174,16 @@ public sealed class CheckoutRepository(AgriSustainContext context) : ICheckoutRe
     public async Task<IReadOnlyList<Order>> ExpiredOrdersAsync(DateTimeOffset now, int limit,
         CancellationToken cancellationToken)
     {
-        return await context.Orders.Where(x => x.OrderType == "Retail"
+        // UC-RC-09: an unpaid pre-order (OrderType PreOrder) expires the same way and releases its campaign hold.
+        return await context.Orders.Where(x => (x.OrderType == "Retail" || x.OrderType == "PreOrder")
             && x.RetailQuoteId != null && x.OrderStatus == "PendingPayment"
             && x.ReservationExpiresAt <= now.UtcDateTime)
             .OrderBy(x => x.OrderId).Take(limit)
             .Include(x => x.PaymentTransactions)
             .Include(x => x.SellerOrders).ThenInclude(x => x.OrderItems)
                 .ThenInclude(x => x.OrderItemBatchAllocations).ThenInclude(x => x.HarvestBatch)
+            .Include(x => x.SellerOrders).ThenInclude(x => x.OrderItems)
+                .ThenInclude(x => x.PreOrderReservation)
             .Include(x => x.VoucherRedemptions).Include(x => x.RewardPointEntries)
             .ToListAsync(cancellationToken);
     }

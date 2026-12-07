@@ -49,6 +49,8 @@ const ROLE_CONFIGS = {
       { key: 'farmer-batches', label: 'Quản lý lô thu hoạch', icon: '▦', path: 'Farmer/harvest-batches.html' },
       { key: 'farmer-products', label: 'Quản lý sản phẩm', icon: '🌾', path: 'Farmer/products.html' },
       { key: 'farmer-orders', label: 'Xử lý đơn hàng', icon: '📦', path: 'Farmer/orders.html' },
+      { key: 'farmer-preorders', label: 'Chiến dịch đặt trước', icon: '⏳', path: 'Farmer/preorder-campaigns.html' },
+      { key: 'farmer-preorder-orders', label: 'Đơn đặt trước', icon: '🧾', path: 'Farmer/preorders.html' },
       { key: 'farmer-contracts', label: 'Hợp đồng bao tiêu', icon: '📑', path: 'Farmer/offtake-contracts.html' },
       { key: 'farmer-complaints', label: 'Phản hồi khiếu nại', icon: '⚖️', path: 'Farmer/complaints.html' },
       { key: 'farmer-revenue', label: 'Doanh thu và dòng tiền', icon: '📊', path: 'Farmer/revenue.html' },
@@ -85,6 +87,7 @@ const ROLE_CONFIGS = {
       { key: 'retail-dash', label: 'Trang chủ mua sắm', icon: '🏠', path: 'RetailCustomer/index.html' },
       { key: 'cart', label: 'Giỏ hàng', icon: '🛒', path: 'RetailCustomer/cart.html' },
       { key: 'retail-orders', label: 'Đơn hàng của tôi', icon: '📦', path: 'RetailCustomer/orders.html' },
+      { key: 'retail-preorders', label: 'Đơn đặt trước', icon: '⏳', path: 'RetailCustomer/my-preorders.html' },
       { key: 'retail-refunds', label: 'Hoàn tiền', icon: '↩', path: 'RetailCustomer/refunds.html' },
       { key: 'retail-trace', label: 'Tra cứu nguồn gốc', icon: '🔎', path: 'Guest/trace.html' },
       { key: 'retail-profile', label: 'Hồ sơ cá nhân', icon: '👤', path: 'RetailCustomer/profile.html' },
@@ -243,7 +246,7 @@ const Components = {
       : config.navItems;
     const navButtons = businessNavigation.map(item => {
       const fullLink = `${root}${item.path}`;
-      const isSelected = currentPath.endsWith(item.path.split('/').pop().toLowerCase())
+      const isSelected = currentPath.endsWith('/' + item.path.split('/').pop().toLowerCase())
         || (item.path.includes('dashboard.html') && currentPath.includes('kyc.html'))
         || (item.key === 'wholesale-contracts'
           && ['/offtake-proposal.html', '/offtake-termination.html'].some(path => currentPath.endsWith(path)))
@@ -318,7 +321,7 @@ const Components = {
     const navButtons = businessNavigation.map(item => {
         const fullLink = `${root}${item.path}`;
         const itemFilename = item.path.split('/').pop().toLowerCase();
-        const isSelected = currentPath.endsWith(itemFilename)
+        const isSelected = currentPath.endsWith('/' + itemFilename)
           || (itemFilename === 'cart.html' && currentPath.endsWith('checkout.html'));
 
         return `

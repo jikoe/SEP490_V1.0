@@ -15,6 +15,30 @@ public partial class AgriSustainContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        // UC-FAR-05 / UC-RC-09 retail pre-order terms (20261204-retail-preorder.sql).
+        modelBuilder.Entity<PreOrderCampaign>(entity =>
+        {
+            entity.Property(x => x.DeliveryFrom).HasColumnType("date");
+            entity.Property(x => x.DeliveryTo).HasColumnType("date");
+            entity.Property(x => x.MaxPerCustomer).HasColumnType("decimal(18, 3)");
+            entity.Property(x => x.RescheduleReason).HasMaxLength(500);
+            entity.Property(x => x.CancelReason).HasMaxLength(500);
+        });
+        // UC-FAR-05 harvest kept for pre-orders until released (20261206-preorder-stock-hold.sql).
+        modelBuilder.Entity<HarvestBatch>().Property(x => x.PreOrderHeldQuantity).HasColumnType("decimal(18, 3)");
+        // UC-FAR-05 / UC-RC-09 "deliver later" proposal (20261206-preorder-wait-proposal.sql).
+        modelBuilder.Entity<PreOrderReservation>(entity =>
+        {
+            entity.Property(x => x.ProposedQuantity).HasColumnType("decimal(18, 3)");
+            entity.Property(x => x.ProposalNote).HasMaxLength(500);
+            entity.Property(x => x.ProposalDecision).HasMaxLength(20);
+        });
+        // UC-RC-04 retail customer cancellation (20261205-retail-order-cancel.sql).
+        modelBuilder.Entity<SellerOrder>(entity =>
+        {
+            entity.Property(x => x.CancelRequestStatus).HasMaxLength(20);
+            entity.Property(x => x.CancelRequestReason).HasMaxLength(500);
+        });
         modelBuilder.Entity<B2bcontract>().Property(x => x.Status).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CurrentVersionNo).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CancellationReason).HasMaxLength(50);

@@ -34,7 +34,10 @@ public sealed record SellerOrderGroupDto(
     string SellerOrderCode,
     string Status,
     decimal FinalAmount,
-    IReadOnlyList<OrderItemDetailDto> Items);
+    IReadOnlyList<OrderItemDetailDto> Items,
+    string? CancelMode = null,
+    string? CancelRequestStatus = null,
+    string? CancelRequestReason = null);
 
 public sealed record OrderItemDetailDto(
     long OrderItemId,

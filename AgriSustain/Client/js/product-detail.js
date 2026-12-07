@@ -1,4 +1,4 @@
-import { request, localTime } from './page-ui.js';
+import { request, localTime, cleanMessage } from './page-ui.js';
 import { esc, icon, productImage, price, rating, bindImageFallback, addProduct, isWholesaleBuyer } from './marketplace-ui.js';
 import { renderMarketplaceHeader } from './marketplace-header.js';
 
@@ -138,11 +138,35 @@ function render() {
     } catch (error) { if (error.name !== 'AbortError') document.getElementById('detail-share-message').textContent = `Liên kết sản phẩm: ${location.href}`; }
   });
 }
+// UC-MKT-02 Step 7 / UC-RC-09: an out-of-stock product with a pre-order campaign shows MSG205 and a Pre-order action.
+async function renderPreOrder() {
+  const { product } = detail;
+  if (isWholesaleBuyer() || Number(product.availableQuantity) >= 1) return;
+  let campaign;
+  try { campaign = await request(`/preorders/products/${product.id}/campaign`); } catch { return; }
+  if (!campaign || !campaign.campaignId) return;
+  const role = Auth.isAuthenticated() ? Auth.getUserRole() : null;
+  const box = document.createElement('section');
+  box.className = 'mkt-preorder';
+  box.style.cssText = 'margin-top:12px; border:1px solid #f1c27d; background:#fff8ec; border-radius:10px; padding:14px;';
+  const date = value => value ? value.split('-').reverse().join('/') : '—';
+  const button = 'class="mkt-primary" style="display:flex; width:100%; min-height:44px; margin-top:12px; padding:10px 16px; border-radius:7px; font-size:15px; text-decoration:none;"';
+  let action = '';
+  if (campaign.canPreOrder && !role) action = `<a ${button} href="../Guest/login.html">${icon('cart')}Đăng nhập để đặt trước</a>`;
+  else if (campaign.canPreOrder && role === 'RetailCustomer') action = `<a ${button} href="preorder.html?campaignId=${campaign.campaignId}">${icon('cart')}Đặt trước ngay · ${Utils.formatVND(campaign.preOrderPrice)}/${esc(campaign.unit)}</a>`;
+  else if (campaign.canPreOrder) action = '<p class="muted" style="margin:8px 0 0;">Chỉ tài khoản khách hàng bán lẻ được đặt trước.</p>';
+  box.innerHTML = `<strong style="color:#9a5b00;">⏳ ${esc(cleanMessage(campaign.badge))}</strong>
+    <p style="margin:6px 0 0;">Giá đặt trước <strong>${Utils.formatVND(campaign.preOrderPrice)}</strong> / ${esc(campaign.unit)} · Còn nhận ${Number(campaign.remainingQuantity).toLocaleString('vi-VN')} ${esc(campaign.unit)}${campaign.maxPerCustomer != null ? ` · Tối đa ${Number(campaign.maxPerCustomer).toLocaleString('vi-VN')} ${esc(campaign.unit)}/khách` : ''}</p>
+    <p style="margin:4px 0 0;" class="muted">Mùa vụ: ${esc(campaign.seasonName)} · Giao dự kiến ${date(campaign.deliveryFrom)} – ${date(campaign.deliveryTo)}</p>
+    ${campaign.message ? `<p style="margin:8px 0 0; color:#9a3412;">${esc(cleanMessage(campaign.message))}</p>` : ''}${action}`;
+  document.getElementById('detail-buy')?.after(box);
+}
 async function load() {
   try {
     if (!/^\d+$/.test(id || '')) throw new Error('Vui lòng chọn sản phẩm trong danh sách.');
     detail = await request(`/marketplace/products/${id}`);
     render();
+    renderPreOrder();
   } catch (error) {
     container.innerHTML = `<div class="mkt-state" role="alert"><h1>Sản phẩm không khả dụng</h1><p>${esc(error.message)}</p><a href="index.html">Quay lại danh sách</a><button id="detail-retry" type="button">Thử lại</button></div>`;
     document.getElementById('detail-retry').onclick = load;

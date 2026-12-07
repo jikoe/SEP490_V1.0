@@ -235,7 +235,7 @@ public sealed class FarmerCropSeasonService(
                 // Stop accepting new purchases from this cancelled production plan, retain paid obligations.
                 foreach (
                     var campaign in s.PreOrderCampaigns.Where(x =>
-                        x.Status is "Active" or "Open" or "Scheduled"
+                        x.Status is "Active" or "Open" or "Scheduled" or "Upcoming"
                     )
                 )
                     campaign.Status = "Closed";
