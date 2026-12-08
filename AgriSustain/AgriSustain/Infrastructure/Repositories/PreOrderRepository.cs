@@ -32,22 +32,68 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        // Same filter as FarmerOfftakeContractRepository "others": the current version of a contract the Farmer
-        // confirmed or that is running, and not closed in any way.
+        // BR-CAP-01: the current version of a contract the Farmer confirmed or that is running, plus Completed and
+        // Terminated contracts (SeasonCapacity counts what they delivered); rejected, expired, cancelled and closed
+        // contracts hold nothing.
         return await context.ContractLines.AsNoTracking()
             .Where(x => x.CropSeasonId == cropSeasonId
                 && x.ContractVersion.VersionNo == x.B2bcontract.CurrentVersionNo
                 && (x.B2bcontract.Status == "Active" || x.B2bcontract.Status == "AwaitingDeposit"
+                    || x.B2bcontract.Status == "Completed" || x.B2bcontract.Status == "Terminated"
                     || x.ContractVersion.ContractSignatures.Any(s =>
                         s.PartyRole == "Farmer" && s.ConfirmationStatus == "Confirmed"))
                 && x.B2bcontract.Status != "Rejected" && x.B2bcontract.Status != "Expired"
                 && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
-                && x.B2bcontract.Status != "Completed"
                 && (x.ContractVersion.VersionStatus != "Pending"
                     || x.ContractVersion.ResponseDueAtUtc == null
                     || x.ContractVersion.ResponseDueAtUtc > now))
             .Include(x => x.B2bcontract).Include(x => x.ContractMilestones)
             .ToListAsync(cancellationToken);
+    }
+
+    // BR-CAP-01: serialize changes to one season's capacity. Called inside the use case's transaction, so the update
+    // lock on the CropSeason row is held until commit; a second pre-order or offtake change on the same season waits.
+    // Campaigns of the season that this context already tracks (read before the lock) are then reloaded, so the
+    // capacity check sees committed and held quantities as they are now.
+    public async Task LockSeasonAsync(long cropSeasonId, CancellationToken cancellationToken)
+    {
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT CropSeasonId FROM CropSeason WITH (UPDLOCK, HOLDLOCK) WHERE CropSeasonId = {cropSeasonId}",
+            cancellationToken);
+        await RefreshSeasonAsync(cropSeasonId, cancellationToken);
+    }
+
+    public async Task LockCampaignSeasonAsync(long campaignId, CancellationToken cancellationToken)
+    {
+        var seasonId = await context.PreOrderCampaigns.AsNoTracking()
+            .Where(x => x.PreOrderCampaignId == campaignId).Select(x => (long?)x.CropSeasonId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (seasonId.HasValue)
+        {
+            await LockSeasonAsync(seasonId.Value, cancellationToken);
+        }
+    }
+
+    private async Task RefreshSeasonAsync(long cropSeasonId, CancellationToken cancellationToken)
+    {
+        var campaigns = context.ChangeTracker.Entries<PreOrderCampaign>()
+            .Where(x => x.Entity.CropSeasonId == cropSeasonId && x.State == EntityState.Unchanged).ToList();
+        foreach (var entry in campaigns)
+        {
+            await entry.ReloadAsync(cancellationToken);
+            foreach (var reservation in context.ChangeTracker.Entries<PreOrderReservation>()
+                         .Where(x => x.Entity.PreOrderCampaignId == entry.Entity.PreOrderCampaignId
+                             && x.State == EntityState.Unchanged).ToList())
+            {
+                await reservation.ReloadAsync(cancellationToken);
+            }
+            var collection = entry.Collection(x => x.PreOrderReservations);
+            if (collection.IsLoaded)
+            {
+                collection.IsLoaded = false;
+                await collection.LoadAsync(cancellationToken);
+            }
+        }
     }
 
     public async Task<IReadOnlyList<PreOrderCampaign>> SeasonCampaignsAsync(long cropSeasonId,

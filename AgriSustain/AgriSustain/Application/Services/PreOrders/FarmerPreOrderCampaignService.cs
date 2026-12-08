@@ -186,6 +186,8 @@ public sealed class FarmerPreOrderCampaignService(
         {
             return Denied<PreOrderActionResult>();
         }
+        // BR-CAP-01: hold the season until commit while the target is checked against its capacity.
+        await repository.LockSeasonAsync(request.CropSeasonId, cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
         var today = PreOrderRules.VietnamToday(clock.GetUtcNow());
         PreOrderCampaign? campaign = null;
@@ -980,9 +982,9 @@ public sealed class FarmerPreOrderCampaignService(
     }
 
     /// <summary>
-    /// BR-PRE-02 capacity of a season, in the season unit except MaxTarget (product unit): estimated yield − offtake
-    /// commitments − other campaigns (an Upcoming or Active campaign counts its whole target). Null when units cannot
-    /// be converted.
+    /// BR-PRE-02 / BR-CAP-01 capacity of a season for a new or larger target, in the season unit except MaxTarget
+    /// (product unit): estimated yield − offtake − other campaigns (<see cref="SeasonCapacity"/>). Null when units
+    /// cannot be converted.
     /// </summary>
     private async Task<Capacity?> CapacityAsync(CropSeason season, string productUnit, long? exceptCampaignId,
         CancellationToken cancellationToken)
@@ -990,8 +992,8 @@ public sealed class FarmerPreOrderCampaignService(
         var now = clock.GetUtcNow().UtcDateTime;
         var offtakeLines = await repository.OfftakeCommitmentsAsync(season.CropSeasonId, cancellationToken);
         var campaigns = await repository.SeasonCampaignsAsync(season.CropSeasonId, cancellationToken);
-        var offtake = PreOrderCapacity.Offtake(season, offtakeLines);
-        var others = PreOrderCapacity.Campaigns(season, campaigns, exceptCampaignId, true, now);
+        var offtake = SeasonCapacity.Offtake(season, offtakeLines);
+        var others = SeasonCapacity.Campaigns(season, campaigns, exceptCampaignId, now);
         if (offtake is null || others is null)
         {
             return null;
