@@ -199,10 +199,10 @@ public sealed class OfftakeContractRules
     }
 
     public static decimal RemainingSeasonCapacity(OfftakeContext context, CropSeason season) =>
-        PreOrderCapacity.SeasonRemaining(season,
+        SeasonCapacity.NewCommitments(season,
             context.OtherCommitments.Where(x => x.CropSeasonId == season.CropSeasonId),
             context.PreOrderCommitments.Where(x => x.CropSeasonId == season.CropSeasonId),
-            null, reserveOpenTargets: true, DateTime.UtcNow) ?? 0;
+            null, DateTime.UtcNow) ?? 0;
 
     public static bool WithinTolerance(decimal accepted, decimal commitment) =>
         commitment > 0 && accepted >= commitment * .95m && accepted <= commitment * 1.05m;

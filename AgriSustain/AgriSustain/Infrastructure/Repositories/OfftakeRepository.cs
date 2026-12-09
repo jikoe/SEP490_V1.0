@@ -667,8 +667,8 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         {
             var capacity = byProduct[product.Id].Select(season =>
             {
-                var remaining = PreOrderCapacity.SeasonRemaining(season, commitments[season.CropSeasonId],
-                    campaigns[season.CropSeasonId], null, reserveOpenTargets: true, now);
+                var remaining = SeasonCapacity.NewCommitments(season, commitments[season.CropSeasonId],
+                    campaigns[season.CropSeasonId], null, now);
                 var available = remaining.HasValue && OfftakeContractRules.TryConvertQuantity(
                     remaining.Value, season.YieldUnit, product.Unit, out var converted) ? converted : 0;
                 return new OfftakeSeasonCapacity(season.EstimatedHarvestDate, available);
