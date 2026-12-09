@@ -558,6 +558,8 @@
     const submit = document.getElementById('action-submit');
     lastBox.style.display = kind === 'allocate' && (preview?.queue || []).length ? 'inline-flex' : 'none';
     lastCheck.checked = false;
+    lastCheck.onchange = null;
+    submit.style.display = '';
     if (kind === 'allocate') {
       submit.textContent = 'Phân bổ lô cuối';
       submit.style.display = (preview?.queue || []).length ? '' : 'none';

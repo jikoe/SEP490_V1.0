@@ -241,7 +241,7 @@ public sealed class FarmerPreOrderCampaignService(
         if (!selling && PreOrderRules.PriceAboveRetail(request.PreOrderPrice, product.BaseRetailPrice))
         {
             return Field<PreOrderActionResult>("preOrderPrice",
-                $"MSG212: Giá đặt trước không được cao hơn giá bán lẻ hiện tại ({product.BaseRetailPrice:N0} đ/{product.Unit}).");
+                $"MSG212: Giá đặt trước không được cao hơn giá bán lẻ hiện tại ({PreOrderRules.Vnd(product.BaseRetailPrice)}/{product.Unit}).");
         }
         if (await repository.ProductHasOpenCampaignAsync(product.ProductId, campaign?.PreOrderCampaignId,
                 cancellationToken)
@@ -375,6 +375,8 @@ public sealed class FarmerPreOrderCampaignService(
             var notified = 0;
             foreach (var order in orders.Where(x => x.OrderStatus is PreOrderRules.AwaitingHarvest or "PendingPayment"))
             {
+                // Order detail (UC-RC-04) shows the expected delivery date: keep it on the new window.
+                order.ExpectedDeliveryDate = PreOrderRules.AsDateTime(request.DeliveryTo);
                 notified++;
                 var content = $"Đơn đặt trước {order.OrderCode} được dời lịch giao sang {request.DeliveryFrom:dd/MM/yyyy} - "
                     + $"{request.DeliveryTo:dd/MM/yyyy}. Lý do: {reason}. Bạn có thể tiếp tục chờ hoặc hủy đơn để được hoàn 100%.";
@@ -435,7 +437,7 @@ public sealed class FarmerPreOrderCampaignService(
                 }
                 cancelled++;
                 var content = $"Đơn đặt trước {order.OrderCode} đã bị hủy vì nông trại hủy chiến dịch. Lý do: {reason}. "
-                    + $"Yêu cầu hoàn {order.FinalAmount:N0} đ (100%) đã được gửi tới bộ phận tài chính.";
+                    + $"Yêu cầu hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%) đã được gửi tới bộ phận tài chính.";
                 foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã bị hủy", content,
                              "Order", order.OrderId, now, $"preorder-campaign-cancel:{order.OrderId}"))
                 {
@@ -553,8 +555,9 @@ public sealed class FarmerPreOrderCampaignService(
                     served += allocated;
                     content = outcome == PreOrderAllocation.Outcome.Full
                         ? $"Đơn đặt trước {order.OrderCode} đã có hàng thu hoạch và đang được chuẩn bị giao."
-                        : $"Đơn đặt trước {order.OrderCode} chỉ có {allocated:0.###} {item.UnitSnapshot} do thu hoạch thiếu. "
-                          + $"Phần thiếu {shortfall:0.###} {item.UnitSnapshot} được hoàn {refund:N0} đ (100%).";
+                        : $"Rất xin lỗi bạn: đây là lô thu hoạch cuối của mùa vụ nên đơn đặt trước {order.OrderCode} chỉ có "
+                          + $"{allocated:0.###}/{allocated + shortfall:0.###} {item.UnitSnapshot}. Phần thiếu {shortfall:0.###} {item.UnitSnapshot} "
+                          + $"được hoàn {PreOrderRules.Vnd(refund)} (100%). Đơn đang được chuẩn bị giao. Cảm ơn bạn đã thông cảm.";
                 }
                 else if (outcome == PreOrderAllocation.Outcome.Cancelled)
                 {
@@ -563,14 +566,15 @@ public sealed class FarmerPreOrderCampaignService(
                         "preorder-shortfall", actor.UserId, account, now);
                     await ReverseFeesAsync(order, cancellationToken);
                     cancelled++;
-                    content = $"Rất tiếc, mùa vụ thu hoạch không đủ cho đơn đặt trước {order.OrderCode}. "
-                        + $"Đơn đã được hủy và hoàn {order.FinalAmount:N0} đ (100%, gồm phí giao).";
+                    content = $"Rất xin lỗi bạn: mùa vụ đã thu hoạch lô cuối nhưng không đủ hàng cho đơn đặt trước {order.OrderCode}. "
+                        + $"Đơn đã được hủy và hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%, gồm phí giao). Cảm ơn bạn đã thông cảm.";
                 }
                 if (content is not null)
                 {
                     foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId,
                                  outcome == PreOrderAllocation.Outcome.Cancelled ? "Đơn đặt trước đã hủy do thu hoạch thiếu"
-                                     : "Đơn đặt trước đã có hàng", content, "Order", order.OrderId, now,
+                                     : outcome == PreOrderAllocation.Outcome.Full ? "Đơn đặt trước đã có hàng"
+                                     : "Đơn đặt trước giao thiếu do lô cuối", content, "Order", order.OrderId, now,
                                  $"preorder-allocate:{order.OrderId}"))
                     {
                         repository.AddNotification(notice);
@@ -847,7 +851,7 @@ public sealed class FarmerPreOrderCampaignService(
         var content = shortfall > 0
             ? $"Rất xin lỗi bạn: đây là lô thu hoạch cuối của mùa vụ nên đơn đặt trước {order.OrderCode} chỉ có "
               + $"{total:0.###}/{total + shortfall:0.###} {item.UnitSnapshot}. Phần thiếu {shortfall:0.###} {item.UnitSnapshot} "
-              + $"được hoàn {refund:N0} đ (100%). Đơn đang được chuẩn bị giao. Cảm ơn bạn đã thông cảm."
+              + $"được hoàn {PreOrderRules.Vnd(refund)} (100%). Đơn đang được chuẩn bị giao. Cảm ơn bạn đã thông cảm."
             : $"Đơn đặt trước {order.OrderCode} đã có đủ hàng thu hoạch ({total:0.###} {item.UnitSnapshot}) và đang được chuẩn bị giao.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId,
                      shortfall > 0 ? "Đơn đặt trước giao thiếu do lô cuối" : "Đơn đặt trước đã có hàng", content,
@@ -866,7 +870,7 @@ public sealed class FarmerPreOrderCampaignService(
             "preorder-shortfall", actor.UserId, account, now);
         await ReverseFeesAsync(order, cancellationToken);
         var content = $"Rất xin lỗi bạn: mùa vụ đã thu hoạch lô cuối nhưng không đủ hàng cho đơn đặt trước {order.OrderCode}. "
-            + $"Đơn đã được hủy và hoàn {order.FinalAmount:N0} đ (100%, gồm phí giao). Cảm ơn bạn đã thông cảm.";
+            + $"Đơn đã được hủy và hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%, gồm phí giao). Cảm ơn bạn đã thông cảm.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã hủy do thu hoạch thiếu",
                      content, "Order", order.OrderId, now, $"preorder-allocate:{order.OrderId}"))
         {

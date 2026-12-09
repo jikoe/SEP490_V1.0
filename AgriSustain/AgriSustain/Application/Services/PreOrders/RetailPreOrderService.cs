@@ -28,9 +28,11 @@ public sealed class RetailPreOrderService(
     public const string QuoteKind = "PreOrder";
 
     private const string CancellationPolicy =
-        "Hoàn 100% nếu hủy trước hết ngày chốt đặt; hoàn 90% nếu hủy sau ngày chốt (10% bồi hoàn cho nông trại); "
-        + "hoàn 100% nếu nông trại dời lịch giao hoặc đơn đã trễ khung giao; "
-        + "không hủy được sau khi đơn đã được phân bổ hàng thu hoạch. Phí giao hàng luôn được hoàn đủ khi hàng chưa gửi đi.";
+        "Hoàn 100% nếu hủy trước hết ngày chốt đặt; hoàn 90% tiền hàng nếu hủy sau ngày chốt (10% bồi hoàn cho nông trại); "
+        + "hoàn 100% nếu nông trại dời lịch giao hoặc đơn đã trễ khung giao. "
+        + "Khi đơn đã có hàng và đang chờ giao, bạn chỉ gửi được yêu cầu hủy: nông trại đồng ý thì hoàn 90% tiền hàng "
+        + "và toàn bộ phí giao (100% nếu đơn đã trễ hoặc bị dời lịch). Đơn đã giao cho đơn vị vận chuyển thì không hủy được. "
+        + "Phí giao hàng luôn được hoàn đủ khi hàng chưa gửi đi.";
 
     /// <summary>
     /// UC-MKT-02 Step 7 / UC-RC-09 Step 2: the product's current campaign, whether it can be pre-ordered now and the
@@ -236,7 +238,7 @@ public sealed class RetailPreOrderService(
         if (request.ExpectedRefund is decimal expected && expected != refund)
         {
             return UseCaseResult<PreOrderCancelResult>.Failure("REFUND_CHANGED",
-                $"Số tiền hoàn đã thay đổi thành {refund:N0} đ ({percent}%). Vui lòng xem lại trước khi hủy.", "Conflict");
+                $"Số tiền hoàn đã thay đổi thành {PreOrderRules.Vnd(refund)} ({percent}%). Vui lòng xem lại trước khi hủy.", "Conflict");
         }
         var account = await repository.RefundAccountAsync(actor.UserId, cancellationToken);
         // A part kept for this pre-order goes back to the campaign's hold.
@@ -262,7 +264,7 @@ public sealed class RetailPreOrderService(
             }),
             PerformedByUserId = actor.UserId, OccurredAt = now, TraceId = actor.TraceId
         });
-        var content = $"MSG210: Đã hủy đơn đặt trước {order.OrderCode}. Yêu cầu hoàn {refund:N0} đ đã được gửi tới tài khoản nhận hoàn của bạn.";
+        var content = $"MSG210: Đã hủy đơn đặt trước {order.OrderCode}. Yêu cầu hoàn {PreOrderRules.Vnd(refund)} đã được gửi tới tài khoản nhận hoàn của bạn.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã hủy", content, "Order",
                      order.OrderId, now, $"preorder-cancel:{order.OrderId}"))
         {
@@ -272,7 +274,7 @@ public sealed class RetailPreOrderService(
         {
             UserId = campaign.Product.FarmerProfile.UserId, Title = "Khách hủy đơn đặt trước",
             Content = $"Khách hàng đã hủy đơn đặt trước {order.OrderCode} ({reservation.Quantity:0.###} {item.UnitSnapshot}) "
-                + $"của chiến dịch {campaign.CampaignName}. Bồi hoàn cho nông trại: {compensation:N0} đ.",
+                + $"của chiến dịch {campaign.CampaignName}. Bồi hoàn cho nông trại: {PreOrderRules.Vnd(compensation)}.",
             NotificationType = PreOrderCancellation.InAppType, DeliveryChannel = "InApp", DeliveryStatus = "Sent",
             SentAt = now, RelatedRecordType = "PreOrderCampaign", RelatedRecordId = campaign.PreOrderCampaignId,
             PayloadJson = $"preorder-cancel-farmer:{order.OrderId}"
@@ -347,7 +349,7 @@ public sealed class RetailPreOrderService(
             {
                 refund = PreOrderProposal.ServeKept(order, item, account, actor.UserId, now,
                     "Khách nhận phần đã thu hoạch của đơn đặt trước, hoàn tiền phần thiếu");
-                content = $"Đơn đặt trước {order.OrderCode} sẽ được giao {kept:0.###} {unit} ngay. Phần thiếu được hoàn {refund:N0} đ.";
+                content = $"Đơn đặt trước {order.OrderCode} sẽ được giao {kept:0.###} {unit} ngay. Phần thiếu được hoàn {PreOrderRules.Vnd(refund)}.";
                 farmerContent = $"Khách nhận {kept:0.###}/{ordered:0.###} {unit} của đơn {order.OrderCode}; đơn đã sang Xử lý đơn hàng (Sẵn sàng giao).";
             }
             else
@@ -363,7 +365,7 @@ public sealed class RetailPreOrderService(
                         await fees.ReverseCancelledAsync(seller.SellerOrderId, cancellationToken);
                     }
                 }
-                content = $"Đã hủy đơn đặt trước {order.OrderCode} và hoàn {refund:N0} đ (100%, gồm phí giao).";
+                content = $"Đã hủy đơn đặt trước {order.OrderCode} và hoàn {PreOrderRules.Vnd(refund)} (100%, gồm phí giao).";
                 farmerContent = $"Khách hủy đơn {order.OrderCode} vì giao trễ; {kept:0.###} {unit} đã giữ được trả lại kho đặt trước.";
             }
             if (account is null)
