@@ -34,7 +34,8 @@ public sealed record SellerOrderGroupDto(
     string SellerOrderCode,
     string Status,
     decimal FinalAmount,
-    IReadOnlyList<OrderItemDetailDto> Items);
+    IReadOnlyList<OrderItemDetailDto> Items,
+    DateTimeOffset? ConfirmDeadline = null);
 
 public sealed record OrderItemDetailDto(
     long OrderItemId,

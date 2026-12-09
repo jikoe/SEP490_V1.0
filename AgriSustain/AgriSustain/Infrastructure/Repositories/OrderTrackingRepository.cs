@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgriSustain.Infrastructure.Repositories;
 
-public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider clock)
+public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider clock,
+    AgriSustain.Application.Services.FulfillmentRules? rules = null)
     : IOrderTrackingRepository
 {
     private static readonly string[] s_settledPaymentStatuses =
@@ -227,7 +228,17 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
                         .ThenInclude(b => b.TraceabilityQrcode)
         .AsSplitQuery();
 
-    private static List<SellerOrderGroupDto> SellerOrders(Order o) => o.SellerOrders
+    /// <summary>
+    /// GBR-38: when the farm must confirm or reject its paid part of the order. Only known where the payments are
+    /// loaded (order detail).
+    /// </summary>
+    private DateTimeOffset? ConfirmDeadline(SellerOrder so) =>
+        rules is not null && AgriSustain.Application.Services.FulfillmentRules.HasConfirmDeadline(so)
+            && AgriSustain.Application.Services.FulfillmentRules.PaidAt(so) is { } paidAt
+            ? Utc(paidAt.AddHours(rules.FarmerConfirmHours))
+            : null;
+
+    private List<SellerOrderGroupDto> SellerOrders(Order o) => o.SellerOrders
         .OrderBy(so => so.SellerOrderId)
         .Select(so => new SellerOrderGroupDto(
             SellerOrderId: so.SellerOrderId,
@@ -240,7 +251,8 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             Items: so.OrderItems
                 .OrderBy(oi => oi.OrderItemId)
                 .Select(Item)
-                .ToList()))
+                .ToList(),
+            ConfirmDeadline: ConfirmDeadline(so)))
         .ToList();
 
     private static OrderItemDetailDto Item(OrderItem oi) => new(

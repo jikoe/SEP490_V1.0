@@ -2,11 +2,58 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using AgriSustain.Domain.Entities;
+using Microsoft.Extensions.Configuration;
 
 namespace AgriSustain.Application.Services;
 
-public sealed class FulfillmentRules(TimeProvider clock)
+public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configuration = null)
 {
+    /// <summary>
+    /// GBR-38: hours a farm has to confirm or reject a paid retail seller order, counted from payment
+    /// (Orders:FarmerConfirmHours, default 48).
+    /// </summary>
+    public int FarmerConfirmHours =>
+        Math.Max(1, configuration?.GetValue("Orders:FarmerConfirmHours", 48) ?? 48);
+
+    /// <summary>
+    /// GBR-38: how many hours before the deadline the farm is reminded
+    /// (Orders:FarmerConfirmReminderHoursBefore, default 12; 0 turns the reminder off).
+    /// </summary>
+    public int FarmerConfirmReminderHours =>
+        Math.Clamp(
+            configuration?.GetValue("Orders:FarmerConfirmReminderHoursBefore", 12) ?? 12,
+            0,
+            FarmerConfirmHours - 1
+        );
+
+    /// <summary>
+    /// GBR-38 applies to retail seller orders still waiting for the farm (Pending): not pre-orders, whose deposit
+    /// is paid long before harvest, and not B2B contract deliveries.
+    /// </summary>
+    public static bool HasConfirmDeadline(SellerOrder seller) =>
+        seller.Status == "Pending"
+        && seller.B2bcontractId is null
+        && seller.Order.OrderType == "Retail"
+        && !seller.Order.IsPreOrder;
+
+    /// <summary>When the order was paid: the earliest captured payment (its PaidAt, else when it was requested).</summary>
+    public static DateTime? PaidAt(SellerOrder seller) =>
+        seller
+            .Order.PaymentTransactions.Where(x =>
+                x.PaymentStatus is "Success" or "Succeeded" or "Paid" or "Completed"
+            )
+            .Select(x => (DateTime?)(x.PaidAt ?? x.RequestedAt))
+            .Min();
+
+    /// <summary>
+    /// GBR-38: the time by which the farm must confirm or reject the seller order, or null when no deadline applies
+    /// (not a paid retail order waiting for the farm).
+    /// </summary>
+    public DateTime? ConfirmDeadline(SellerOrder seller) =>
+        HasConfirmDeadline(seller) && PaymentSatisfied(seller) && PaidAt(seller) is { } paidAt
+            ? paidAt.AddHours(FarmerConfirmHours)
+            : null;
+
     public static bool IsConfirmed(string status) => status is "Confirmed" or "Preparing";
 
     public static bool IsReady(string status) => status is "ReadyToShip" or "Ready";

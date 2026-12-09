@@ -240,29 +240,17 @@ public sealed class OrderFulfillmentService(
                 var trimmedReason =
                     (request.Explanation ?? request.Reason)?.Trim()
                     ?? "Farmer rejected order before dispatch";
-                ReleaseUndispatchedGoods(order, now);
-                order.Cancel(trimmedReason);
-                // BR-FEE-08: the rejected seller order carries no platform fee.
-                if (fees is not null)
-                {
-                    await fees.ReverseCancelledAsync(order.SellerOrderId, cancellationToken);
-                }
-                if (refundService is not null)
-                {
-                    // A pending Finance refund request; rejection never initiates a bank transfer.
-                    await refundService.RefundSellerShareOnceAsync(
-                        order,
-                        userId,
-                        trimmedReason,
-                        request.RequestKey,
-                        now,
-                        cancellationToken
-                    );
-                    refundedAmount = refundService.GetPendingAmount(order);
-                }
-                else if (rules.VerifiedPayment(order) > 0)
+                decimal? pendingRefund = await CancelBeforeDispatchAsync(
+                    order,
+                    userId,
+                    trimmedReason,
+                    request.RequestKey,
+                    now,
+                    cancellationToken
+                );
+                if (pendingRefund is null)
                     return Fail("UNAVAILABLE", FarmerOrderMessages.RefundUnavailable);
-                await repository.ReleasePurchaseHoldsAsync(order, cancellationToken);
+                refundedAmount = pendingRefund.Value;
                 break;
             case "delivery-report":
                 ReportDelivery(order, userId, request, now);
@@ -372,6 +360,224 @@ public sealed class OrderFulfillmentService(
 
         await repository.SaveFulfillmentAsync(order, unitOfWork, cancellationToken);
         return FeatureResult<SellerOrderResponse>.Ok(repository.Map(order));
+    }
+
+    /// <summary>
+    /// FAR-06 AF1 steps shared by a farm rejection and the GBR-38 automatic cancellation: return the undispatched
+    /// goods once, cancel the seller order, drop its platform fee (BR-FEE-08), create one pending Finance refund
+    /// request for the paid share (never a bank transfer) and release voucher and point holds.
+    /// </summary>
+    /// <returns>The pending refund amount, or null when the order was paid but no refund service is available.</returns>
+    private async Task<decimal?> CancelBeforeDispatchAsync(
+        SellerOrder order,
+        long actorUserId,
+        string reason,
+        string requestKey,
+        DateTime now,
+        CancellationToken cancellationToken
+    )
+    {
+        decimal refundedAmount = 0;
+        ReleaseUndispatchedGoods(order, now);
+        order.Cancel(reason);
+        // BR-FEE-08: the rejected seller order carries no platform fee.
+        if (fees is not null)
+        {
+            await fees.ReverseCancelledAsync(order.SellerOrderId, cancellationToken);
+        }
+        if (refundService is not null)
+        {
+            // A pending Finance refund request; rejection never initiates a bank transfer.
+            await refundService.RefundSellerShareOnceAsync(
+                order,
+                actorUserId,
+                reason,
+                requestKey,
+                now,
+                cancellationToken
+            );
+            refundedAmount = refundService.GetPendingAmount(order);
+        }
+        else if (rules.VerifiedPayment(order) > 0)
+        {
+            return null;
+        }
+        await repository.ReleasePurchaseHoldsAsync(order, cancellationToken);
+        return refundedAmount;
+    }
+
+    /// <summary>Outcome of one GBR-38 check of a seller order.</summary>
+    public enum ConfirmDeadlineOutcome
+    {
+        None,
+        Reminded,
+        Cancelled,
+    }
+
+    /// <summary>Request key (audit trace) of the GBR-38 automatic cancellation of a seller order.</summary>
+    public static string ConfirmDeadlineKey(long sellerOrderId) => $"confirm-deadline:{sellerOrderId}";
+
+    /// <summary>Reason recorded on the order, its history and the refund request when GBR-38 cancels it.</summary>
+    public static string ConfirmDeadlineReason(int hours) =>
+        $"Nông trại không xác nhận đơn trong {hours} giờ sau khi khách thanh toán";
+
+    /// <summary>
+    /// GBR-38: checks one paid retail seller order that is still waiting for the farm. Inside the reminder window
+    /// the farm gets one in-system and e-mail reminder. Once the deadline has passed the system cancels the order
+    /// with the same steps as a farm rejection (FAR-06 AF1): goods returned, no platform fee, one pending Finance
+    /// refund request for the paid share, holds released, the RetailCustomer notified (MSG186) and the farm told
+    /// why. A confirmed, rejected or cancelled order, or one checked again, is left unchanged.
+    /// </summary>
+    public async Task<ConfirmDeadlineOutcome> EnforceConfirmDeadlineAsync(
+        long sellerOrderId,
+        CancellationToken cancellationToken
+    )
+    {
+        await unitOfWork.BeginAsync(cancellationToken);
+        var order = await repository.LoadForSystemAsync(sellerOrderId, cancellationToken);
+        DateTime now = clock.GetUtcNow().UtcDateTime;
+        if (order is null || rules.ConfirmDeadline(order) is not { } deadline)
+        {
+            await unitOfWork.RollbackAsync(cancellationToken);
+            return ConfirmDeadlineOutcome.None;
+        }
+
+        long farmerUserId = order.FarmerProfile.UserId;
+        if (now < deadline)
+        {
+            string reminderKey = ConfirmDeadlineKey(sellerOrderId) + ":reminder";
+            if (
+                rules.FarmerConfirmReminderHours == 0
+                || now < deadline.AddHours(-rules.FarmerConfirmReminderHours)
+                || await repository.NotificationKeyExistsAsync(
+                    reminderKey + ":InApp",
+                    cancellationToken
+                )
+            )
+            {
+                await unitOfWork.RollbackAsync(cancellationToken);
+                return ConfirmDeadlineOutcome.None;
+            }
+
+            string due = deadline.AddHours(7).ToString("HH:mm dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            string content =
+                $"Đơn hàng {order.SellerOrderCode} đã được khách thanh toán và đang chờ bạn xác nhận. "
+                + $"Vui lòng xác nhận hoặc từ chối trước {due}. Quá hạn, hệ thống sẽ tự hủy đơn và hoàn tiền cho khách.";
+            QueueFarmerNotice(order, reminderKey, "Sắp hết hạn xác nhận đơn hàng", content, now);
+            await repository.SaveFulfillmentAsync(order, unitOfWork, cancellationToken);
+            return ConfirmDeadlineOutcome.Reminded;
+        }
+
+        string requestKey = ConfirmDeadlineKey(sellerOrderId);
+        if (await repository.HasRequestAsync(requestKey, cancellationToken))
+        {
+            await unitOfWork.RollbackAsync(cancellationToken);
+            return ConfirmDeadlineOutcome.None;
+        }
+
+        int hours = rules.FarmerConfirmHours;
+        string reason = ConfirmDeadlineReason(hours);
+        string previous = order.Status;
+        // The refund request records the farm owner as its creator until Finance processes it.
+        decimal? refundedAmount = await CancelBeforeDispatchAsync(
+            order,
+            farmerUserId,
+            reason,
+            requestKey,
+            now,
+            cancellationToken
+        );
+        if (refundedAmount is null)
+        {
+            await unitOfWork.RollbackAsync(cancellationToken);
+            throw new InvalidOperationException(FarmerOrderMessages.RefundUnavailable);
+        }
+
+        order.OrderStatusHistories.Add(
+            new OrderStatusHistory
+            {
+                ChangedByUserId = null,
+                OldStatus = previous,
+                NewStatus = order.Status,
+                Reason = reason,
+                OccurredAt = now,
+            }
+        );
+        FulfillmentRules.Aggregate(order.Order);
+        repository.AddAudit(
+            new AuditLog
+            {
+                PerformedByUserId = null,
+                EntityType = "SellerOrder",
+                EntityId = sellerOrderId,
+                Action = "confirm-deadline-cancel",
+                TraceId = requestKey,
+                OldValue = previous,
+                NewValue = JsonSerializer.Serialize(new { order.Status, Reason = reason }),
+                OccurredAt = now,
+            }
+        );
+
+        if (notificationService is not null)
+        {
+            await notificationService.NotifyRetailCustomerAsync(
+                order,
+                "MSG186",
+                requestKey,
+                reason,
+                refundedAmount.Value,
+                cancellationToken
+            );
+        }
+        else
+        {
+            repository.Notify(
+                order.Order.BuyerUserId,
+                "Đơn hàng đã hủy",
+                $"Đơn hàng {order.SellerOrderCode} đã bị hủy. Lý do: {reason}.",
+                sellerOrderId
+            );
+        }
+
+        QueueFarmerNotice(
+            order,
+            requestKey + ":farmer",
+            "Đơn hàng đã tự hủy do quá hạn xác nhận",
+            $"Đơn hàng {order.SellerOrderCode} đã bị hệ thống tự hủy vì không được xác nhận trong {hours} giờ "
+                + "sau khi khách thanh toán. Hàng giữ cho đơn đã được trả về lô và khách sẽ được hoàn tiền.",
+            now
+        );
+        await repository.SaveFulfillmentAsync(order, unitOfWork, cancellationToken);
+        return ConfirmDeadlineOutcome.Cancelled;
+    }
+
+    /// <summary>One in-system notice (sent) and one e-mail (queued) to the farm owner, keyed so each is sent once.</summary>
+    private void QueueFarmerNotice(
+        SellerOrder order,
+        string key,
+        string title,
+        string content,
+        DateTime now
+    )
+    {
+        foreach (var channel in new[] { "InApp", "Email" })
+        {
+            repository.SaveNotificationsAsync(
+                new Notification
+                {
+                    UserId = order.FarmerProfile.UserId,
+                    Title = channel == "Email" ? $"[AgriSustain] {title}" : title,
+                    Content = content,
+                    NotificationType = "FarmerOrderUpdate",
+                    DeliveryChannel = channel,
+                    DeliveryStatus = channel == "InApp" ? "Sent" : "Pending",
+                    SentAt = now,
+                    RelatedRecordType = "SellerOrder",
+                    RelatedRecordId = order.SellerOrderId,
+                    PayloadJson = $"{key}:{channel}",
+                }
+            );
+        }
     }
 
     public string? ValidateAction(SellerOrder order, string action, string requestKey)

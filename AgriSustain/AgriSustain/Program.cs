@@ -171,6 +171,9 @@ builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.RejectedOrde
 builder.Services.AddScoped<OrderRefundService>(sp => sp.GetRequiredService<AgriSustain.Application.Services.Refunds.RejectedOrderRefundRequestService>());
 builder.Services.AddScoped<OrderNotificationService>();
 builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OrderNotificationWorker>();
+// GBR-38: paid retail orders the farm does not confirm in time are reminded, then cancelled with a refund request.
+if (builder.Configuration.GetValue("Orders:EnableFarmerConfirmDeadlineWorker", true))
+    builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.FarmerConfirmDeadlineWorker>();
 builder.Services.AddScoped<FarmerOrderService>();
 builder.Services.AddValidatorsFromAssemblyContaining<ProductRequestValidator>();
 

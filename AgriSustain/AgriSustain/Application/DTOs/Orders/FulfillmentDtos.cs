@@ -113,7 +113,8 @@ public sealed record SellerOrderResponse(
     decimal RefundableAmount = 0,
     decimal RefundedAmount = 0,
     bool NotificationPending = false,
-    string? PaymentMethod = null
+    string? PaymentMethod = null,
+    DateTime? ConfirmDeadline = null
 );
 
 public sealed record PackingSlipResponse(
