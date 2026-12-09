@@ -171,6 +171,9 @@ builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.RejectedOrde
 builder.Services.AddScoped<OrderRefundService>(sp => sp.GetRequiredService<AgriSustain.Application.Services.Refunds.RejectedOrderRefundRequestService>());
 builder.Services.AddScoped<OrderNotificationService>();
 builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.OrderNotificationWorker>();
+// GBR-38: paid retail orders the farm does not confirm in time are reminded, then cancelled with a refund request.
+if (builder.Configuration.GetValue("Orders:EnableFarmerConfirmDeadlineWorker", true))
+    builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.FarmerConfirmDeadlineWorker>();
 builder.Services.AddScoped<FarmerOrderService>();
 builder.Services.AddValidatorsFromAssemblyContaining<ProductRequestValidator>();
 
@@ -396,6 +399,8 @@ if (builder.Configuration.GetValue("Payouts:EnableReconciliationWorker", true))
 // UC-FIN-09: Finance QR refund, verified against observed SePay debits.
 builder.Services.AddScoped<IFinanceRejectedOrderRefundRepository, FinanceRejectedOrderRefundRepository>();
 builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.FinanceRejectedOrderRefundService>();
+builder.Services.AddScoped<AgriSustain.Application.Interfaces.Repositories.IUnmatchedTransferRepository, AgriSustain.Infrastructure.Repositories.UnmatchedTransferRepository>();
+builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.UnmatchedTransferService>();
 builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.RejectedOrderRefundRules>();
 builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.RejectedOrderRefundNotificationService>();
 builder.Services.AddScoped<IRejectedOrderRefundGateway, AgriSustain.Infrastructure.Payments.SePayRefundGateway>();

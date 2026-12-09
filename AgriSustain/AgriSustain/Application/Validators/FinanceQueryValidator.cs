@@ -34,6 +34,7 @@ public static class FinanceQueryValidator
         && query.Category is null or "" or "Order" or "Subscription"
         && query.Provider is null or "" or "SePay" or "PayOS" or "VietQR" or "VNPay" or "MoMo"
         && query.Status is null or "" or "Pending" or "Succeeded" or "Failed" or "Expired"
+            or "AmountMismatch" or "Unmatched" or "ReturnedToPayer"
         && (query.From == null || query.From.Value.Year is >= 1900 and <= 9998)
         && (query.To == null || query.To.Value.Year is >= 1900 and <= 9998)
         && !(query.From > query.To);

@@ -523,6 +523,8 @@
       renderActions();
       renderQrImage();
       startTimer();
+      // Expiry stops the status polling; resume it so a transfer made after retrying is still detected.
+      startStatusPolling();
     }
 
     function handleCancelPayment() {
@@ -575,6 +577,17 @@
             return;
           }
 
+          // GBR-37: a transfer that could not pay the order is refunded in full.
+          const refunds = detail.transferRefunds || [];
+          if (refunds.length) {
+            const last = refunds[refunds.length - 1];
+            showStatusBanner('warning',
+              `Đã nhận ${Number(last.amount).toLocaleString('vi-VN')} ₫ nhưng chưa thanh toán được đơn. ${last.reason || ''} `
+              + `Khoản này sẽ được hoàn lại toàn bộ (mã ${last.refundCode}).`
+              + (last.needsAccount ? ' Vui lòng cung cấp tài khoản nhận hoàn tiền tại trang Hoàn tiền.' : '')
+              + ' Nếu đơn còn thời gian giữ hàng, bạn có thể chuyển lại đúng số tiền.');
+          }
+
           if (detail.reservationExpiresAt) {
             const expMs = new Date(detail.reservationExpiresAt).getTime();
             if (!isNaN(expMs) && expMs > 0) {
@@ -585,6 +598,7 @@
         } catch (_) {}
       };
 
+      if (pollingInterval) clearInterval(pollingInterval);
       check();
       pollingInterval = setInterval(check, 3000);
     }

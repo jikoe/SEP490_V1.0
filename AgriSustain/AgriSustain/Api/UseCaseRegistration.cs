@@ -81,6 +81,7 @@ public static class UseCaseRegistration
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IOfftakeService, OfftakeService>();
         services.AddScoped<ReservationExpiryService>();
+        services.AddScoped<AgriSustain.Application.Services.Orders.OrderAutoCompleteService>();
         // UC-FAR-05 / UC-RC-09 retail pre-order and JOB-14.
         services.AddScoped<AgriSustain.Application.Services.PreOrders.FarmerPreOrderCampaignService>();
         services.AddScoped<AgriSustain.Application.Services.PreOrders.RetailPreOrderService>();
@@ -102,6 +103,10 @@ public static class UseCaseRegistration
         if (configuration.GetValue<bool>("Checkout:EnableExpiryWorker"))
         {
             services.AddHostedService<ReservationExpiryWorker>();
+        }
+        if (configuration.GetValue<bool>("Orders:EnableAutoCompleteWorker"))
+        {
+            services.AddHostedService<OrderAutoCompleteWorker>();
         }
         if (configuration.GetValue("PreOrders:EnableLifecycleWorker", true))
         {
