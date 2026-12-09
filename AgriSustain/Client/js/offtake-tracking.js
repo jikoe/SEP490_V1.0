@@ -228,6 +228,12 @@ function renderTabs(data) {
     else (['Mốc giao hàng', 'Thông tin vận chuyển'].includes(title) ? panels.delivery
       : title === 'Hóa đơn' ? panels.payment : panels.overview).push(node);
   }
+  if (data.remainingResubmissions != null && ['Draft', 'PendingApproval', 'Negotiating', 'UnderNegotiation', 'Rejected'].includes(data.status)) {
+    header.querySelector('dl')?.insertAdjacentHTML('beforeend', facts([
+      ...(data.awaitingTermsParty ? [['Bên cần phản hồi', data.awaitingTermsParty === 'Farmer' ? 'Nông dân' : 'Doanh nghiệp']] : []),
+      ['Lượt gửi lại còn lại', data.remainingResubmissions],
+    ]));
+  }
   if (data.goodsValue != null || data.depositRevisionReason) {
     header.querySelector('dl')?.insertAdjacentHTML('beforeend', facts([
       ...(data.goodsValue != null ? [['Tổng giá trị hàng hóa', money(data.goodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(data.depositRate)]] : []),
@@ -300,7 +306,8 @@ function renderDetail(id, data, focus = {}) {
       + facts([['Phiên bản cần xác nhận', data.confirmationVersion], ['Tiền cọc', money(data.confirmationDeposit)],
         ['Tổng giá trị hàng hóa', money(data.confirmationGoodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(rate)],
         ...(data.confirmationDepositReason ? [['Lý do phản hồi của nông dân', data.confirmationDepositReason]] : []),
-        ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)]])
+        ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)],
+        ['Thời hạn thanh toán cọc sau xác nhận', data.depositWindowDays + ' ngày làm việc']])
       + '</dl>' + (rate != null && (rate < 10 || rate > 80)
         ? '<p class="offtake-note">Mức cọc phải từ 10% đến 80% tổng giá trị hàng hóa. Hãy đề nghị nông dân xem lại mức cọc.</p>' : '')
       + '<p>Mức cọc chính thức do nông dân đề xuất. Nếu chưa đồng ý, hãy gửi lý do để nông dân xem lại và gửi phiên bản mới.</p>'
@@ -315,9 +322,10 @@ function renderDetail(id, data, focus = {}) {
   const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
   depositButton.hidden = !awaitingDeposit || data.depositOverdue;
   byId('close-rejected-proposal').hidden = data.status !== 'Rejected';
-  notice(depositNotice, data.depositConfirmed
+  notice(depositNotice, data.status === 'Expired' ? 'MSG-OC-09 – Đề xuất đã hết hạn phản hồi.'
+    : data.depositConfirmed
     ? 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.'
-    : data.depositOverdue ? 'Đã quá hạn đặt cọc ngày ' + date(data.depositDue)
+    : data.depositOverdue ? 'MSG-OC-10 – Đã quá hạn đặt cọc' + (data.depositDue ? ' ngày ' + date(data.depositDue) : '.')
     : awaitingDeposit && data.depositDue ? 'Vui lòng đặt cọc chậm nhất ngày ' + date(data.depositDue)
     : awaitingDeposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
   const paidInvoices = data.invoices.filter(invoice => invoice.status === 'Paid' && invoice.number.startsWith('OFT-INV-'));

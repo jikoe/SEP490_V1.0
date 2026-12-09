@@ -84,7 +84,7 @@ function renderFilters() {
   filters.innerHTML = `<form id="finance-search" class="fin-panel fin-filters"><label class="fin-filter-search">Tìm kiếm<input name="search" maxlength="150" value="${esc(active.search)}" placeholder="Mã giao dịch, tham chiếu hoặc nghĩa vụ"></label>
     <label>Loại thanh toán${options('category', [['Order', 'Đơn hàng'], ['Subscription', 'Gói thành viên']])}</label>
     <label>Cổng thanh toán${options('provider', ['SePay', 'PayOS', 'VietQR', 'VNPay', 'MoMo'].map(value => [value, value]))}</label>
-    <label>Trạng thái${options('status', [['Pending', 'Chờ xác minh'], ['Succeeded', 'Thành công'], ['Failed', 'Thất bại'], ['Expired', 'Hết hạn']])}</label>
+    <label>Trạng thái${options('status', [['Pending', 'Chờ xác minh'], ['Succeeded', 'Thành công'], ['Failed', 'Thất bại'], ['Expired', 'Hết hạn'], ['AmountMismatch', 'Sai số tiền / nội dung'], ['Unmatched', 'Chưa khớp đơn'], ['ReturnedToPayer', 'Đã trả lại người chuyển']])}</label>
     <label class="fin-filter-date">Từ ngày tạo<input name="from" type="date" min="1900-01-01" max="9998-12-31" value="${esc(active.from)}"></label>
     <label class="fin-filter-date">Đến ngày tạo<input name="to" type="date" min="1900-01-01" max="9998-12-31" value="${esc(active.to)}"></label>
     <div class="fin-filter-actions"><button class="fin-primary" type="submit">Tìm kiếm</button><a class="btn" href="payments.html">Xóa bộ lọc</a></div>

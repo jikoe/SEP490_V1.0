@@ -34,7 +34,9 @@ public sealed class FinanceRepository(AgriSustainContext db) : IFinanceRepositor
             && refund.ProcessedAt != null);
         if (metric == "Gmv")
         {
-            var refundedByOrder = refunds.Where(refund => refund.ProcessedAt < period.Until)
+            // A returned transfer (GBR-37) never counted toward the order, so it must not reduce its GMV.
+            var refundedByOrder = refunds.Where(refund => refund.ProcessedAt < period.Until
+                    && refund.PaymentTransaction.PaymentStatus != PaymentTransaction.StatusReturnedToPayer)
                 .GroupBy(refund => refund.PaymentTransaction.OrderId)
                 .Select(group => new { OrderId = group.Key, Amount = group.Sum(refund => refund.Amount) });
             return (from order in db.Orders.AsNoTracking()
