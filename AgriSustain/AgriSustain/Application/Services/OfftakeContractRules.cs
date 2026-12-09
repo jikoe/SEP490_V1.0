@@ -4,6 +4,7 @@ using System.Text.Json;
 using AgriSustain.Application.DTOs.Offtake;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services.Finance;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Services;
@@ -81,12 +82,19 @@ public sealed class OfftakeContractRules
     public static bool Confirmed(ContractSignature signature) =>
         signature.ConfirmationStatus == "Confirmed" && signature.ConfirmedAt.HasValue;
 
+    public static bool CanRespondToTerms(ContractVersion version, long farmerUserId) =>
+        version.VersionStatus == "Pending"
+        && version.DepositReturnReason is null
+        && version.FarmerProposedDeposit is null
+        && version.ProposedByUserId != farmerUserId
+        && !version.ContractSignatures.Any(x => x.PartyRole == "Farmer" && Confirmed(x));
+
     public static bool CanConfirmProposal(ContractVersion version, long farmerUserId) =>
-        version.DepositReturnReason != null
-        || version.ProposedByUserId != farmerUserId
-        || version.ContractSignatures.Any(x =>
-            (x.PartyRole is "WholesaleBuyer" or "Buyer") && Confirmed(x)
-        );
+        version.VersionStatus == "Pending"
+        && (version.DepositReturnReason is not null || CanRespondToTerms(version, farmerUserId));
+
+    public static int ResponseDays(OfftakeProposalRequest? proposal) =>
+        proposal?.ReplyDays ?? proposal?.ResponseDays ?? 7;
 
     public static ContractVersion Current(OfftakeContext context) =>
         context.Contract.ContractVersions.Single(x =>
@@ -173,58 +181,28 @@ public sealed class OfftakeContractRules
     {
         var delivery = version.ContractMilestones.Where(x => x.DeliveryQuantity > 0)
             .Select(x => (DateOnly?)x.DueDate).Min();
-        if (!delivery.HasValue)
-        {
-            return null;
-        }
-        var today = DateOnly.FromDateTime(signedAt.AddHours(7));
-        if (delivery <= today)
-        {
-            return null;
-        }
-        var due = today;
-        for (var counted = 0; counted < days;)
-        {
-            due = due.AddDays(1);
-            if (due.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
-            {
-                counted++;
-            }
-        }
-        due = due < delivery.Value ? due : delivery.Value.AddDays(-1);
-        return due.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+        return delivery.HasValue ? DepositDeadline(delivery.Value, signedAt, days) : null;
     }
 
-    public static decimal RemainingSeasonCapacity(OfftakeContext context, CropSeason season)
+    public static DateTime? DepositDeadline(DateOnly delivery, DateTime signedAt, int days)
     {
-        decimal committed = 0;
-        foreach (var line in context.OtherCommitments.Where(x => x.CropSeasonId == season.CropSeasonId))
+        var day = DateOnly.FromDateTime(signedAt.AddHours(7));
+        while (days > 0 && day < delivery)
         {
-            var quantity = line.B2bcontract.Status == "Terminated"
-                ? line.ContractMilestones.Sum(m => m.DeliveredQuantity)
-                : line.CommittedQuantity;
-            if (!TryConvertQuantity(quantity, line.UnitSnapshot, season.YieldUnit, out var converted))
-            {
-                return 0;
-            }
-            committed += converted;
+            day = day.AddDays(1);
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                days--;
         }
-        foreach (var campaign in context.PreOrderCommitments.Where(
-                     x => x.CropSeasonId == season.CropSeasonId))
-        {
-            var held = campaign.PreOrderReservations.Where(x =>
-                x.ReservationStatus is "Reserved" or "Pending" && x.ExpiresAt > DateTime.UtcNow)
-                .Sum(x => x.Quantity);
-            var unit = campaign.Product?.Unit ?? season.Product?.Unit ?? season.YieldUnit;
-            if (!TryConvertQuantity(campaign.CommittedYield + held, unit, season.YieldUnit,
-                    out var converted))
-            {
-                return 0;
-            }
-            committed += converted;
-        }
-        return Math.Max(0, season.EstimatedYield - committed);
+        return days == 0 && day < delivery
+            ? day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7)
+            : null;
     }
+
+    public static decimal RemainingSeasonCapacity(OfftakeContext context, CropSeason season) =>
+        SeasonCapacity.NewCommitments(season,
+            context.OtherCommitments.Where(x => x.CropSeasonId == season.CropSeasonId),
+            context.PreOrderCommitments.Where(x => x.CropSeasonId == season.CropSeasonId),
+            null, DateTime.UtcNow) ?? 0;
 
     public static bool WithinTolerance(decimal accepted, decimal commitment) =>
         commitment > 0 && accepted >= commitment * .95m && accepted <= commitment * 1.05m;
@@ -245,8 +223,13 @@ public sealed class OfftakeContractRules
             return "MSG131";
         }
         var season = context.Seasons.SingleOrDefault(x => x.CropSeasonId == seasonId);
+        return season is null ? "MSG120" : SeasonEligibilityError(context, season);
+    }
+
+    public static string? SeasonEligibilityError(OfftakeContext context, CropSeason season)
+    {
         var lines = Lines(context).ToList();
-        if (season is null || lines.Count == 0 || lines.Any(x => x.ProductId != season.ProductId)
+        if (lines.Count == 0 || lines.Any(x => x.ProductId != season.ProductId)
             || FarmState.Closed(season.Status) || season.Status == "PostHarvestCare")
         {
             return "MSG120";
@@ -343,6 +326,11 @@ public sealed class OfftakeContractRules
         )
             return null;
 
+        var deadline = contract.DepositDueAtUtc
+            ?? DepositDeadline(version, signedAt, OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3);
+        if (!deadline.HasValue)
+            return null;
+
         delivery.Amount -= contract.DepositAmount;
         if (delivery.Amount == 0)
             delivery.PaymentStatus = ContractLineStatuses.Paid;
@@ -352,9 +340,7 @@ public sealed class OfftakeContractRules
             MilestoneTitle = DepositTitle,
             MilestoneType = ContractPaymentRules.DepositType,
             Amount = contract.DepositAmount,
-            DueDate = contract.DepositDueAtUtc is { } deadline
-                ? DateOnly.FromDateTime(deadline.AddHours(7).AddTicks(-1))
-                : DepositDueDate(signedAt, OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3, delivery.DueDate),
+            DueDate = DateOnly.FromDateTime(deadline.Value.AddHours(7).AddTicks(-1)),
             FulfillmentStatus = "Pending",
             PaymentStatus = "Unpaid",
         };

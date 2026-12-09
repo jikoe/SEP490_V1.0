@@ -92,10 +92,9 @@ public sealed class FarmerOfftakeContractService(
                 if (deposit <= 0 || !OfftakeContractRules.ValidDeposit(old, deposit))
                     return "MSG-OC-26";
                 var now = DateTime.UtcNow;
-                if (OfftakeContractRules.DepositDeadline(old, now) is null)
-                {
-                    return "MSG-OC-13";
-                }
+                var proposal = OfftakeService.ReadSnapshot(old);
+                if (OfftakeContractRules.DepositDeadline(old, now, proposal?.DepositDays ?? 3) is null)
+                    return "OfftakeDepositWindow";
                 if (old.DepositReturnReason is null && old.ContractSignatures.Any(x =>
                         x.PartyRole == "Farmer" && OfftakeContractRules.Confirmed(x)))
                 {
@@ -141,21 +140,13 @@ public sealed class FarmerOfftakeContractService(
             {
                 if (!OfftakeContractRules.Feedback(input.Reason))
                     return "MSG109";
-                if (
-                    context.Contract.Status
-                    is not (
-                        "PendingApproval"
-                        or "Proposed"
-                        or "Pending"
-                        or "PendingConfirmation"
-                        or "Negotiating"
-                    )
-                )
-                    return "MSG131";
-                if (OfftakeContractRules.Expired(OfftakeContractRules.Current(context), DateTime.UtcNow))
-                {
+                var version = OfftakeContractRules.Current(context);
+                if (OfftakeContractRules.Expired(version, DateTime.UtcNow))
                     return "MSG-OC-09";
-                }
+                if (!OfftakeContractRules.AwaitingResponse(context.Contract.Status)
+                    || !OfftakeContractRules.CanRespondToTerms(version, actor))
+                    return "MSG131";
+
                 context.Contract.RejectProposal(input.Reason!.Trim());
                 return "MSG105";
             },
@@ -182,14 +173,12 @@ public sealed class FarmerOfftakeContractService(
                 var contract = context.Contract;
                 var old = OfftakeContractRules.Current(context);
                 var now = DateTime.UtcNow;
-                if ((!OfftakeContractRules.AwaitingResponse(contract.Status)
-                     && contract.Status != "Active") || OfftakeContractRules.Expired(old, now))
-                {
-                    return OfftakeContractRules.Expired(old, now) ? "MSG-OC-09" : "MSG131";
-                }
-                if (!rules.PreserveAcceptedCommitments(context) || (contract.Status == "Active"
-                    && contract.ContractVersions.Any(v => v.VersionNo > contract.CurrentVersionNo
-                        && v.VersionStatus == "Pending" && v.DepositReturnReason == null)))
+                if (OfftakeContractRules.Expired(old, now))
+                    return "MSG-OC-09";
+                if (!OfftakeContractRules.AwaitingResponse(contract.Status)
+                    || !OfftakeContractRules.CanRespondToTerms(old, actor))
+                    return "MSG131";
+                if (!rules.PreserveAcceptedCommitments(context))
                 {
                     return "MSG130";
                 }
@@ -202,43 +191,12 @@ public sealed class FarmerOfftakeContractService(
                 revision.TermsAndConditions =
                     OfftakeContractRules.SplitAmendment(old.TermsAndConditions).Terms
                     + OfftakeContractRules.AmendmentHeading + input.ProposedChanges.Trim();
-                if (contract.Status == "Active" && revision.ContractLines.All(line => line.CropSeasonId.HasValue))
-                {
-                    revision.FarmerProposedDeposit = old.FarmerProposedDeposit ?? contract.DepositAmount;
-                    revision.DepositRatePercent = old.DepositRatePercent;
-                    if (!OfftakeContractRules.ValidDeposit(revision, revision.FarmerProposedDeposit))
-                    {
-                        return "MSG-OC-12";
-                    }
-                    var signature = new ContractSignature
-                    {
-                        SignedByUserId = actor, PartyRole = "Farmer", ConfirmationMethod = "InSystem",
-                    };
-                    signature.RecordConfirmation(now);
-                    SealProposal(revision);
-                    revision.ContractSignatures.Add(signature);
-                }
-                if (contract.Status == "Active")
-                {
-                    foreach (var returned in contract.ContractVersions.Where(v =>
-                        v.VersionNo > contract.CurrentVersionNo && v.VersionStatus == "Pending"
-                        && v.DepositReturnReason != null))
-                    {
-                        returned.VersionStatus = "Rejected";
-                    }
-                }
-                else
-                {
-                    old.VersionStatus = old.DepositReturnReason is null ? "Withdrawn" : "Rejected";
-                    contract.CurrentVersionNo = revision.VersionNo;
-                    contract.Status = "Negotiating";
-                    contract.DigitalSignatureStatus = revision.ContractSignatures.Count == 0
-                        ? "Pending" : "PartiallySigned";
-                    if (revision.FarmerProposedDeposit.HasValue)
-                    {
-                        contract.DepositAmount = revision.FarmerProposedDeposit.Value;
-                    }
-                }
+                old.VersionStatus = "Withdrawn";
+                contract.CurrentVersionNo = revision.VersionNo;
+                contract.Status = "Negotiating";
+                contract.DigitalSignatureStatus = "Pending";
+                contract.DepositAmount = 0;
+
                 return "MSG154";
             },
             ct
@@ -253,7 +211,7 @@ public sealed class FarmerOfftakeContractService(
             VersionNo = checked(contract.ContractVersions.Max(x => x.VersionNo) + 1),
             ProposedByUserId = actor,
             CreatedAt = now,
-            ResponseDueAtUtc = now.AddDays(7),
+            ResponseDueAtUtc = now.AddDays(OfftakeContractRules.ResponseDays(OfftakeService.ReadSnapshot(old))),
             VersionStatus = "Pending",
             TermsAndConditions = old.TermsAndConditions,
             LineSnapshotJson = old.LineSnapshotJson,
@@ -888,7 +846,7 @@ public sealed class FarmerOfftakeContractService(
                     var field = (action, code) switch
                     {
                         ("Confirm" or "Amend", "MSG-OC-12") => "depositAmount",
-                        ("Confirm", "MSG-OC-26") => "depositRatePercent",
+                        ("Confirm", "MSG-OC-26" or "OfftakeDepositWindow") => "depositRatePercent",
                         ("Confirm", "OfftakeDepositRevision") => "reason",
                         ("Delay", "OfftakeWholeRemainder") => "quantity",
                         ("Confirm", "MSG-OC-11" or "MSG-OC-13" or "MSG02" or "MSG120")
@@ -1034,7 +992,9 @@ public sealed class FarmerOfftakeContractService(
             completionMessage = FarmerBusinessMessages.Text(CompletionMessageCode(context)),
             contract.ValidFrom,
             contract.ValidUntil,
-            contract.DepositAmount,
+            depositAmount = version.FarmerProposedDeposit
+                ?? (version.VersionStatus == "Signed" ? contract.DepositAmount : (decimal?)null),
+            depositWindowDays = OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3,
             depositDueAtUtc = Utc(contract.DepositDueAtUtc),
             responseDueAtUtc = Utc(version.ResponseDueAtUtc),
             contract.CancellationReason,
@@ -1054,11 +1014,12 @@ public sealed class FarmerOfftakeContractService(
             proposedChanges = contract.Status == "Rejected" ? null : proposedChanges,
             versionHasFarmerDeposit = version.FarmerProposedDeposit.HasValue
                 && version.DepositReturnReason is null,
-            canConfirmTerms = !OfftakeContractRules.Expired(version, DateTime.UtcNow)
-                && OfftakeContractRules.CanConfirmProposal(
-                version,
-                contract.FarmerProfile.UserId
-            ),
+            canConfirmTerms = OfftakeContractRules.AwaitingResponse(contract.Status)
+                && !OfftakeContractRules.Expired(version, now)
+                && OfftakeContractRules.CanConfirmProposal(version, contract.FarmerProfile.UserId),
+            canRespondToTerms = OfftakeContractRules.AwaitingResponse(contract.Status)
+                && !OfftakeContractRules.Expired(version, now)
+                && OfftakeContractRules.CanRespondToTerms(version, contract.FarmerProfile.UserId),
             version = OfftakeContractRules.Version(context),
             signatures = version.ContractSignatures.Select(x => new
             {
@@ -1088,6 +1049,8 @@ public sealed class FarmerOfftakeContractService(
                 x.ProductId,
                 x.EstimatedYield,
                 availableYield = OfftakeContractRules.RemainingSeasonCapacity(context, x),
+                eligibilityMessage = OfftakeContractRules.SeasonEligibilityError(context, x) is { } code
+                    ? FarmerBusinessMessages.Text(code) : null,
                 x.YieldUnit,
                 wholesaleMinimum = x.Product?.WholesaleMinQuantity,
                 productUnit = x.Product?.Unit,

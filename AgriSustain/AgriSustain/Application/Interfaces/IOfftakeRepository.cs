@@ -6,7 +6,7 @@ namespace AgriSustain.Application.Interfaces;
 public interface IOfftakeRepository
 {
     Task<long?> ApprovedBuyerAsync(long userId, CancellationToken ct);
-    Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword, CancellationToken ct);
+    Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword, int page, CancellationToken ct);
     Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId, CancellationToken ct);
     Task<B2bcontract?> FindSubmissionAsync(long buyerId, string code, CancellationToken ct);
     Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId, CancellationToken ct);

@@ -22,6 +22,7 @@ public static class OfftakeWorkflowMessages
     public const string DeliveryReviewOnly = "Hồ sơ bao tiêu cần được xử lý theo luồng tranh chấp giao hàng.";
     public const string ShipmentDisputed = "Đợt giao đang tranh chấp, chưa thể chốt hoặc lập hóa đơn.";
     public const string TerminationWithdrawn = "Đã rút yêu cầu chấm dứt. Hợp đồng tiếp tục theo điều khoản hiện hành.";
+    public const string DepositWindow = "Hạn đặt cọc phải kết thúc trước ngày giao đầu tiên. Hãy điều chỉnh ngày giao hoặc thời hạn đặt cọc.";
     public const string InvalidDepositRate = "Nhập tỷ lệ đặt cọc nguyên từ 10% đến 80%.";
     public const string InvalidDepositRevision = "Nhập lý do điều chỉnh mức cọc từ 20 đến 500 ký tự.";
     public const string SharedDeliveryUpdated = "Hồ sơ giao hàng đã được cập nhật.";
