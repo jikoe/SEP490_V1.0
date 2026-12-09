@@ -151,6 +151,34 @@ public sealed class OrderRepository(
         );
     }
 
+    private static readonly string[] s_capturedPayment = ["Success", "Succeeded", "Paid", "Completed"];
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> PaidUnconfirmedRetailSellerOrderIdsAsync(
+        DateTime paidBefore,
+        int limit,
+        CancellationToken ct
+    ) =>
+        await context
+            .SellerOrders.Where(x =>
+                x.Status == "Pending"
+                && x.B2bcontractId == null
+                && x.Order.OrderType == "Retail"
+                && !x.Order.IsPreOrder
+                && x.Order.PaymentTransactions.Any(p =>
+                    s_capturedPayment.Contains(p.PaymentStatus)
+                    && (p.PaidAt ?? p.RequestedAt) <= paidBefore
+                )
+            )
+            .OrderBy(x => x.SellerOrderId)
+            .Select(x => x.SellerOrderId)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
+        Details().SingleOrDefaultAsync(x => x.SellerOrderId == id, ct);
+
     public Task<bool> HasRequestAsync(string requestKey, CancellationToken cancellationToken) =>
         context.AuditLogs.AnyAsync(
             x => x.EntityType == "SellerOrder" && x.TraceId == requestKey,
@@ -417,7 +445,8 @@ public sealed class OrderRepository(
                     ),
             PaymentMethod: contract ? "Contract" : order.Order.PaymentMethod,
             CancelRequestStatus: order.CancelRequestStatus,
-            CancelRequestReason: order.CancelRequestReason
+            CancelRequestReason: order.CancelRequestReason,
+            ConfirmDeadline: rules.ConfirmDeadline(order)
         );
     }
 

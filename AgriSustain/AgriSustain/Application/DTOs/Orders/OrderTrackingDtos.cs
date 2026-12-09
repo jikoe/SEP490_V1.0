@@ -38,7 +38,8 @@ public sealed record SellerOrderGroupDto(
     IReadOnlyList<OrderItemDetailDto> Items,
     string? CancelMode = null,
     string? CancelRequestStatus = null,
-    string? CancelRequestReason = null);
+    string? CancelRequestReason = null,
+    DateTimeOffset? ConfirmDeadline = null);
 
 public sealed record OrderItemDetailDto(
     long OrderItemId,

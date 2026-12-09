@@ -188,6 +188,22 @@ async function loadOrders(page = 1) {
   }
 }
 
+// GBR-38: a paid retail order must be confirmed or rejected before this time, or the system cancels it.
+function confirmDeadlineText(order) {
+  if (!order.confirmDeadline) return "";
+  const deadline = new Date(order.confirmDeadline);
+  if (isNaN(deadline.getTime())) return "";
+  return deadline <= new Date()
+    ? "Đã quá hạn xác nhận, hệ thống sắp tự hủy đơn"
+    : `Xác nhận hoặc từ chối trước ${Utils.formatDateTime(order.confirmDeadline)}`;
+}
+
+function confirmDeadlineUrgent(order) {
+  if (!order.confirmDeadline) return false;
+  const left = new Date(order.confirmDeadline).getTime() - Date.now();
+  return left <= 12 * 60 * 60 * 1000;
+}
+
 function renderOrdersTable(items) {
   const tbody = document.getElementById("orders-tbody");
   if (!items || items.length === 0) {
@@ -233,6 +249,9 @@ function renderOrdersTable(items) {
               : ""}
             ${ord.cancelRequestStatus === "Requested"
               ? '<br><span class="pill" style="margin-top: 4px; background:#fbf3dc; color:#8b6b26;">Khách yêu cầu hủy</span>'
+              : ""}
+            ${confirmDeadlineText(ord)
+              ? `<br><small style="color: ${confirmDeadlineUrgent(ord) ? "#b42318" : "#718276"};">${Utils.escapeHtml(confirmDeadlineText(ord))}</small>`
               : ""}
           </td>
           <td>
@@ -340,8 +359,10 @@ function populateDetailView(o) {
       : o.canConfirm || o.canMarkReady || o.canDispatch
         ? "Đã có phân bổ hàng hợp lệ"
         : "Cần kiểm tra thanh toán và phân bổ hàng";
+  const deadlineText = confirmDeadlineText(o);
   document.getElementById("dt-payment-status").textContent =
-    `${orderPaymentDisplay.label(o, "Đã xác minh thanh toán", "Chưa có thanh toán")} · ${statusDesc}`;
+    `${orderPaymentDisplay.label(o, "Đã xác minh thanh toán", "Chưa có thanh toán")} · ${statusDesc}` +
+    (deadlineText ? ` · ${deadlineText}` : "");
 
   // Buttons active/disabled states
   document.getElementById("btn-confirm-order").disabled = actionBusy || !o.canConfirm;

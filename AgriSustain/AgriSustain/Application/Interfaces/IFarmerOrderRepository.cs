@@ -58,6 +58,20 @@ public interface IFarmerOrderRepository
     /// <summary>UC-RC-04: every farm part of the order that holds this seller order, when the buyer owns it.</summary>
     Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(long buyerId, long sellerOrderId, CancellationToken ct) =>
         throw new NotSupportedException("Buyer order loading is not implemented.");
+    /// <summary>
+    /// GBR-38: ids of retail seller orders still waiting for the farm (Pending, not pre-order, not contract) whose
+    /// order has a captured payment made at or before <paramref name="paidBefore"/>, oldest first.
+    /// </summary>
+    Task<IReadOnlyList<long>> PaidUnconfirmedRetailSellerOrderIdsAsync(
+        DateTime paidBefore,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Confirm deadline lookup is not implemented.");
+
+    /// <summary>Loads a seller order with the same context as a farm action, for a system job (no owner check).</summary>
+    Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
+        throw new NotSupportedException("System order loading is not implemented.");
+
     Task<SellerOrder?> LoadOwnedContextAsync(long actorId, long id, CancellationToken ct) =>
         GetOwnedAsync(actorId, id, ct);
     Task SaveFulfillmentAsync(SellerOrder order, IUnitOfWork unitOfWork, CancellationToken ct) =>
