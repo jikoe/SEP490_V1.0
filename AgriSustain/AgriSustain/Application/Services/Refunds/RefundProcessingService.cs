@@ -252,13 +252,15 @@ public sealed class RefundProcessingService(
         var order = refund.DisputeTicket?.SellerOrder
             ?? await repository.GetFarmerRejectedSellerOrderAsync(refund, cancellationToken);
         var contract = refund.ContractTerminationRequest?.B2bcontract;
-        if ((order?.Order?.BuyerUserId ?? contract?.WholesaleBuyerProfile.UserId) is not long buyerId)
+        var transferOrder = TransferErrorRefunds.IsTransferRefund(refund) ? refund.PaymentTransaction.Order : null;
+        if ((order?.Order?.BuyerUserId ?? contract?.WholesaleBuyerProfile.UserId ?? transferOrder?.BuyerUserId)
+            is not long buyerId)
         {
             return Result<RefundActionResponse>.FailureResult(new Error(
                 "REFUND_CUSTOMER_UNKNOWN", "Không xác định được khách hàng của yêu cầu hoàn tiền này.", "Conflict"));
         }
 
-        string orderCode = order?.Order?.OrderCode ?? contract!.ContractNumber;
+        string orderCode = order?.Order?.OrderCode ?? transferOrder?.OrderCode ?? contract!.ContractNumber;
         // MSG-RF-07, sent again as a reminder.
         AddInApp(buyerId, refund, "Cần tài khoản nhận hoàn tiền",
             $"Khoản hoàn {refund.Amount:N0} ₫ cho đơn {orderCode} ({refund.RefundCode}) đang chờ chuyển. "
@@ -381,6 +383,16 @@ public sealed class RefundProcessingService(
             // from this succeeded refund. Buyer and Farmer are told the money was sent (MSG186).
             NotifyRefunded(rejected, refund, now);
         }
+        else if (TransferErrorRefunds.IsTransferRefund(refund) && refund.PaymentTransaction.Order is { } paidOrder)
+        {
+            // GBR-37: only the buyer is involved; no farm received this money.
+            AddInApp(paidOrder.BuyerUserId, refund, "Hoàn tiền thành công",
+                $"Khoản hoàn {refund.Amount:N0} ₫ cho đơn {paidOrder.OrderCode} ({refund.RefundCode}) đã được chuyển. "
+                    + $"Mã giao dịch: {refund.GatewayReference}.", now);
+            AddEmail(paidOrder.BuyerUserId, refund, "completed", $"Hoàn tiền {refund.RefundCode} đã hoàn tất",
+                $"{refund.Amount:N0} ₫ đã được chuyển tới tài khoản có đuôi {Last4(refund)} lúc "
+                    + $"{now.AddHours(7):dd/MM/yyyy HH:mm}. Mã giao dịch ngân hàng: {refund.GatewayReference}.", now);
+        }
 
         AddAudit(refund, "CompleteRefund", previous, new
         {
@@ -394,7 +406,8 @@ public sealed class RefundProcessingService(
         return Result<RefundActionResponse>.SuccessResult(new RefundActionResponse(
             refund.RefundTransactionId, refund.RefundStatus,
             $"Hoàn tiền {refund.RefundCode} số tiền {refund.Amount:N0} ₫ đã thành công. "
-                + "Đã thông báo cho khách hàng và nông dân."));
+                + (TransferErrorRefunds.IsTransferRefund(refund)
+                    ? "Đã thông báo cho khách hàng." : "Đã thông báo cho khách hàng và nông dân.")));
     }
 
     /// <summary>

@@ -120,6 +120,10 @@ internal sealed class OrderDouble : IOrderRepository
     public Task<IReadOnlyList<long>> GetActiveFinanceUserIdsAsync(CancellationToken ct) =>
         Task.FromResult(FinanceUserIds);
     public void SaveNotificationsAsync(Notification notification) => SavedNotifications.Add(notification);
+    public Task<bool> NotificationKeyExistsAsync(string payloadKey, CancellationToken ct) =>
+        Task.FromResult(SavedNotifications.Any(n => n.PayloadJson == payloadKey));
+    public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
+        Task.FromResult(Order.SellerOrderId == id ? Order : null);
     public void AddMovement(InventoryMovement movement) => Movements.Add(movement);
     public void AddAudit(AuditLog audit) { Audits.Add(audit); if (audit.TraceId is not null) Requests.Add(audit.TraceId); }
     public void Notify(long id, string title, string content, long sellerOrderId) => Notifications.Add((id, title, content));

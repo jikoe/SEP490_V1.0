@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width,initial-scale=1" name="viewport" />
+    <title>Giao dịch chưa khớp - AgriSustain</title>
+    <link href="../css/style.css" rel="stylesheet" />
+    <link href="../css/components.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="app-sidebar"></aside>
+      <div class="workspace">
+        <header id="app-header"></header>
+        <main>
+          <div id="business-root"></div>
+        </main>
+      </div>
+    </div>
+    <template id="business-template">
+      <link href="../css/finance-rejected-order-refunds.css" rel="stylesheet" />
+      <main>
+        <div class="intro">
+          <h1>Giao dịch chuyển khoản chưa khớp</h1>
+          <p class="muted">
+            Khoản tiền về tài khoản nền tảng mà nội dung không ghi mã đơn hàng. Xác định người chuyển, gắn khoản tiền
+            với đơn hàng; hệ thống tạo yêu cầu hoàn toàn bộ số tiền tại màn hình Xử lý hoàn tiền và báo cho khách hàng.
+          </p>
+        </div>
+        <div class="notice" role="status" aria-live="polite" id="feedback" hidden="">
+          <span id="feedbackText"></span>
+        </div>
+        <div class="panel">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã giao dịch</th>
+                  <th>Thời gian nhận</th>
+                  <th>Số tiền</th>
+                  <th>Nội dung chuyển khoản</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="body actions" style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+            <span class="muted" id="pageInfo"></span>
+            <button class="btn" id="prev" type="button">Trang trước</button>
+            <button class="btn" id="next" type="button">Trang sau</button>
+          </div>
+        </div>
+        <p class="muted">VND · Thời gian Việt Nam.</p>
+        <dialog id="assignDialog">
+          <h2>Gắn giao dịch với đơn hàng</h2>
+          <p id="assignText"></p>
+          <label for="orderCode">Mã đơn hàng *</label>
+          <input id="orderCode" maxlength="50" placeholder="VD: ORD20261209001" />
+          <label for="note">Cách xác định người chuyển</label>
+          <input id="note" maxlength="500" placeholder="VD: khách gọi tổng đài, đối chiếu sao kê" />
+          <p class="muted">Toàn bộ số tiền sẽ được hoàn cho khách hàng của đơn này.</p>
+          <div class="actions end">
+            <button class="btn" id="assignCancel" type="button">Quay lại</button>
+            <button class="btn primary" id="assignOk" type="button">Gắn và tạo yêu cầu hoàn</button>
+          </div>
+        </dialog>
+      </main>
+    </template>
+    <script src="../js/config.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../messages/common.js"></script>
+    <script src="../messages/index.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components.js"></script>
+    <script src="../js/farmer-business.js"></script>
+    <script src="../js/finance-unmatched-transfers.js"></script>
+  </body>
+</html>
