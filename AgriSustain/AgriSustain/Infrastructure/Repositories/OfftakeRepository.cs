@@ -3,6 +3,7 @@ using AgriSustain.Application.DTOs.Offtake;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services;
 using AgriSustain.Application.Services.Finance;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 using AgriSustain.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -584,28 +585,54 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             Status = order.OrderStatus
         };
 
+    internal static IQueryable<ContractLine> CapacityCommitments(IQueryable<ContractLine> lines, DateTime now) =>
+        lines.Where(line => line.ContractVersion.VersionNo == line.B2bcontract.CurrentVersionNo
+            && (line.B2bcontract.Status == "Active" || line.B2bcontract.Status == "AwaitingDeposit"
+                || line.B2bcontract.Status == "Completed" || line.B2bcontract.Status == "Terminated"
+                || ((line.B2bcontract.Status == "PendingApproval" || line.B2bcontract.Status == "Negotiating"
+                    || line.B2bcontract.Status == "UnderNegotiation" || line.B2bcontract.Status == "Proposed"
+                    || line.B2bcontract.Status == "PendingConfirmation" || line.B2bcontract.Status == "Pending")
+                    && line.ContractVersion.VersionStatus == "Pending"
+                    && (line.ContractVersion.ResponseDueAtUtc == null || line.ContractVersion.ResponseDueAtUtc > now)
+                    && line.ContractVersion.ContractSignatures.Any(s =>
+                        s.PartyRole == "Farmer" && s.ConfirmationStatus == "Confirmed"))));
+
     private async Task<List<OfftakeProduct>> ProductsWithCapacityAsync(IQueryable<Product> query, CancellationToken ct)
     {
         var products = await ProductOptions(query).ToListAsync(ct);
         var ids = products.Select(p => p.Id).ToArray();
-        var seasons = await db.CropSeasons.Where(s => ids.Contains(s.ProductId)
-            && s.FarmerProfileId == s.Product.FarmerProfileId && s.YieldUnit == s.Product.Unit
+        var seasons = await db.CropSeasons.AsNoTracking().Where(s => ids.Contains(s.ProductId)
+            && s.FarmerProfileId == s.Product.FarmerProfileId
             && (s.Status == "Planned" || s.Status == "Planning" || s.Status == "Planting"
                 || s.Status == "Growing" || s.Status == "Harvesting"))
-            .Select(s => new {
-                s.ProductId, s.EstimatedHarvestDate, s.EstimatedYield,
-                Reserved = s.PreOrderCampaigns.Where(c => c.Status != "Cancelled").Sum(c => c.CommittedYield),
-                Committed = s.ContractLines.Where(l => l.ContractVersion.VersionNo == l.B2bcontract.CurrentVersionNo
-                    && (l.B2bcontract.Status == "Active" || l.B2bcontract.Status == "AwaitingDeposit" || l.B2bcontract.Status == "Completed"))
-                    .Sum(l => l.CommittedQuantity),
-                Delivered = s.ContractLines.Where(l => l.B2bcontract.Status == "Terminated"
-                    && l.ContractVersion.VersionNo == l.B2bcontract.CurrentVersionNo)
-                    .SelectMany(l => l.ContractMilestones).Sum(m => m.DeliveredQuantity)
-            }).ToListAsync(ct);
+            .ToListAsync(ct);
+        var seasonIds = seasons.Select(s => s.CropSeasonId).ToArray();
+        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var commitments = (await CapacityCommitments(db.ContractLines.AsNoTracking()
+                .Where(l => l.CropSeasonId.HasValue && seasonIds.Contains(l.CropSeasonId.Value)), now)
+            .Include(l => l.B2bcontract).Include(l => l.ContractMilestones).ToListAsync(ct))
+            .ToLookup(l => l.CropSeasonId);
+        var campaigns = (await db.PreOrderCampaigns.AsNoTracking()
+            .Where(c => seasonIds.Contains(c.CropSeasonId))
+            .Include(c => c.Product).Include(c => c.PreOrderReservations).ToListAsync(ct))
+            .ToLookup(c => c.CropSeasonId);
         var byProduct = seasons.ToLookup(s => s.ProductId);
-        return products.Select(p => p with {
-            AvailableQuantity = byProduct[p.Id].Sum(s => Math.Max(0, s.EstimatedYield - s.Committed - s.Reserved - s.Delivered)),
-            LatestHarvest = byProduct[p.Id].Max(s => (DateOnly?)s.EstimatedHarvestDate)
+        return products.Select(product =>
+        {
+            var capacity = byProduct[product.Id].Select(season =>
+            {
+                var remaining = PreOrderCapacity.SeasonRemaining(season, commitments[season.CropSeasonId],
+                    campaigns[season.CropSeasonId], null, reserveOpenTargets: true, now);
+                var available = remaining.HasValue && OfftakeContractRules.TryConvertQuantity(
+                    remaining.Value, season.YieldUnit, product.Unit, out var converted) ? converted : 0;
+                return new OfftakeSeasonCapacity(season.EstimatedHarvestDate, available);
+            }).ToArray();
+            return product with
+            {
+                AvailableQuantity = capacity.Select(s => s.AvailableQuantity).DefaultIfEmpty().Max(),
+                LatestHarvest = capacity.Select(s => (DateOnly?)s.Harvest).Max(),
+                EligibleSeasons = capacity
+            };
         }).ToList();
     }
 

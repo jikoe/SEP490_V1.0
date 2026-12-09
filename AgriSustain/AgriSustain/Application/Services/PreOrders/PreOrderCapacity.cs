@@ -4,7 +4,7 @@ namespace AgriSustain.Application.Services.PreOrders;
 
 /// <summary>
 /// BR-PRE-02 season capacity, in the season's yield unit. Uses the same offtake rule as
-/// <see cref="OfftakeContractRules.RemainingSeasonCapacity"/>: a terminated contract counts what was delivered.
+/// <see cref="OfftakeContractRules.RemainingSeasonCapacity"/>: completed and terminated contracts count delivered quantity.
 /// </summary>
 public static class PreOrderCapacity
 {
@@ -14,7 +14,7 @@ public static class PreOrderCapacity
         decimal total = 0;
         foreach (var line in lines)
         {
-            var quantity = line.B2bcontract.Status == "Terminated"
+            var quantity = line.B2bcontract.Status is "Completed" or "Terminated"
                 ? line.ContractMilestones.Sum(m => m.DeliveredQuantity) : line.CommittedQuantity;
             if (!OfftakeContractRules.TryConvertQuantity(quantity, line.UnitSnapshot, season.YieldUnit, out var converted))
             {
@@ -42,7 +42,8 @@ public static class PreOrderCapacity
             {
                 used = Math.Max(used, campaign.TargetYield);
             }
-            if (!OfftakeContractRules.TryConvertQuantity(used, campaign.Product.Unit, season.YieldUnit, out var converted))
+            var unit = campaign.Product?.Unit ?? season.Product?.Unit ?? season.YieldUnit;
+            if (!OfftakeContractRules.TryConvertQuantity(used, unit, season.YieldUnit, out var converted))
             {
                 return null;
             }

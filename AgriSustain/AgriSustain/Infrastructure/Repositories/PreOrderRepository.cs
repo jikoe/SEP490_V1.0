@@ -31,21 +31,8 @@ public sealed class PreOrderRepository(AgriSustainContext context) : IPreOrderRe
     public async Task<IReadOnlyList<ContractLine>> OfftakeCommitmentsAsync(long cropSeasonId,
         CancellationToken cancellationToken)
     {
-        var now = DateTime.UtcNow;
-        // Same filter as FarmerOfftakeContractRepository "others": the current version of a contract the Farmer
-        // confirmed or that is running, and not closed in any way.
-        return await context.ContractLines.AsNoTracking()
-            .Where(x => x.CropSeasonId == cropSeasonId
-                && x.ContractVersion.VersionNo == x.B2bcontract.CurrentVersionNo
-                && (x.B2bcontract.Status == "Active" || x.B2bcontract.Status == "AwaitingDeposit"
-                    || x.ContractVersion.ContractSignatures.Any(s =>
-                        s.PartyRole == "Farmer" && s.ConfirmationStatus == "Confirmed"))
-                && x.B2bcontract.Status != "Rejected" && x.B2bcontract.Status != "Expired"
-                && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
-                && x.B2bcontract.Status != "Completed"
-                && (x.ContractVersion.VersionStatus != "Pending"
-                    || x.ContractVersion.ResponseDueAtUtc == null
-                    || x.ContractVersion.ResponseDueAtUtc > now))
+        return await OfftakeRepository.CapacityCommitments(context.ContractLines.AsNoTracking()
+                .Where(x => x.CropSeasonId == cropSeasonId), DateTime.UtcNow)
             .Include(x => x.B2bcontract).Include(x => x.ContractMilestones)
             .ToListAsync(cancellationToken);
     }

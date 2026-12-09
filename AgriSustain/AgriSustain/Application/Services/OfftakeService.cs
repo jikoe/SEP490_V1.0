@@ -76,6 +76,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             {
                 return Result<OfftakeProposalReceipt>.Fail(scheduleError);
             }
+            if (!draft && !FitsDepositWindow(request, now))
+                return Result<OfftakeProposalReceipt>.Fail(OfftakeWorkflowMessages.DepositWindow);
             if (!OfftakeProposalValidator.HasCompleteArticles(request))
             {
                 return Result<OfftakeProposalReceipt>.Fail(IncompleteArticles);
@@ -142,7 +144,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             return Result<OfftakeDraft>.Fail("Sản phẩm trong hợp đồng không còn khả dụng để gửi lại.", 409);
         }
         return Result<OfftakeDraft>.Ok(new OfftakeDraft(contract.ContractNumber, current.VersionNo,
-            contract.CreatedAt, proposal with { DepositAmount = contract.DepositAmount }, product)
+            contract.CreatedAt, proposal with { DepositAmount = current.FarmerProposedDeposit ?? 0 }, product)
         {
             IsRejected = contract.Status == "Rejected",
             RevisionReason = revision ? current.FeedbackReason : null,
@@ -172,11 +174,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             {
                 return Result<OfftakeProposalReceipt>.Fail(Unavailable, 404);
             }
-            request = request with { DepositAmount = contract.DepositAmount };
-            if (request.DepositAmount > OfftakeProposalValidator.Total(request))
-            {
-                return Result<OfftakeProposalReceipt>.Fail("Giá trị hợp đồng không được thấp hơn mức cọc đã ghi nhận.");
-            }
+
+
             var revision = IsNegotiating(contract);
             if (revision) conflict = RevisionConflict;
             var current = EditableVersion(contract, revision);
@@ -212,6 +211,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             {
                 return Result<OfftakeProposalReceipt>.Fail(IncompleteArticles);
             }
+            if (submit && !FitsDepositWindow(request, now))
+                return Result<OfftakeProposalReceipt>.Fail(OfftakeWorkflowMessages.DepositWindow);
             if (current.ContractLines.Count != 1 || current.ContractMilestones.Count != 1)
             {
                 return Result<OfftakeProposalReceipt>.Fail(conflict, 409);
@@ -229,6 +230,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             {
                 contract.FarmerProfileId = product.FarmerId;
                 contract.PaymentTerms = request.PaymentTerms?.Trim();
+                contract.DepositAmount = 0;
+                contract.DepositDueAtUtc = null;
                 contract.ValidFrom = request.ValidFrom;
                 contract.ValidUntil = request.ValidUntil;
                 contract.CurrentVersionNo = contract.ContractVersions.Max(v => v.VersionNo) + 1;
@@ -440,7 +443,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 : null;
             if (amount > 0 && due is null)
             {
-                return Result.Fail(FarmerBusinessMessages.Text("MSG-OC-13"), 409);
+                return Result.Fail(OfftakeWorkflowMessages.DepositWindow, 409);
             }
             contract.DepositAmount = amount;
             contract.DepositDueAtUtc = due;
@@ -1185,7 +1188,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     {
         if (!revision && contract.Status != "Draft") return null;
         if (contract.Status == "Rejected")
-            return contract.ContractVersions.Count(v => v.VersionStatus == "Rejected") <= 3
+            return contract.ContractVersions.Count(v => v.VersionStatus == "Rejected"
+                && v.DepositReturnReason is null && !string.IsNullOrWhiteSpace(v.FeedbackReason)) <= 3
                 ? contract.ContractVersions.SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo && v.VersionStatus == "Rejected")
                 : null;
         var proposer = revision ? contract.FarmerProfile.UserId : actor.UserId;
@@ -1238,7 +1242,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         CancellationToken ct)
     {
         var proposal = ReadSnapshot(version);
-        version.ResponseDueAtUtc = now.AddDays(proposal?.ReplyDays ?? proposal?.ResponseDays ?? 7);
+        version.ResponseDueAtUtc = now.AddDays(OfftakeContractRules.ResponseDays(proposal));
         RecordBuyerConfirmation(version, now);
         contract.Status = "PendingApproval";
         var contractId = contract.B2bcontractId;
@@ -1288,12 +1292,18 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
     }
 
+    private static bool FitsDepositWindow(OfftakeProposalRequest proposal, DateTime now) =>
+        OfftakeContractRules.DepositDeadline(proposal.DeliveryDate,
+            now.AddDays(OfftakeContractRules.ResponseDays(proposal)), proposal.DepositDays ?? 3).HasValue;
+
     private static string? ProductLimitError(OfftakeProduct product, OfftakeProposalRequest request)
     {
         if (request.Quantity < product.MinimumQuantity || request.Quantity > product.AvailableQuantity)
             return $"Số lượng phải đạt mức sỉ {product.MinimumQuantity:G29} và không vượt sản lượng còn lại {product.AvailableQuantity:G29} {product.Unit}.";
-        if (product.LatestHarvest is { } harvest && request.ValidUntil.DayNumber - harvest.DayNumber > 60)
-            return "Hiệu lực không được vượt quá 60 ngày sau ngày thu hoạch dự kiến.";
+        if (product.EligibleSeasons is { } seasons && !seasons.Any(s =>
+                s.AvailableQuantity >= request.Quantity && s.Harvest <= request.DeliveryDate
+                && request.ValidUntil.DayNumber - s.Harvest.DayNumber <= 60))
+            return FarmerBusinessMessages.Text("MSG-OC-13");
         return null;
     }
 

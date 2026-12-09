@@ -56,8 +56,12 @@ public sealed record OfftakeProduct(
     public decimal MinimumQuantity { get; init; }
     public decimal AvailableQuantity { get; init; }
     public DateOnly? LatestHarvest { get; init; }
+    [JsonIgnore]
+    public IReadOnlyList<OfftakeSeasonCapacity>? EligibleSeasons { get; init; }
     public IReadOnlyList<OfftakeQuantityUnit> QuantityUnits => [new(Unit, 1)];
 }
+
+public sealed record OfftakeSeasonCapacity(DateOnly Harvest, decimal AvailableQuantity);
 
 public sealed record OfftakeQuantityUnit(string Unit, decimal Factor)
 {
