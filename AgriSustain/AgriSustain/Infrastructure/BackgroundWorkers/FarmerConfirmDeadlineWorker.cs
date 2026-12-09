@@ -98,5 +98,74 @@ public sealed class FarmerConfirmDeadlineWorker(
                 cancelled
             );
         }
+
+        // GBR-39: confirmed orders that have not left the farm in time.
+        await RunPassAsync(
+            "Dispatch deadline",
+            (rules, now) => now.AddHours(-(rules.FarmerDispatchHours - rules.FarmerDispatchReminderHours)),
+            (repository, cutoff, ct) => repository.ConfirmedUndispatchedRetailSellerOrderIdsAsync(cutoff, BatchSize, ct),
+            (service, id, ct) => service.EnforceDispatchDeadlineAsync(id, ct),
+            cancellationToken
+        );
+
+        // BR-CN-02: cancellation requests the farm has not answered in time.
+        await RunPassAsync(
+            "Cancel request timeout",
+            (rules, now) => now.AddHours(-rules.CancelRequestResponseHours),
+            (repository, cutoff, ct) => repository.PendingCancelRequestSellerOrderIdsAsync(cutoff, BatchSize, ct),
+            (service, id, ct) => service.EnforceCancelRequestTimeoutAsync(id, ct),
+            cancellationToken
+        );
+    }
+
+    /// <summary>One deadline pass: find the candidate ids, then enforce each in its own scope so one failure does not
+    /// stop the others.</summary>
+    private async Task RunPassAsync(
+        string name,
+        Func<FulfillmentRules, DateTime, DateTime> cutoff,
+        Func<IOrderRepository, DateTime, CancellationToken, Task<IReadOnlyList<long>>> find,
+        Func<OrderFulfillmentService, long, CancellationToken, Task<OrderFulfillmentService.DeadlineOutcome>> enforce,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<long> ids;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var rules = scope.ServiceProvider.GetRequiredService<FulfillmentRules>();
+            ids = await find(
+                scope.ServiceProvider.GetRequiredService<IOrderRepository>(),
+                cutoff(rules, clock.GetUtcNow().UtcDateTime),
+                cancellationToken
+            );
+        }
+
+        int reminded = 0, cancelled = 0;
+        foreach (long id in ids)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var outcome = await enforce(
+                    scope.ServiceProvider.GetRequiredService<OrderFulfillmentService>(), id, cancellationToken);
+                if (outcome == OrderFulfillmentService.DeadlineOutcome.Reminded)
+                    reminded++;
+                else if (outcome == OrderFulfillmentService.DeadlineOutcome.Cancelled)
+                    cancelled++;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "{Pass} check failed for seller order {SellerOrderId}", name, id);
+            }
+        }
+
+        if (reminded + cancelled > 0)
+        {
+            logger.LogInformation("{Pass}: reminded {Reminded}, cancelled {Cancelled} seller orders",
+                name, reminded, cancelled);
+        }
     }
 }

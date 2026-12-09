@@ -12,7 +12,8 @@ public sealed class PlatformDashboardRepository(AgriSustainContext db) : IPlatfo
 {
     private static readonly string[] s_kycPending =
         [VerificationStatuses.PendingApproval, "Pending", "PendingVerification"];
-    private static readonly string[] s_deliveryFinal = ["Delivered", "DeliveryFailed", "Returned"];
+    // Retail delivery is simulated: a received retail seller order goes from Shipping straight to Completed.
+    private static readonly string[] s_deliveryFinal = ["Delivered", "Completed", "DeliveryFailed", "Returned"];
     private static readonly string[] s_cancelled = ["Cancelled", "Rejected"];
     private static readonly string[] s_complaintOpen =
         [DisputeTicket.StatusOpen, DisputeTicket.StatusUnderReview, DisputeTicket.StatusWaitingInfo];
@@ -27,8 +28,8 @@ public sealed class PlatformDashboardRepository(AgriSustainContext db) : IPlatfo
 
     /// <summary>
     /// Cancellation rate: seller orders whose parent order was placed in the period, Cancelled or Rejected among them.
-    /// Delivery-success rate: seller orders whose first final delivery status (Delivered, DeliveryFailed, Returned)
-    /// happened in the period, Delivered among them. Untracked queries.
+    /// Delivery-success rate: seller orders whose first final delivery status (Delivered, Completed, DeliveryFailed, Returned)
+    /// happened in the period, Delivered or Completed among them. Untracked queries.
     /// </summary>
     /// <param name="from">Start of the period (UTC, inclusive).</param>
     /// <param name="until">End of the period (UTC, exclusive).</param>
@@ -54,7 +55,7 @@ public sealed class PlatformDashboardRepository(AgriSustainContext db) : IPlatfo
             .Select(first => first!.NewStatus)
             .ToListAsync(cancellationToken);
         int finished = finals.Count;
-        int delivered = finals.Count(status => status == "Delivered");
+        int delivered = finals.Count(status => status is "Delivered" or "Completed");
         return new OrderStatsDto(total, finished, delivered, Rate(delivered, finished), cancelled,
             Rate(cancelled, total));
     }

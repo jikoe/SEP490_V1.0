@@ -188,20 +188,33 @@ async function loadOrders(page = 1) {
   }
 }
 
-// GBR-38: a paid retail order must be confirmed or rejected before this time, or the system cancels it.
+// The nearest system deadline of the order, if any:
+// BR-CN-02 answer a cancellation request, GBR-38 confirm a paid order, GBR-39 ship a confirmed order.
+function activeDeadline(order) {
+  if (order.cancelResponseDeadline) {
+    return { at: order.cancelResponseDeadline, before: "Phản hồi yêu cầu hủy trước", late: "Đã quá hạn phản hồi, hệ thống sắp tự đồng ý hủy" };
+  }
+  if (order.confirmDeadline) {
+    return { at: order.confirmDeadline, before: "Xác nhận hoặc từ chối trước", late: "Đã quá hạn xác nhận, hệ thống sắp tự hủy đơn" };
+  }
+  if (order.dispatchDeadline) {
+    return { at: order.dispatchDeadline, before: "Bắt đầu giao trước", late: "Đã quá hạn giao, hệ thống sắp tự hủy đơn" };
+  }
+  return null;
+}
+
 function confirmDeadlineText(order) {
-  if (!order.confirmDeadline) return "";
-  const deadline = new Date(order.confirmDeadline);
-  if (isNaN(deadline.getTime())) return "";
-  return deadline <= new Date()
-    ? "Đã quá hạn xác nhận, hệ thống sắp tự hủy đơn"
-    : `Xác nhận hoặc từ chối trước ${Utils.formatDateTime(order.confirmDeadline)}`;
+  const deadline = activeDeadline(order);
+  if (!deadline) return "";
+  const at = new Date(deadline.at);
+  if (isNaN(at.getTime())) return "";
+  return at <= new Date() ? deadline.late : `${deadline.before} ${Utils.formatDateTime(deadline.at)}`;
 }
 
 function confirmDeadlineUrgent(order) {
-  if (!order.confirmDeadline) return false;
-  const left = new Date(order.confirmDeadline).getTime() - Date.now();
-  return left <= 12 * 60 * 60 * 1000;
+  const deadline = activeDeadline(order);
+  if (!deadline) return false;
+  return new Date(deadline.at).getTime() - Date.now() <= 12 * 60 * 60 * 1000;
 }
 
 function renderOrdersTable(items) {
@@ -428,7 +441,9 @@ function renderCancelRequest(o) {
       <p style="margin:6px 0;">Lý do: ${Utils.escapeHtml(o.cancelRequestReason || "—")}</p>
       <p style="margin:0 0 8px; font-size:12px; color:#6b5a32;">${o.orderType === "PreOrder"
         ? "Đơn đặt trước. Đồng ý: đơn bị hủy, hàng đã phân bổ trả về kho đặt trước để phân bổ cho đơn khác; khách được hoàn 90% tiền hàng và phí giao (100% nếu đơn đã trễ khung giao hoặc chiến dịch đã dời lịch), phần còn lại bồi hoàn cho bạn."
-        : "Đồng ý: đơn bị hủy, hàng trả lại kho và khách được hoàn 100%."} Từ chối: đơn tiếp tục giao. Nếu bạn bắt đầu giao hàng, yêu cầu tự bị từ chối.</p>
+        : "Đồng ý: đơn bị hủy, hàng trả lại kho và khách được hoàn 100%."} Từ chối: đơn tiếp tục giao. Nếu bạn bắt đầu giao hàng, yêu cầu tự bị từ chối.${o.cancelResponseDeadline
+        ? ` <strong>Nếu bạn không phản hồi trước ${Utils.escapeHtml(Utils.formatDateTime(o.cancelResponseDeadline))}, hệ thống sẽ tự đồng ý hủy.</strong>`
+        : ""}</p>
       <textarea id="cancel-request-note" rows="2" maxlength="500" placeholder="Lý do từ chối (bắt buộc khi từ chối)" style="width:100%; margin-bottom:8px;"></textarea>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn danger" onclick="answerCancelRequest(true)">Đồng ý hủy và hoàn tiền</button>

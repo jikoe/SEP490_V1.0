@@ -54,6 +54,62 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
             ? paidAt.AddHours(FarmerConfirmHours)
             : null;
 
+    /// <summary>
+    /// GBR-39: hours a confirmed retail order has to leave the farm (Start Simulated Shipping), counted from
+    /// confirmation. Configurable (Orders:FarmerDispatchHours), default 48, at least 1.
+    /// </summary>
+    public int FarmerDispatchHours =>
+        Math.Max(1, configuration?.GetValue("Orders:FarmerDispatchHours", 48) ?? 48);
+
+    /// <summary>GBR-39: how long before the dispatch deadline the farm is reminded (default 12, below the deadline).</summary>
+    public int FarmerDispatchReminderHours =>
+        Math.Clamp(
+            configuration?.GetValue("Orders:FarmerDispatchReminderHoursBefore", 12) ?? 12,
+            0,
+            FarmerDispatchHours - 1
+        );
+
+    /// <summary>
+    /// BR-CN-02: hours the farm has to answer a customer's cancellation request before the system approves it.
+    /// Configurable (Orders:CancelRequestResponseHours), default 24, at least 1.
+    /// </summary>
+    public int CancelRequestResponseHours =>
+        Math.Max(1, configuration?.GetValue("Orders:CancelRequestResponseHours", 24) ?? 24);
+
+    /// <summary>
+    /// GBR-39 applies to a confirmed retail seller order that has not left the farm: not a pre-order (it follows its
+    /// campaign's delivery window) and not a B2B contract delivery.
+    /// </summary>
+    public static bool HasDispatchDeadline(SellerOrder seller) =>
+        (IsConfirmed(seller.Status) || IsReady(seller.Status))
+        && seller.B2bcontractId is null
+        && seller.Order.OrderType == "Retail"
+        && !seller.Order.IsPreOrder;
+
+    /// <summary>When the farm confirmed the order: the first status change to Confirmed in its history.</summary>
+    public static DateTime? ConfirmedAt(SellerOrder seller) =>
+        seller
+            .OrderStatusHistories.Where(x => x.NewStatus == "Confirmed")
+            .Select(x => (DateTime?)x.OccurredAt)
+            .Min();
+
+    /// <summary>GBR-39: confirmation time plus FarmerDispatchHours, or null when the rule does not apply.</summary>
+    public DateTime? DispatchDeadline(SellerOrder seller) =>
+        HasDispatchDeadline(seller) && ConfirmedAt(seller) is { } confirmedAt
+            ? confirmedAt.AddHours(FarmerDispatchHours)
+            : null;
+
+    /// <summary>
+    /// BR-CN-02: when a pending cancellation request is approved by the system if the farm has not answered,
+    /// or null when no request is pending or the order has already left the farm.
+    /// </summary>
+    public DateTime? CancelResponseDeadline(SellerOrder seller) =>
+        seller.CancelRequestStatus == SellerOrder.CancelRequested
+        && IsBeforeShipping(seller.Status)
+        && seller.CancelRequestedAt is { } requestedAt
+            ? requestedAt.AddHours(CancelRequestResponseHours)
+            : null;
+
     public static bool IsConfirmed(string status) => status is "Confirmed" or "Preparing";
 
     public static bool IsReady(string status) => status is "ReadyToShip" or "Ready";

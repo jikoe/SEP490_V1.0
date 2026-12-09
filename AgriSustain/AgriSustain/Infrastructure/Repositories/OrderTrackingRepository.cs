@@ -273,7 +273,9 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             CancelMode: RetailCancelRules.Mode(o, so),
             CancelRequestStatus: so.CancelRequestStatus,
             CancelRequestReason: so.CancelRequestReason,
-            ConfirmDeadline: ConfirmDeadline(so)))
+            ConfirmDeadline: ConfirmDeadline(so),
+            DispatchDeadline: rules?.DispatchDeadline(so) is { } dispatchBy ? Utc(dispatchBy) : null,
+            CancelResponseDeadline: rules?.CancelResponseDeadline(so) is { } answerBy ? Utc(answerBy) : null))
         .ToList();
 
     private static OrderItemDetailDto Item(OrderItem oi) => new(

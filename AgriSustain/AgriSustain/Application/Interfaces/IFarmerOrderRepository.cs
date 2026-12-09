@@ -68,6 +68,26 @@ public interface IFarmerOrderRepository
         CancellationToken ct
     ) => throw new NotSupportedException("Confirm deadline lookup is not implemented.");
 
+    /// <summary>
+    /// GBR-39: ids of confirmed retail seller orders that have not left the farm (Confirmed, Preparing or Ready to
+    /// Ship; not pre-order, not contract) and were confirmed at or before <paramref name="confirmedBefore"/>.
+    /// </summary>
+    Task<IReadOnlyList<long>> ConfirmedUndispatchedRetailSellerOrderIdsAsync(
+        DateTime confirmedBefore,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Dispatch deadline lookup is not implemented.");
+
+    /// <summary>
+    /// BR-CN-02: ids of seller orders with a cancellation request still pending since
+    /// <paramref name="requestedBefore"/> or earlier.
+    /// </summary>
+    Task<IReadOnlyList<long>> PendingCancelRequestSellerOrderIdsAsync(
+        DateTime requestedBefore,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Cancel request lookup is not implemented.");
+
     /// <summary>Loads a seller order with the same context as a farm action, for a system job (no owner check).</summary>
     Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         throw new NotSupportedException("System order loading is not implemented.");
