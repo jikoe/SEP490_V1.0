@@ -67,5 +67,5 @@ public static class OfftakeProposalValidator
     }
 
     internal static decimal Total(OfftakeProposalRequest proposal) =>
-        decimal.Round(proposal.Quantity * proposal.UnitPrice, 2, MidpointRounding.AwayFromZero);
+        decimal.Round(proposal.Quantity * proposal.UnitPrice, 0, MidpointRounding.AwayFromZero);
 }

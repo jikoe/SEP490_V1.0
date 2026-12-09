@@ -144,14 +144,14 @@
               </div>
               <div class="field">
                 <label for="contractSeason"> Mùa vụ liên kết * </label>
-                <select id="contractSeason"></select>
+                <select id="contractSeason" aria-describedby="seasonCapacity"></select>
               </div>
               <div class="field" id="farmerDepositField" hidden>
                 <label for="farmerDeposit">Tỷ lệ đặt cọc (%) *</label>
                 <input id="farmerDeposit" type="number" min="10" max="80" step="1">
+                <p id="depositWindow"></p>
                 <p>Tiền cọc dự kiến: <strong id="calculatedDeposit">—</strong></p>
                 <div class="field" id="deposit-reason-field" hidden><label for="deposit-change-reason">Lý do nông dân điều chỉnh mức cọc *</label><textarea id="deposit-change-reason" maxlength="500"></textarea></div>
-                <small>Nhập 0 nếu bạn không yêu cầu đặt cọc.</small>
               </div>
               <p id="seasonCapacity"></p>
               <div class="actions wide local-style-0">
@@ -161,7 +161,7 @@
               </div>
             </div>
           </section>
-          <section class="panel">
+          <section class="panel" id="terms-response-panel" hidden>
             <div class="panel-title">
               <h2>Phản hồi điều khoản</h2>
             </div>
