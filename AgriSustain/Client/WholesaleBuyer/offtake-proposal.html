@@ -52,7 +52,13 @@
                   <input id="catalog-keyword" type="search" maxlength="100" placeholder="Nhập tên sản phẩm"
                     autocomplete="off" aria-controls="catalog-results">
                 </label>
-                <ul id="catalog-results" aria-label="Sản phẩm phù hợp" hidden></ul>
+                <ul id="catalog-results" aria-label="Sản phẩm phù hợp" hidden>
+                  <li id="catalog-pages" hidden>
+                    <button type="button" id="catalog-previous">Trang trước</button>
+                    <span id="catalog-page" aria-live="polite"></span>
+                    <button type="button" id="catalog-next">Trang sau</button>
+                  </li>
+                </ul>
               </div>
               <input id="proposal-product" type="hidden">
               <input id="proposal-farmer" type="hidden">

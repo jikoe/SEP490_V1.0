@@ -97,7 +97,10 @@ public sealed record OfftakeQuantityUnit(string Unit, decimal Factor)
     }
 }
 
-public sealed record OfftakeCatalog(IReadOnlyList<OfftakeProduct> Products, string? SupportEmail);
+public sealed record OfftakeCatalog(IReadOnlyList<OfftakeProduct> Products, string? SupportEmail, bool HasMore = false)
+{
+    public const int PageSize = 20;
+}
 
 public sealed record OfftakeTrackingQuery(
     string? Keyword = null,
@@ -160,6 +163,9 @@ public sealed record OfftakeTrackingDetail(
     public TerminationView? Termination { get; init; }
     public OfftakeDocumentDetails? Document { get; init; }
     public bool CanEditRevision { get; init; }
+    public int? RemainingResubmissions { get; init; }
+    public string? AwaitingTermsParty { get; init; }
+    public int? DepositWindowDays { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanWithdraw { get; init; }
     public bool DepositConfirmed { get; init; }
@@ -183,7 +189,11 @@ public sealed record OfftakeTrackingDetail(
     public IReadOnlyList<OfftakeDiscrepancy> Discrepancies { get; init; } = [];
 }
 
-public sealed record OfftakeVersionSummary(int Version, DateTime CreatedAt, string Status, string? Feedback);
+public sealed record OfftakeVersionSummary(int Version, DateTime CreatedAt, string Status, string? Feedback)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Deposit { get; init; }
+}
 
 public sealed record OfftakeSeasonProgress(
     string Product,

@@ -21,12 +21,12 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     private const string Unavailable = "MSG54 – Hồ sơ hợp đồng hoặc đơn hàng không còn khả dụng.";
     private const string Confirmed = "Confirmed";
     private const string Buyer = "WholesaleBuyer";
-    private const string DraftConflict = "Bản nháp đã thay đổi hoặc không còn chỉnh sửa được.";
+    private const string DraftConflict = "MSG122 – Bản nháp đã thay đổi hoặc không còn chỉnh sửa được.";
     private const string DepositRateOutOfRange = "Mức cọc phải từ 10% đến 80% tổng giá trị hàng hóa. Hãy đề nghị nông dân xem lại mức cọc.";
     private const string ShippedAfterExpiry = "Lô giao được gửi sau ngày hết hiệu lực hợp đồng nên không thể kiểm nhận. Hai bên cần thỏa thuận gia hạn trước.";
-    private const string RevisionConflict = "Yêu cầu sửa đổi đã thay đổi hoặc không còn chỉnh sửa được.";
+    private const string RevisionConflict = "MSG122 – Yêu cầu sửa đổi đã thay đổi hoặc không còn chỉnh sửa được.";
 
-    public async Task<Result<OfftakeCatalog>> CatalogAsync(string? keyword, CancellationToken ct)
+    public async Task<Result<OfftakeCatalog>> CatalogAsync(string? keyword, int page, CancellationToken ct)
     {
         if (keyword?.Length > 100)
         {
@@ -37,8 +37,13 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             return Result<OfftakeCatalog>.Fail(Ineligible, 403);
         }
 
-        var products = await repository.CatalogAsync(keyword?.Trim(), ct);
-        return Result<OfftakeCatalog>.Ok(new(products, support.SupportEmail));
+        if (page is < 1 or > 1000)
+            return Result<OfftakeCatalog>.Fail("Trang danh mục không hợp lệ.");
+
+        const int pageSize = OfftakeCatalog.PageSize;
+        var products = await repository.CatalogAsync(keyword?.Trim(), page, ct);
+        return Result<OfftakeCatalog>.Ok(new(products.Take(pageSize).ToList(), support.SupportEmail,
+            products.Count > pageSize && page < 1000));
     }
 
     public async Task<Result<OfftakeProposalReceipt>> ProposeAsync(
@@ -69,7 +74,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                         && (x.DocumentHash == hash || ReadSnapshot(x) is { DepositAmount: > 0 } saved
                             && x.DocumentHash == Hash(Snapshot(request with { DepositAmount = saved.DepositAmount }))))
                     ? Result<OfftakeProposalReceipt>.Ok(new(existing.B2bcontractId, code))
-                    : Result<OfftakeProposalReceipt>.Fail("Đề xuất đã được gửi với nội dung khác.", 409);
+                    : Result<OfftakeProposalReceipt>.Fail("MSG49 – Đề xuất đã được gửi với nội dung khác.", 409);
             }
 
             if (OfftakeProposalValidator.ScheduleError(request, DateOnly.FromDateTime(now.AddHours(7))) is { } scheduleError)
@@ -130,6 +135,9 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         {
             return Result<OfftakeDraft>.Fail(Unavailable, 404);
         }
+        if (ProposalResponseExpired(contract))
+            return Result<OfftakeDraft>.Fail(FarmerBusinessMessages.Text("MSG-OC-09"), 409);
+
         var revision = IsNegotiating(contract);
         var current = EditableVersion(contract, revision);
         var proposal = EditableProposal(contract, current, revision);
@@ -180,9 +188,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             if (revision) conflict = RevisionConflict;
             var current = EditableVersion(contract, revision);
             var original = EditableProposal(contract, current, revision);
-            if (revision && current?.ResponseDueAtUtc <= clock.GetUtcNow().UtcDateTime
-                && contract.Status != "Rejected")
-                return Result<OfftakeProposalReceipt>.Fail("Đề xuất đã hết hạn phản hồi.", 409);
+            if (ProposalResponseExpired(contract))
+                return Result<OfftakeProposalReceipt>.Fail(FarmerBusinessMessages.Text("MSG-OC-09"), 409);
             var snapshot = Snapshot(request);
             var hash = Hash(snapshot);
             var receipt = new OfftakeProposalReceipt(id, contract.ContractNumber);
@@ -1184,12 +1191,20 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     private static bool IsNegotiating(B2bcontract contract) =>
         contract.Status is "Negotiating" or "UnderNegotiation" or "Rejected";
 
+    private bool ProposalResponseExpired(B2bcontract contract) =>
+        contract.Status == "Expired" || (OfftakeContractRules.AwaitingResponse(contract.Status)
+            && contract.ContractVersions.Any(v => v.VersionNo == contract.CurrentVersionNo
+                && v.VersionStatus == "Pending" && OfftakeContractRules.Expired(v, clock.GetUtcNow().UtcDateTime)));
+
+    public static int TermsRejectionCount(B2bcontract contract) =>
+        contract.ContractVersions.Count(v => v.VersionStatus == "Rejected"
+            && v.DepositReturnReason is null && !string.IsNullOrWhiteSpace(v.FeedbackReason));
+
     private ContractVersion? EditableVersion(B2bcontract contract, bool revision)
     {
         if (!revision && contract.Status != "Draft") return null;
         if (contract.Status == "Rejected")
-            return contract.ContractVersions.Count(v => v.VersionStatus == "Rejected"
-                && v.DepositReturnReason is null && !string.IsNullOrWhiteSpace(v.FeedbackReason)) <= 3
+            return TermsRejectionCount(contract) <= 3
                 ? contract.ContractVersions.SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo && v.VersionStatus == "Rejected")
                 : null;
         var proposer = revision ? contract.FarmerProfile.UserId : actor.UserId;
@@ -1273,7 +1288,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         }
     }
 
-    internal static OfftakeProposalRequest? ReadSnapshot(ContractVersion? version)
+    public static OfftakeProposalRequest? ReadSnapshot(ContractVersion? version)
     {
         if (string.IsNullOrWhiteSpace(version?.LineSnapshotJson))
         {
@@ -1299,11 +1314,11 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
     private static string? ProductLimitError(OfftakeProduct product, OfftakeProposalRequest request)
     {
         if (request.Quantity < product.MinimumQuantity || request.Quantity > product.AvailableQuantity)
-            return $"Số lượng phải đạt mức sỉ {product.MinimumQuantity:G29} và không vượt sản lượng còn lại {product.AvailableQuantity:G29} {product.Unit}.";
+            return $"MSG-OC-11 – Số lượng phải đạt mức sỉ {product.MinimumQuantity:G29} và không vượt sản lượng còn lại {product.AvailableQuantity:G29} {product.Unit}.";
         if (product.EligibleSeasons is { } seasons && !seasons.Any(s =>
                 s.AvailableQuantity >= request.Quantity && s.Harvest <= request.DeliveryDate
                 && request.ValidUntil.DayNumber - s.Harvest.DayNumber <= 60))
-            return FarmerBusinessMessages.Text("MSG-OC-13");
+            return $"MSG-OC-13 – {FarmerBusinessMessages.Text("MSG-OC-13")}";
         return null;
     }
 
