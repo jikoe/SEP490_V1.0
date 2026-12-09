@@ -93,8 +93,7 @@ public sealed class OrderTrackingService(
             }
 
             // Includes a refusal at the door (GBR-24): the parcel is not received while Customer Support decides.
-            if (order.SellerOrders.Any(seller => seller.DisputeTickets.Any(ticket =>
-                    ticket.IsAwaitingDecision || ticket.TicketStatus == "Reviewing")))
+            if (HasOpenComplaint(order))
             {
                 return Result<string>.FailureResult(new Error("COMPLAINT_IN_PROGRESS",
                     "Đơn hàng đang có khiếu nại chưa xử lý xong, chưa thể xác nhận đã nhận hàng.", "Conflict"));
@@ -121,8 +120,17 @@ public sealed class OrderTrackingService(
                 or Domain.Entities.SellerOrder.StatusRefunded
                 or Domain.Entities.SellerOrder.StatusPartiallyRefunded);
 
+    /// <summary>A complaint or a refusal at the door (GBR-24) on any farm's part still waits for Customer Support.</summary>
+    public static bool HasOpenComplaint(Domain.Entities.Order order) =>
+        order.SellerOrders.Any(seller => seller.DisputeTickets.Any(ticket =>
+            ticket.IsAwaitingDecision || ticket.TicketStatus == "Reviewing"));
+
+    public const string BuyerReceiptReason = "Người mua xác nhận đã nhận hàng";
+
     /// <summary>Delivered seller orders become Completed with ReceivedAt; the parent order becomes Completed.</summary>
-    public static void ApplyReceipt(Domain.Entities.Order order, long buyerId, DateTime now)
+    /// <param name="changedByUserId">The buyer who confirmed, or null when the system completes the order (GBR-33).</param>
+    public static void ApplyReceipt(Domain.Entities.Order order, long? changedByUserId, DateTime now,
+        string reason = BuyerReceiptReason)
     {
         foreach (var seller in order.SellerOrders.Where(seller => s_receivable.Contains(seller.Status)))
         {
@@ -137,10 +145,10 @@ public sealed class OrderTrackingService(
             seller.OrderStatusHistories.Add(new Domain.Entities.OrderStatusHistory
             {
                 SellerOrderId = seller.SellerOrderId,
-                ChangedByUserId = buyerId,
+                ChangedByUserId = changedByUserId,
                 OldStatus = seller.Status,
                 NewStatus = "Completed",
-                Reason = "Người mua xác nhận đã nhận hàng",
+                Reason = reason,
                 OccurredAt = now
             });
             seller.Status = "Completed";

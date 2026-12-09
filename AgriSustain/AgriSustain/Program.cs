@@ -396,6 +396,8 @@ if (builder.Configuration.GetValue("Payouts:EnableReconciliationWorker", true))
 // UC-FIN-09: Finance QR refund, verified against observed SePay debits.
 builder.Services.AddScoped<IFinanceRejectedOrderRefundRepository, FinanceRejectedOrderRefundRepository>();
 builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.FinanceRejectedOrderRefundService>();
+builder.Services.AddScoped<AgriSustain.Application.Interfaces.Repositories.IUnmatchedTransferRepository, AgriSustain.Infrastructure.Repositories.UnmatchedTransferRepository>();
+builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.UnmatchedTransferService>();
 builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.RejectedOrderRefundRules>();
 builder.Services.AddScoped<AgriSustain.Application.Services.Refunds.RejectedOrderRefundNotificationService>();
 builder.Services.AddScoped<IRejectedOrderRefundGateway, AgriSustain.Infrastructure.Payments.SePayRefundGateway>();
