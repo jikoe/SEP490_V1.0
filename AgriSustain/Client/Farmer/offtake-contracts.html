@@ -179,7 +179,6 @@
                   <textarea
                     id="contractFeedback"
                     maxlength="500"
-                    placeholder="Nhập ít nhất 20 ký tự sau khi bỏ khoảng trắng đầu và cuối"
                   ></textarea>
                 </div>
                 <div class="field terms-response-amendment">
@@ -355,33 +354,34 @@
               <form id="delayForm">
                 <div class="grid">
                   <div class="field">
-                    <label for="delayMilestone"> Đợt giao cần đổi lịch * </label>
-                    <select id="delayMilestone" required=""></select>
+                    <label for="deliveryRequestKind">Loại đề nghị *</label>
+                    <select id="deliveryRequestKind" required></select>
                   </div>
                   <div class="field">
-                    <label for="delayQuantity">
-                      Số lượng bị ảnh hưởng theo đơn vị hợp đồng *
-                    </label>
-                    <input id="delayQuantity" type="number" readonly />
+                    <label for="delayMilestone">Đợt giao *</label>
+                    <select id="delayMilestone" required></select>
                   </div>
-                  <div class="field">
-                    <label for="delayDate"> Ngày giao đề xuất * </label>
-                    <input id="delayDate" required="" type="date" />
+                  <div class="field" id="rescheduleQuantityField">
+                    <label for="delayQuantity">Toàn bộ số lượng chưa gửi</label>
+                    <input id="delayQuantity" type="text" readonly>
+                  </div>
+                  <div class="field" id="rescheduleDateField">
+                    <label for="delayDate">Ngày giao đề xuất *</label>
+                    <input id="delayDate" required type="date">
+                  </div>
+                  <div class="field" id="shortageQuantityField" hidden>
+                    <label for="shortageQuantity">Tổng số lượng đề nghị chốt *</label>
+                    <input id="shortageQuantity" type="number" min="0.001" step="0.001" required disabled>
+                    <small id="shortageCommittedQuantity"></small>
                   </div>
                   <div class="field wide">
-                    <label for="delayReason"> Nguyên nhân và phương án * </label>
-                    <textarea
-                      id="delayReason"
-                      placeholder="Nêu nguyên nhân và đề xuất xử lý"
-                      required=""
-                    ></textarea>
+                    <label for="delayReason">Lý do *</label>
+                    <textarea id="delayReason" maxlength="500" required></textarea>
                   </div>
                 </div>
                 <div class="actions end">
                   <button class="btn" type="reset">Hủy nhập</button>
-                  <button class="btn primary" id="delayButton" type="submit">
-                    Gửi đề nghị đổi lịch
-                  </button>
+                  <button class="btn primary" id="delayButton" type="submit"></button>
                 </div>
               </form>
             </div>

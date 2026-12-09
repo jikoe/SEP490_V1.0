@@ -107,7 +107,7 @@ public sealed class OfftakeContractRules
     public static IEnumerable<ContractMilestone> Milestones(OfftakeContext context) =>
         Current(context).ContractMilestones;
 
-    public static bool Feedback(string? text) => text?.Trim().Length is >= 20 and <= 500;
+    public static bool Feedback(string? text) => Text(text, 500);
 
     /// <summary>UC-WB-05: the deposit must be 10–80% of the goods value (quantity × unit price).</summary>
     public const int MinDepositRate = 10;

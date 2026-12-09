@@ -346,21 +346,30 @@ async function renderSchedule(id, data) {
   try {
     const rows = await request(path + '/' + id + '/schedule-proposals');
     if (!rows.length || !panel.isConnected) return;
-    panel.innerHTML = '<h3>Đề nghị đổi lịch giao</h3>' + rows.map(row => {
+    panel.innerHTML = '<h3>' + esc(workflow.deliveryRequestTitle) + '</h3>' + rows.map(row => {
       const milestone = data.milestones.find(item => item.id === row.milestoneId);
-      const remaining = milestone ? Math.max(0, (milestone.quantity ?? 0) - milestone.delivered) : null;
-      return '<div><h4>Đợt giao cần đổi lịch' + (milestone ? ': ' + esc(milestone.title) : '') + '</h4>'
+      const shortage = row.kind === 'Shortage';
+      const type = workflow.deliveryRequestType[row.kind ?? 'Reschedule'];
+      const amounts = shortage ? [
+        [workflow.deliveryCommitment, milestone ? number(milestone.quantity) + ' ' + unit : '—'],
+        [workflow.accepted, milestone ? number(milestone.accepted) + ' ' + unit : '—'],
+        [workflow.shortageProposedQuantity, number(row.quantity) + ' ' + unit],
+      ] : [
+        [workflow.deliveryEffectiveDate, milestone ? date(milestone.dueDate) : '—'],
+        [workflow.proposedDeliveryDate, date(row.date)],
+        [workflow.remainingDelivery, number(row.quantity) + ' ' + unit],
+      ];
+      const approve = shortage ? workflow.approveShortage : workflow.approveSchedule;
+      const reject = shortage ? workflow.rejectShortage : workflow.rejectSchedule;
+      const action = ' data-schedule="' + esc(row.id) + '" data-request-kind="' + esc(row.kind ?? 'Reschedule') + '"';
+      return '<div><h4>' + esc(type) + (milestone ? ' · ' + esc(milestone.title) : '') + '</h4>'
         + '<dl class="offtake-facts">' + facts([
-          ['Ngày giao hiện tại', milestone ? date(milestone.dueDate) : '—'],
-          ['Lượng còn phải giao', remaining == null ? '—' : number(remaining) + ' ' + unit],
-          ['Ngày đề xuất mới', date(row.date)], ['Số lượng giao theo lịch mới', number(row.quantity) + ' ' + unit],
-          ['Lý do', row.reason], ['Trạng thái', workflow.scheduleStatus[row.status] ?? statusName(row.status)],
-          ...(row.decision ? [['Lý do quyết định', row.decision.reason]] : []),
+          ...amounts, [workflow.reasonLabel, row.reason],
+          [workflow.stateLabel, workflow.scheduleStatus[row.status] ?? statusName(row.status)],
+          ...(row.decision ? [[workflow.decideDeliveryReason, row.decision.reason]] : []),
         ]) + '</dl>'
-        + (row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
-          + '" data-approve="true">' + esc(workflow.approveSchedule)
-          + '</button> <button type="button" data-schedule="' + esc(row.id)
-          + '" data-approve="false">' + esc(workflow.rejectSchedule) + '</button></p>' : '')
+        + (row.status === 'Pending' ? '<p><button type="button"' + action + ' data-approve="true">' + esc(approve)
+          + '</button> <button type="button"' + action + ' data-approve="false">' + esc(reject) + '</button></p>' : '')
         + '</div>';
     }).join('');
   } catch (error) {
@@ -372,10 +381,13 @@ function openReasonForm(button) {
   byId('contract-reason-form')?.remove();
   const returning = button.hasAttribute('data-return-deposit');
   const approve = button.dataset.approve === 'true';
-  const title = returning ? workflow.returnDeposit : approve ? workflow.approveSchedule : workflow.rejectSchedule;
+  const shortage = button.dataset.requestKind === 'Shortage';
+  const title = returning ? workflow.returnDeposit
+    : shortage ? (approve ? workflow.approveShortage : workflow.rejectShortage)
+    : approve ? workflow.approveSchedule : workflow.rejectSchedule;
   const anchor = button.closest('section, div') ?? button;
   anchor.insertAdjacentHTML('afterend', '<form id="contract-reason-form" novalidate><h3>' + esc(title) + '</h3>'
-    + '<label>' + esc(returning ? 'Lý do đề nghị xem lại mức cọc' : 'Lý do quyết định lịch giao')
+    + '<label>' + esc(returning ? workflow.buyerDepositReturnTitle : workflow.decideDeliveryReason)
     + ' <textarea name="reason" rows="3" maxlength="500" required></textarea></label>'
     + '<p id="contract-reason-notice" role="alert" class="offtake-notice" hidden></p><div class="offtake-actions">'
     + '<button type="button" data-cancel-reason>Hủy</button><button type="submit" class="primary">'
@@ -387,7 +399,7 @@ function openReasonForm(button) {
     event.preventDefault();
     const reason = field.value.trim();
     if (!reason || reason.length > 500) {
-      notice(byId('contract-reason-notice'), 'Vui lòng nhập lý do, tối đa 500 ký tự.', true);
+      notice(byId('contract-reason-notice'), workflow.enterReason, true);
       field.focus();
       return;
     }

@@ -24,7 +24,27 @@ public static class OfftakeWorkflowMessages
     public const string TerminationWithdrawn = "Đã rút yêu cầu chấm dứt. Hợp đồng tiếp tục theo điều khoản hiện hành.";
     public const string DepositWindow = "Hạn đặt cọc phải kết thúc trước ngày giao đầu tiên. Hãy điều chỉnh ngày giao hoặc thời hạn đặt cọc.";
     public const string InvalidDepositRate = "Nhập tỷ lệ đặt cọc nguyên từ 10% đến 80%.";
-    public const string InvalidDepositRevision = "Nhập lý do điều chỉnh mức cọc từ 20 đến 500 ký tự.";
+    public const string RequiredReason = "Vui lòng nhập lý do có nội dung sau khi bỏ khoảng trắng đầu và cuối, tối đa 500 ký tự.";
+    public const string InvalidDepositRevision = RequiredReason;
+    public const string ShortageSubmitted = "Đã gửi đề nghị chốt giao thiếu.";
+    public const string ShortageDecision = "Đã ghi nhận quyết định về đề nghị chốt giao thiếu.";
+    public const string InvalidShortageQuantity = "Nhập tổng số lượng chốt lớn hơn 0, ít nhất bằng lượng đã nghiệm thu và thấp hơn cam kết, tối đa 3 chữ số thập phân.";
+    public const string InvalidRescheduleDate = "Chọn ngày giao từ hôm nay và trong thời hạn hợp đồng.";
+    public const string RequestAlreadyPending = "Đợt giao đã có đề nghị chờ doanh nghiệp xem xét.";
+    public const string ShortageApprovalRequired = "Cần có đề nghị chốt giao thiếu đã duyệt và số nghiệm thu khớp với phương án.";
+    public const string ShortageUnavailable = "Đợt giao không còn ở trạng thái cho phép chốt theo thực tế.";
+    public const string ShortageInspectionRequired = "Cần hoàn tất kiểm nhận và giải quyết các khiếu nại giao hàng trước khi chốt đợt giao.";
+    public const string ShortageFinalized = "Đã chốt đợt giao theo thực tế.";
+    public const string ShortageFinalizedComplete = "Đã chốt đợt giao theo thực tế và hoàn thành hợp đồng.";
+    public const string ShortageFinalizedRefund = "Đã chốt đợt giao theo thực tế và tạo phiếu hoàn phần cọc dư cho doanh nghiệp.";
+    public const string ShortageFinalizedInvoice = "Đã chốt đợt giao theo thực tế và phát hành hóa đơn theo số lượng đã nghiệm thu.";
+    public static string FinalizedQuantity(decimal quantity, string? unit, string reason) =>
+        $"Đã nghiệm thu: {DeliveryQuantity(quantity, unit)}. Lý do: {reason}.";
+    public static string ProposalQuantity(decimal quantity, string? unit) =>
+        $"Số lượng đề nghị chốt: {DeliveryQuantity(quantity, unit)}.";
+    private static string DeliveryQuantity(decimal quantity, string? unit) =>
+        string.Join(" ", new[] { quantity.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")), unit }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
     public const string SharedDeliveryUpdated = "Hồ sơ giao hàng đã được cập nhật.";
     public const string SharedDeliveryEvidence = "Vui lòng nhập nội dung và đính kèm bằng chứng khi mở hồ sơ hoặc khi được yêu cầu.";
     public const string BuyerCancellationRefund = "Hoàn phần tiền cọc đã xác minh sau khi doanh nghiệp hủy hợp đồng.";

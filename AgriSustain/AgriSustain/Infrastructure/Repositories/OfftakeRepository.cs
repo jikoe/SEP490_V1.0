@@ -90,6 +90,11 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
     public Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false) =>
         ContractsWithCommitments(editingRevision).AnyAsync(x => x.B2bcontractId == contractId, ct);
 
+    public async Task<IReadOnlyList<AuditLog>> DeliveryRequestHistoryAsync(long contractId, CancellationToken ct) =>
+        await db.AuditLogs.AsNoTracking().Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == contractId
+                && (x.Action == "Delay" || x.Action == "ScheduleDecision" || x.Action == "ShortageSettled"))
+            .OrderBy(x => x.AuditLogId).ToListAsync(ct);
+
     public Task<bool> HasOpenDeliveryDisputeAsync(long contractId, long? exceptTicketId, CancellationToken ct) =>
         db.DisputeTickets.AnyAsync(t => t.B2bcontractId == contractId
             && t.DisputeReason == "ContractDeliveryDiscrepancy" && t.DisputeTicketId != exceptTicketId
@@ -271,7 +276,8 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         var orderedMilestones = contract.ContractMilestones.OrderBy(x => x.DueDate).ToList();
         var history = forFarmer ? [] : await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
-                && (a.Action == "Reject" || a.Action == "Delay" || a.Action == "Discrepancy" || a.Action == "Review"
+                && (a.Action == "Reject" || a.Action == "Delay" || a.Action == OfftakeScheduleService.DecisionAction
+                    || a.Action == "Discrepancy" || a.Action == "Review"
                     || a.Action == OfftakeDisputeService.MessageAction || a.Action == OfftakeDisputeConversation.ReferralAction
                     || a.Action == OfftakeDisputeConversation.DecisionAction
                     || a.Action == OfftakeContractRules.ShortageSettledAction))
@@ -283,6 +289,7 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             .Include(t => t.DisputeEvidenceRequests)
             .OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
         var hasOpenDispute = relatedTickets.Any(OfftakeContractRules.OpenDispute);
+        var deliveryRequests = OfftakeScheduleService.ReadSchedule(history);
         var milestones = orderedMilestones.Where(x => x.DeliveryQuantity != null && (version is null
                 || x.ContractVersionId == version.ContractVersionId
                 || x.DeliveredQuantity > 0 || x.Invoices.Count > 0))
@@ -299,6 +306,7 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                     && x.MilestoneType == "DeliveryAndPayment" && x.DeliveryQuantity > 0
                     && x.FulfillmentStatus != "Delivered"
                     && x.AcceptedQuantity > 0 && x.AcceptedQuantity < x.DeliveryQuantity.Value
+                    && OfftakeScheduleService.ApprovedShortage(deliveryRequests, x.ContractMilestoneId)?.Quantity == x.AcceptedQuantity
                     && !hasOpenDispute && !pendingInspection;
                 return Delivery(x, canSettleShortage, settled);
             }).ToList();
