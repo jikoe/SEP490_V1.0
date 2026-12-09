@@ -135,4 +135,6 @@ public static class RefundSources
     public const string Complaint = "Complaint";
     public const string ContractTermination = "ContractTermination";
     public const string FarmerRejection = "FarmerRejection";
+    /// <summary>A bank credit that could not pay its retail order (GBR-37).</summary>
+    public const string TransferError = "TransferError";
 }

@@ -10,6 +10,7 @@ export const statuses = {
   Preparing: 'Đang chuẩn bị', PendingConfirmation: 'Chờ xác nhận', Draft: 'Bản nháp',
   Requested: 'Khởi tạo yêu cầu', Mismatch: 'Có sai lệch', LatePayment: 'Khoản thu đến muộn',
   NeedsReview: 'Cần kiểm tra', VerificationFailed: 'Chưa xác minh được', AlreadyApplied: 'Đã ghi nhận',
+  AmountMismatch: 'Sai số tiền / nội dung', Unmatched: 'Chưa khớp đơn', ReturnedToPayer: 'Đã trả lại người chuyển',
 };
 export const metrics = [
   ['Gmv', 'GMV', 'Đã loại đơn hủy và khoản hoàn tiền hoàn tất'],

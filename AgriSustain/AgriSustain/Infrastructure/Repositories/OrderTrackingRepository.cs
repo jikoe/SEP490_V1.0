@@ -113,6 +113,20 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             .Max();
 
         var complaints = await GetComplaintFlagsAsync(buyerId, [orderId], cancellationToken);
+        string transferPrefix = AgriSustain.Application.Services.Refunds.TransferErrorRefunds.RequestKeyPrefix;
+        var transferRefunds = (await db.RefundTransactions.AsNoTracking()
+            .Where(r => r.PaymentTransaction.OrderId == orderId && r.RequestKey.StartsWith(transferPrefix))
+            .OrderBy(r => r.RefundTransactionId)
+            .Select(r => new
+            {
+                r.RefundCode, r.Amount, r.RefundStatus, r.Reason,
+                ReceivedAt = r.PaymentTransaction.PaidAt ?? r.PaymentTransaction.RequestedAt,
+                NeedsAccount = r.ReceiverAccountNumber == null
+            })
+            .ToListAsync(cancellationToken))
+            .Select(r => new TransferRefundNoticeDto(r.RefundCode, r.Amount, r.RefundStatus, r.Reason,
+                Utc(r.ReceivedAt), r.NeedsAccount))
+            .ToList();
         return new OrderDetailDto(
             OrderId: o.OrderId,
             OrderCode: o.OrderCode,
@@ -140,7 +154,8 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             ComplaintNeedsResponse: complaints.GetValueOrDefault(orderId),
             CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(
                 o, clock.GetUtcNow().UtcDateTime),
-            CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o));
+            CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o),
+            TransferRefunds: transferRefunds);
     }
 
     private Task<Dictionary<long, bool>> GetComplaintFlagsAsync(

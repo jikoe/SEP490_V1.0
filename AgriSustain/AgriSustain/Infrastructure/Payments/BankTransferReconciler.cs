@@ -7,6 +7,7 @@ using AgriSustain.Application.Services;
 using AgriSustain.Application.Services.B2B;
 using AgriSustain.Application.Services.Finance;
 using AgriSustain.Application.Services.PreOrders;
+using AgriSustain.Application.Services.Refunds;
 using AgriSustain.Domain.Entities;
 using AgriSustain.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -219,6 +220,10 @@ public sealed class BankTransferReconciler(
         payment.WebhookPayload = transfer.RawPayload;
         payment.PaidAt = paidAt;
         payment.ProviderTransactionReference = providerReference;
+        if (outcome is BankTransferOutcome.AmountMismatch or BankTransferOutcome.Unmatched)
+        {
+            await QueueTransferRefundAsync(transfer, order, payment, code, now, cancellationToken);
+        }
 
         IReadOnlyList<long> appliedVouchers = [];
         if (outcome == BankTransferOutcome.Success)
@@ -248,6 +253,84 @@ public sealed class BankTransferReconciler(
         logger.LogInformation("{Gateway} transfer {Code}: order={OrderCode}, amount={Amount}, outcome={Outcome}",
             transfer.Gateway, code, order?.OrderCode, transfer.Amount, outcome);
         return new(outcome, code, order, transfer.Amount);
+    }
+
+    /// <summary>Working days within which a refund of a failed transfer is promised (GBR-37).</summary>
+    private int RefundWorkingDays =>
+        Math.Max(1, configuration?.GetValue("Refunds:TransferErrorWorkingDays", TransferErrorRefunds.DefaultWorkingDays)
+            ?? TransferErrorRefunds.DefaultWorkingDays);
+
+    /// <summary>
+    /// GBR-37 / UC-RC-03 AF3, AF8: a credit that cannot pay its retail order (wrong amount, late, or the order was
+    /// already paid) gets one Pending refund request for the whole amount, and the RetailCustomer and Finance Staff
+    /// are told in-system and by email with the refund deadline. A credit that names no order is reported to Finance
+    /// Staff, who link it to an order later. Saved with the payment in the same transaction.
+    /// </summary>
+    private async Task QueueTransferRefundAsync(BankTransfer transfer, Order? order, PaymentTransaction payment,
+        string code, DateTime now, CancellationToken cancellationToken)
+    {
+        if (transfer.Amount <= 0)
+        {
+            return;
+        }
+
+        var financeUsers = await db.Users.AsNoTracking()
+            .Where(u => u.Status == "Active" && (u.Role == "FinanceStaff" || u.Role == "Finance Staff"))
+            .Select(u => u.UserId).ToListAsync(cancellationToken);
+        if (order is null)
+        {
+            string content = TransferErrorRefunds.UnidentifiedMessage(code, transfer.Amount,
+                transfer.ReferenceTexts.FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)));
+            foreach (long userId in financeUsers)
+            {
+                QueueNotice(userId, "Giao dịch chuyển khoản chưa khớp đơn hàng", content, "PaymentTransaction", null,
+                    $"transfer-unmatched:{code}:{userId}", now);
+            }
+            return;
+        }
+
+        if (!TransferErrorRefunds.AppliesTo(order))
+        {
+            return;
+        }
+
+        var kind = TransferErrorRefunds.Classify(order, payment.PaidAt ?? now, transfer.Amount);
+        var account = await db.UserBankAccounts.AsNoTracking().SingleOrDefaultAsync(a =>
+            a.UserId == order.BuyerUserId && a.IsDefault && a.BankCodeNavigation.IsActive, cancellationToken);
+        DateTime dueAt = TransferErrorRefunds.DueAt(payment.PaidAt ?? now, RefundWorkingDays);
+        var refund = TransferErrorRefunds.Create(payment, order, account, kind, code, dueAt, now);
+        payment.RefundTransactions.Add(refund);
+        QueueNotice(order.BuyerUserId, "Khoản chuyển khoản sẽ được hoàn lại",
+            TransferErrorRefunds.CustomerMessage(kind, order, refund, dueAt, account is null),
+            "Order", order.OrderId, $"transfer-refund:{code}:customer", now);
+        foreach (long userId in financeUsers)
+        {
+            QueueNotice(userId, "Yêu cầu hoàn tiền chuyển khoản lỗi",
+                TransferErrorRefunds.FinanceMessage(kind, order, refund, dueAt), "Order", order.OrderId,
+                $"transfer-refund:{code}:{userId}", now);
+        }
+    }
+
+    /// <summary>One in-system notice and one queued email (sent and retried by the order email worker).</summary>
+    private void QueueNotice(long userId, string title, string content, string recordType, long? recordId,
+        string payloadKey, DateTime now)
+    {
+        foreach (string channel in new[] { "InApp", "Email" })
+        {
+            db.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                Title = title,
+                Content = content,
+                NotificationType = TransferErrorRefunds.NotificationType,
+                DeliveryChannel = channel,
+                DeliveryStatus = channel == "Email" ? "Pending" : "Sent",
+                RelatedRecordType = recordType,
+                RelatedRecordId = recordId,
+                PayloadJson = $"{payloadKey}:{channel}",
+                SentAt = now
+            });
+        }
     }
 
     /// <summary>
