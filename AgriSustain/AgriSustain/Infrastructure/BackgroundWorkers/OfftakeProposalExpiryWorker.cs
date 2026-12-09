@@ -1,5 +1,4 @@
 using AgriSustain.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace AgriSustain.Infrastructure.BackgroundWorkers;
 
@@ -16,10 +15,9 @@ public sealed class OfftakeProposalExpiryWorker(IServiceScopeFactory scopes, Tim
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AgriSustainContext>();
                 var now = clock.GetUtcNow().UtcDateTime;
-                await db.B2bcontracts.Where(c => (c.Status == "PendingApproval" || c.Status == "Negotiating"
-                    || c.Status == "UnderNegotiation") && c.ContractVersions.Any(v =>
-                        v.VersionNo == c.CurrentVersionNo && v.VersionStatus == "Pending" && v.ResponseDueAtUtc <= now))
-                    .ExecuteUpdateAsync(set => set.SetProperty(c => c.Status, "Expired"), stoppingToken);
+                await OfftakeContractNotificationWorker.ApplyDeadlinesAsync(
+                    db, now, stoppingToken, proposalsOnly: true);
+
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

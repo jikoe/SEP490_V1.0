@@ -130,7 +130,7 @@ public sealed class ContractPaymentRepository(
         var contract = await db.B2bcontracts.FromSqlInterpolated(
             $"SELECT * FROM dbo.B2BContract WITH (UPDLOCK,HOLDLOCK) WHERE B2BContractId = {write.ContractId}")
             .SingleOrDefaultAsync(cancellationToken);
-        if (contract is null || !ContractPaymentRules.IsTracked(contract.Status)) return false;
+        if (contract is null || (!ContractPaymentRules.IsTracked(contract.Status) && contract.Status != "Terminated")) return false;
         var line = await db.ContractMilestones.SingleOrDefaultAsync(m => m.ContractMilestoneId == write.LineId
             && m.B2bcontractId == write.ContractId && m.ContractVersion.VersionNo == contract.CurrentVersionNo,
             cancellationToken);

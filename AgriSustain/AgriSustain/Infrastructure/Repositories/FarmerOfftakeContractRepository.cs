@@ -126,8 +126,12 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
             .ThenInclude(x => x.ContractDepositAllocations)
             .ThenInclude(x => x.PaymentInvoiceAllocations)
             .Include(x => x.TerminationRequests)
-            .Include(x => x.DisputeTickets)
-            .ThenInclude(x => x.DisputeEvidences)
+            .Include(x => x.DisputeTickets).ThenInclude(x => x.DisputeEvidenceRequests)
+            .Include(x => x.DisputeTickets).ThenInclude(x => x.DisputeEvidences)
+            .Include(x => x.ContractVersions).ThenInclude(v => v.ContractMilestones)
+            .ThenInclude(m => m.Invoices).ThenInclude(a => a.InvoiceLines)
+            .Include(x => x.ContractVersions).ThenInclude(v => v.ContractMilestones)
+            .ThenInclude(m => m.Invoices).ThenInclude(a => a.PaymentInvoiceAllocations)
             .Include(x => x.SellerOrders)
             .ThenInclude(x => x.OrderItems)
             .Include(x => x.SellerOrders)
@@ -153,28 +157,12 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                 .Include(x => x.Product)
                 .Include(x => x.TraceabilityQrcode)
                 .ToListAsync(ct);
-        var others = await db
-            .ContractLines.Where(x =>
-                x.B2bcontractId != id
-                && x.B2bcontract.FarmerProfileId == farmer
-                && x.ContractVersion.VersionNo == x.B2bcontract.CurrentVersionNo
-                && (
-                    x.B2bcontract.Status == "Active"
-                    || x.B2bcontract.Status == "AwaitingDeposit"
-                    || x.ContractVersion.ContractSignatures.Any(s =>
-                        s.PartyRole == "Farmer" && s.ConfirmationStatus == "Confirmed"
-                    )
-                )
-                && x.B2bcontract.Status != "Rejected" && x.B2bcontract.Status != "Expired"
-                && x.B2bcontract.Status != "Cancelled" && x.B2bcontract.Status != "Closed"
-                && x.B2bcontract.Status != "Completed"
-                && (x.ContractVersion.VersionStatus != "Pending"
-                    || x.ContractVersion.ResponseDueAtUtc == null
-                    || x.ContractVersion.ResponseDueAtUtc > DateTime.UtcNow)
-            )
+        var others = await OfftakeRepository.CapacityCommitments(db.ContractLines.Where(x =>
+                x.B2bcontractId != id && x.B2bcontract.FarmerProfileId == farmer), DateTime.UtcNow)
             .Include(x => x.B2bcontract)
             .Include(x => x.ContractMilestones)
             .ToListAsync(ct);
+
         var payouts = await db
             .FarmerPayouts.Where(x =>
                 x.FarmerProfileId == farmer
@@ -243,6 +231,7 @@ public sealed class FarmerOfftakeContractRepository(AgriSustainContext db)
                     || (x.SellerOrder != null && x.SellerOrder.B2bcontractId == id)
                 )
                 .Include(x => x.DisputeEvidences)
+                .Include(x => x.DisputeEvidenceRequests)
                 .ToListAsync(ct),
             History = await db
                 .AuditLogs.Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == id)

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xử lý khiếu nại giao hàng hợp đồng - AgriSustain</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/support-offtake.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <div class="workspace">
+      <header id="app-header"></header>
+      <main class="termination-page">
+        <h1>Xử lý khiếu nại giao hàng hợp đồng</h1>
+        <p id="dsp-notice" role="status" hidden></p>
+        <section id="dsp-list" class="cs-card termination-list">
+          <h2>Danh sách hồ sơ DSP</h2>
+          <form id="dsp-filters" class="cs-filters">
+            <label><span class="cs-label">Từ khóa</span><input name="keyword" type="search" maxlength="100" placeholder="Mã DSP, hợp đồng hoặc chuyến giao"></label>
+            <label><span class="cs-label">Trạng thái</span><select id="dsp-status" name="status"></select></label>
+            <button type="submit" class="cs-btn primary">Tìm kiếm</button>
+          </form>
+          <div class="termination-scroll">
+            <table class="cs-table"><thead><tr><th>Mã DSP</th><th>Hợp đồng</th><th>Chuyến giao</th><th>Bên gửi</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="dsp-rows"></tbody></table>
+          </div>
+          <div class="cs-pager"><span id="dsp-range" aria-live="polite"></span><button id="dsp-prev" class="cs-btn" type="button">Trang trước</button><button id="dsp-next" class="cs-btn" type="button">Trang sau</button></div>
+        </section>
+        <section id="dsp-detail" hidden>
+          <button id="dsp-back" class="cs-btn" type="button">← Danh sách hồ sơ</button>
+          <section class="cs-card termination-form">
+            <h2>Hồ sơ, hợp đồng và chuyến giao</h2>
+            <div id="dsp-summary"></div><button id="dsp-take" class="cs-btn primary" type="button">Tiếp nhận hồ sơ</button>
+          </section>
+          <section class="cs-card termination-form">
+            <h2>Trao đổi và bằng chứng</h2><div id="dsp-messages"></div><div id="dsp-files"></div><div id="dsp-requests"></div>
+            <form id="dsp-request">
+              <label>Bên cần bổ sung<select name="party" required></select></label>
+              <label>Nội dung yêu cầu<textarea name="note" maxlength="500" required></textarea></label>
+              <label>Hạn phản hồi<input name="deadline" type="text" readonly></label>
+              <button class="cs-btn primary" type="submit">Gửi yêu cầu bổ sung</button>
+            </form>
+          </section>
+          <section class="cs-card termination-form">
+            <h2>Số lượng ghi nhận ban đầu</h2>
+            <div class="termination-scroll"><table class="cs-table">
+              <thead><tr><th>Lô giao</th><th>Đã giao</th><th>Thực nhận</th><th>Đã nghiệm thu</th></tr></thead><tbody id="dsp-original"></tbody>
+            </table></div>
+          </section>
+          <form class="cs-card termination-form" id="dsp-decision" novalidate hidden>
+            <h2>Quyết định theo từng lô</h2>
+            <label>Kết luận *<select name="finding" required></select></label>
+            <label>Lý do quyết định *<textarea name="reason" maxlength="500" required></textarea></label>
+            <div id="dsp-lots"></div><p id="dsp-decision-error" class="termination-error" role="alert" hidden></p>
+            <button type="submit" class="cs-btn primary">Xem lại và xác nhận</button>
+          </form>
+          <form class="cs-card termination-form" id="dsp-review-note" hidden>
+            <h2 id="dsp-review-title"></h2>
+            <label><span id="dsp-review-label"></span><textarea name="reason" maxlength="500" required></textarea></label>
+            <p id="dsp-review-status" role="status" hidden></p>
+            <button type="submit" class="cs-btn" id="dsp-review-save"></button>
+          </form>
+          <section class="cs-card termination-form" id="dsp-result" hidden><h2>Kết quả xử lý</h2><div id="dsp-result-text"></div></section>
+        </section>
+        <dialog id="dsp-confirm">
+          <h2>Xác nhận quyết định</h2><p id="dsp-confirm-text"></p>
+          <form method="dialog" class="termination-actions">
+            <button value="cancel" class="cs-btn">Quay lại chỉnh sửa</button>
+            <button value="save" class="cs-btn primary">Xác nhận</button>
+          </form>
+        </dialog>
+      </main>
+    </div>
+  </div>
+  <script src="../js/config.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../messages/index.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/components.js"></script>
+  <script type="module" src="../js/support-offtake-delivery-disputes.js"></script>
+</body>
+</html>

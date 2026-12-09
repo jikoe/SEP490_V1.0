@@ -27,6 +27,8 @@ public partial class ContractVersion
 
     public decimal? FarmerProposedDeposit { get; set; }
     public string? DepositReturnReason { get; set; }
+    public int? DepositRatePercent { get; set; }
+    public string? DepositRevisionReason { get; set; }
 
 
     public string? FeedbackReason { get; set; }

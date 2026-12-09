@@ -104,6 +104,9 @@ internal sealed class OrderDouble : IOrderRepository
     public int FinanceRequests, ReleasedHolds, SupportRequests;
     public Task<SellerOrder?> GetOwnedAsync(long userId, long id, CancellationToken ct) =>
         Task.FromResult(Order.SellerOrderId == id && Order.FarmerProfile.UserId == userId ? Order : null);
+    public Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(long buyerId, long id, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<SellerOrder>>(Order.SellerOrderId == id && Order.Order.BuyerUserId == buyerId
+            ? Order.Order.SellerOrders.ToList() : []);
     public Task<bool> IsApprovedFarmerAsync(long userId, CancellationToken ct) => Task.FromResult(Approved);
     public Task<bool> HasRequestAsync(string key, CancellationToken ct) => Task.FromResult(Requests.Contains(key));
     public Task ReleasePurchaseHoldsAsync(SellerOrder order, CancellationToken ct) { ReleasedHolds++; return Task.CompletedTask; }
@@ -117,6 +120,10 @@ internal sealed class OrderDouble : IOrderRepository
     public Task<IReadOnlyList<long>> GetActiveFinanceUserIdsAsync(CancellationToken ct) =>
         Task.FromResult(FinanceUserIds);
     public void SaveNotificationsAsync(Notification notification) => SavedNotifications.Add(notification);
+    public Task<bool> NotificationKeyExistsAsync(string payloadKey, CancellationToken ct) =>
+        Task.FromResult(SavedNotifications.Any(n => n.PayloadJson == payloadKey));
+    public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
+        Task.FromResult(Order.SellerOrderId == id ? Order : null);
     public void AddMovement(InventoryMovement movement) => Movements.Add(movement);
     public void AddAudit(AuditLog audit) { Audits.Add(audit); if (audit.TraceId is not null) Requests.Add(audit.TraceId); }
     public void Notify(long id, string title, string content, long sellerOrderId) => Notifications.Add((id, title, content));

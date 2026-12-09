@@ -55,8 +55,48 @@ public interface IFarmerOrderRepository
     /// <summary>Active Finance Staff who receive new manual refund requests.</summary>
     Task<IReadOnlyList<long>> GetActiveFinanceUserIdsAsync(CancellationToken ct) =>
         throw new NotSupportedException("Finance staff lookup is not implemented.");
+    /// <summary>UC-RC-04: every farm part of the order that holds this seller order, when the buyer owns it.</summary>
+    Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(long buyerId, long sellerOrderId, CancellationToken ct) =>
+        throw new NotSupportedException("Buyer order loading is not implemented.");
+    /// <summary>
+    /// GBR-38: ids of retail seller orders still waiting for the farm (Pending, not pre-order, not contract) whose
+    /// order has a captured payment made at or before <paramref name="paidBefore"/>, oldest first.
+    /// </summary>
+    Task<IReadOnlyList<long>> PaidUnconfirmedRetailSellerOrderIdsAsync(
+        DateTime paidBefore,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Confirm deadline lookup is not implemented.");
+
+    /// <summary>
+    /// GBR-39: ids of confirmed retail seller orders that have not left the farm (Confirmed, Preparing or Ready to
+    /// Ship; not pre-order, not contract) and were confirmed at or before <paramref name="confirmedBefore"/>.
+    /// </summary>
+    Task<IReadOnlyList<long>> ConfirmedUndispatchedRetailSellerOrderIdsAsync(
+        DateTime confirmedBefore,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Dispatch deadline lookup is not implemented.");
+
+    /// <summary>
+    /// BR-CN-02: ids of seller orders with a cancellation request still pending since
+    /// <paramref name="requestedBefore"/> or earlier.
+    /// </summary>
+    Task<IReadOnlyList<long>> PendingCancelRequestSellerOrderIdsAsync(
+        DateTime requestedBefore,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Cancel request lookup is not implemented.");
+
+    /// <summary>Loads a seller order with the same context as a farm action, for a system job (no owner check).</summary>
+    Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
+        throw new NotSupportedException("System order loading is not implemented.");
+
     Task<SellerOrder?> LoadOwnedContextAsync(long actorId, long id, CancellationToken ct) =>
         GetOwnedAsync(actorId, id, ct);
     Task SaveFulfillmentAsync(SellerOrder order, IUnitOfWork unitOfWork, CancellationToken ct) =>
         unitOfWork.CommitAsync(ct);
+
+    /// <summary>UC-RC-09: loads the pre-order campaign of each pre-order item of the seller order (navigation fix-up).</summary>
+    Task LoadPreOrderCampaignsAsync(SellerOrder order, CancellationToken ct) => Task.CompletedTask;
 }

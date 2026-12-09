@@ -15,6 +15,30 @@ public partial class AgriSustainContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        // UC-FAR-05 / UC-RC-09 retail pre-order terms (20261204-retail-preorder.sql).
+        modelBuilder.Entity<PreOrderCampaign>(entity =>
+        {
+            entity.Property(x => x.DeliveryFrom).HasColumnType("date");
+            entity.Property(x => x.DeliveryTo).HasColumnType("date");
+            entity.Property(x => x.MaxPerCustomer).HasColumnType("decimal(18, 3)");
+            entity.Property(x => x.RescheduleReason).HasMaxLength(500);
+            entity.Property(x => x.CancelReason).HasMaxLength(500);
+        });
+        // UC-FAR-05 harvest kept for pre-orders until released (20261206-preorder-stock-hold.sql).
+        modelBuilder.Entity<HarvestBatch>().Property(x => x.PreOrderHeldQuantity).HasColumnType("decimal(18, 3)");
+        // UC-FAR-05 / UC-RC-09 "deliver later" proposal (20261206-preorder-wait-proposal.sql).
+        modelBuilder.Entity<PreOrderReservation>(entity =>
+        {
+            entity.Property(x => x.ProposedQuantity).HasColumnType("decimal(18, 3)");
+            entity.Property(x => x.ProposalNote).HasMaxLength(500);
+            entity.Property(x => x.ProposalDecision).HasMaxLength(20);
+        });
+        // UC-RC-04 retail customer cancellation (20261205-retail-order-cancel.sql).
+        modelBuilder.Entity<SellerOrder>(entity =>
+        {
+            entity.Property(x => x.CancelRequestStatus).HasMaxLength(20);
+            entity.Property(x => x.CancelRequestReason).HasMaxLength(500);
+        });
         modelBuilder.Entity<B2bcontract>().Property(x => x.Status).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CurrentVersionNo).IsConcurrencyToken();
         modelBuilder.Entity<B2bcontract>().Property(x => x.CancellationReason).HasMaxLength(50);
@@ -25,6 +49,7 @@ public partial class AgriSustainContext
             .HasColumnType("decimal(18, 2)");
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestStatus)
             .IsConcurrencyToken();
+        modelBuilder.Entity<ContractVersion>().Property(x => x.DepositRevisionReason).HasMaxLength(500);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.RequestKind).HasMaxLength(20);
         modelBuilder.Entity<ContractTerminationRequest>().Property(x => x.SettlementProposal)
             .HasMaxLength(2000);
@@ -140,6 +165,11 @@ public partial class AgriSustainContext
             .Property(x => x.RequestStatus)
             .IsConcurrencyToken();
         modelBuilder.Entity<DisputeTicket>().Property(x => x.TicketStatus).IsConcurrencyToken();
+        // UC-WB-07: at most one delivery dispute (DSP) per shipment; see 20261205-offtake-delivery-dispute.sql.
+        modelBuilder.Entity<DisputeTicket>()
+            .HasIndex(x => x.ShipmentId, "UX_DisputeTicket_DeliveryShipment")
+            .IsUnique()
+            .HasFilter("[ShipmentId] IS NOT NULL AND [DisputeReason] = N'ContractDeliveryDiscrepancy'");
         modelBuilder.Entity<DisputeEvidenceRequest>().Property(x => x.RequestStatus)
             .IsConcurrencyToken();
         modelBuilder.Entity<RefundTransaction>().Property(x => x.RefundStatus).IsConcurrencyToken();

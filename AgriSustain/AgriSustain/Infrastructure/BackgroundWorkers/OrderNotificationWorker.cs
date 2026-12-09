@@ -62,6 +62,7 @@ public sealed class OrderNotificationWorker(
                     n.NotificationType == "FarmerOrderUpdate"
                     || n.NotificationType == "RefundEmail"
                     || n.NotificationType == "ComplaintEmail"
+                    || n.NotificationType == "PreOrderEmail"
                     || n.NotificationType == OfftakeService.ProposalNotificationType
                     || n.NotificationType == OrderEmailDispatcher.AccountEmailType
                         && n.RetryCount < OrderEmailDispatcher.AccountEmailMaxAttempts

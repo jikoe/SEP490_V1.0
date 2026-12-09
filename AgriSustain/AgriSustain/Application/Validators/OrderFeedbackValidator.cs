@@ -1,4 +1,5 @@
 using AgriSustain.Application.DTOs.Orders;
+using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Validators;
 
@@ -10,6 +11,8 @@ public static class OrderFeedbackValidator
     public const string VideoContentType = "video/mp4";
     public const string EvidenceLimitsMessage =
         "Vui lòng đính kèm từ 1 đến 4 ảnh JPG/PNG (tối đa 5 MB mỗi ảnh) và 1 video MP4 (tối đa 20 MB).";
+    public const string RefusalEvidenceLimitsMessage =
+        "Vui lòng chụp từ 1 đến 4 ảnh JPG/PNG (tối đa 5 MB mỗi ảnh) cho kiện hàng bị từ chối; video MP4 (tối đa 20 MB) không bắt buộc.";
 
     public static bool IsValid(ReviewSubmission request) =>
         request.Rating is >= 1 and <= 5 && IsTextValid(request.Comment, 1000);
@@ -19,12 +22,22 @@ public static class OrderFeedbackValidator
         && request.OrderItemIds.All(id => id > 0)
         && request.OrderItemIds.Distinct().Count() == request.OrderItemIds.Count
         && request.Reason is "NotAsDescribed" or "Damaged" or "MissingItems" or "Other"
+            or OrderFeedbackRules.RefusedAtDeliveryReason
         && IsTextValid(request.Description, 500);
 
     public static bool AreFilesValid(IReadOnlyList<FeedbackFile> files) =>
         files.Count is >= 2 and <= MaximumAttachments
         && files.All(file => IsFileValid(file.FileName, file.Length))
         && files.Count(file => EvidenceContentType(file.FileName) == VideoContentType) == 1;
+
+    /// <summary>Refusal at the door: 1–4 photos and at most one optional video (GBR-24).</summary>
+    public static bool AreRefusalFilesValid(IReadOnlyList<FeedbackFile> files)
+    {
+        int videos = files.Count(file => EvidenceContentType(file.FileName) == VideoContentType);
+        return files.All(file => IsFileValid(file.FileName, file.Length))
+            && files.Count - videos is >= 1 and <= MaximumAttachments - 1
+            && videos <= 1;
+    }
 
     public static bool IsFileValid(string name, long length) =>
         EvidenceContentType(name) is { } type && length > 0 && length <= MaximumFileBytes(type);

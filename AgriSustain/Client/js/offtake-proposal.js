@@ -29,6 +29,15 @@ let draft;
 let editingRevision = false;
 let buyerParty;
 let catalogRequest;
+let catalogPage = 1;
+const catalogPages = byId('catalog-pages');
+const previousPage = byId('catalog-previous');
+const nextPage = byId('catalog-next');
+
+function showCatalog(open) {
+  catalogResults.hidden = !open;
+  catalogPages.hidden = !open || (previousPage.disabled && nextPage.disabled);
+}
 let searchTimer;
 let selected;
 let step = 0;
@@ -81,7 +90,7 @@ function renderCatalog(products, emptyText = 'Không tìm thấy sản phẩm ph
     button.textContent = `${item.name} — ${item.farmer} (${item.unit})`;
     button.addEventListener('click', () => {
       updateSummary(item);
-      catalogResults.hidden = true;
+      showCatalog(false);
       quantity.focus();
     });
     row.append(button);
@@ -93,18 +102,24 @@ function renderCatalog(products, emptyText = 'Không tìm thấy sản phẩm ph
     row.setAttribute('role', 'status');
     catalogResults.append(row);
   }
+  catalogResults.append(catalogPages);
 }
 
-async function loadCatalog() {
+async function loadCatalog(page = 1) {
   catalogRequest?.abort();
   const controller = new AbortController();
   catalogRequest = controller;
   if (form.hidden) notice(message, 'Đang tải sản phẩm…');
   try {
-    const data = await request('/b2b/contracts/catalog?' + new URLSearchParams({ keyword: keyword.value.trim() }),
+    const data = await request('/b2b/contracts/catalog?' + new URLSearchParams({ keyword: keyword.value.trim(), page }),
       { signal: controller.signal });
     if (controller.signal.aborted) return;
     renderCatalog(data.products);
+    catalogPage = page;
+    previousPage.disabled = page === 1;
+    nextPage.disabled = !data.hasMore;
+    byId('catalog-page').textContent = 'Trang ' + page;
+    showCatalog(picker.contains(document.activeElement));
     if (data.supportEmail && /^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(data.supportEmail)) {
       byId('proposal-support-link').href = 'mailto:' + data.supportEmail;
       byId('proposal-support').hidden = false;
@@ -142,18 +157,29 @@ function updateSummary(current) {
   quantity.min = selected?.minimumQuantity ?? 0.001;
   quantity.max = selected?.availableQuantity ?? '';
   byId('proposal-quantity-range').textContent = selected
-    ? 'Tối thiểu ' + number(selected.minimumQuantity) + ', còn có thể cam kết ' + number(selected.availableQuantity) + ' ' + selected.unit : '';
+    ? 'Tối thiểu ' + number(selected.minimumQuantity) + ' ' + selected.unit
+      + ' · Năng lực cao nhất của một mùa: ' + number(selected.availableQuantity) + ' ' + selected.unit
+      + '. Năng lực có thể thay đổi trước khi nông dân xác nhận.' : '';
   product.value = selected?.name ?? '';
   farmer.value = selected?.farmer ?? '';
   const card = byId('proposal-product-card');
   card.hidden = !selected;
   card.innerHTML = selected ? thumbnail(selected.imageUrl) + '<div><strong>' + esc(selected.name)
-    + '</strong><small>' + esc(selected.category) + ' · Đơn vị ' + esc(selected.unit) + '</small></div>' : '';
+    + '</strong><small>Nhà cung cấp ' + esc(selected.farmer) + ' · ' + esc(selected.category)
+    + ' · Đơn vị ' + esc(selected.unit) + '</small></div>' : '';
   byId('proposal-price-unit').textContent = selected ? '(VND/' + selected.unit + ')' : '(VND)';
+  updateTotal();
+}
+
+const goodsValue = () => selected && quantity.valueAsNumber > 0 && unitPrice.valueAsNumber > 0
+  ? Math.round(quantity.valueAsNumber * unitPrice.valueAsNumber) : null;
+
+function updateTotal() {
+  const total = goodsValue();
   byId('proposal-summary').innerHTML = facts([
-    ['Mã hợp đồng', byId('proposal-code').value], ['Loại', 'Hợp đồng Offtake'],
     ['Nhà cung cấp', selected?.farmer || 'Chưa chọn'],
-    ['Sản phẩm', selected?.name || 'Chưa chọn'],
+    ['Sản phẩm', selected ? selected.name + ' (' + selected.unit + ')' : 'Chưa chọn'],
+    ['Tổng giá trị hàng hóa', total == null ? '—' : money(total)],
   ]);
 }
 
@@ -254,10 +280,11 @@ function showReview(body) {
     ['Bên mua', buyerParty?.name], ['Nhà cung cấp', selected.farmer], ['Sản phẩm', selected.name],
     ['Số lượng', number(body.quantity) + ' ' + selected.unit],
     ['Đơn giá', money(body.unitPrice) + '/' + selected.unit],
+    ['Tổng giá trị hàng hóa', money(Math.round(body.quantity * body.unitPrice)) + ' (số lượng × đơn giá)'],
     ['Ngày giao dự kiến', date(body.deliveryDate)],
     ['Hạn phản hồi', body.replyDays + ' ngày sau khi gửi'],
     ['Tiền cọc', draft?.proposal.depositAmount > 0
-      ? money(draft.proposal.depositAmount) : 'Chờ nông dân nhập mức cọc'],
+      ? money(draft.proposal.depositAmount) : 'Chưa đề xuất'],
     ['Hạn cọc nếu có', body.depositDays + ' ngày làm việc sau khi xác nhận, chậm nhất trước ngày giao'],
     ['Hiệu lực', dateRange(body.validFrom, body.validUntil)],
   ]);
@@ -317,7 +344,7 @@ async function loadDraft() {
   try {
     draft = await request('/b2b/contracts/' + edit + '/draft');
     editingRevision = draft.isRejected || draft.revisionChanges != null;
-    byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake';
+    byId('proposal-title').textContent = 'Chỉnh sửa đề xuất hợp đồng Offtake ' + draft.code;
     byId('proposal-code').value = draft.code;
     byId('proposal-today').value = date(draft.createdAt);
     updateSummary(draft.product);
@@ -331,7 +358,7 @@ async function loadDraft() {
     }
     updateDateLimits();
     if (editingRevision) {
-      byId('proposal-title').textContent = 'Chỉnh sửa và gửi lại đề xuất Offtake';
+      byId('proposal-title').textContent = 'Chỉnh sửa và gửi lại đề xuất Offtake ' + draft.code;
       byId('proposal-description').textContent = 'Cập nhật điều khoản theo yêu cầu của nông dân rồi gửi lại để nông dân xác nhận.';
       byId('proposal-status').innerHTML = 'Trạng thái hợp đồng ' + badge(draft.isRejected ? 'Rejected' : 'Negotiating');
       byId('proposal-amendment-details').innerHTML = facts([
@@ -350,7 +377,7 @@ async function loadDraft() {
       if (!selected) {
         notice(message, 'Sản phẩm cũ không còn khả dụng. Vui lòng chọn lại sản phẩm.', true);
       } else if (params.has('review')) {
-        byId('proposal-title').textContent = 'Gửi phê duyệt đề xuất Offtake';
+        byId('proposal-title').textContent = 'Gửi phê duyệt đề xuất Offtake ' + draft.code;
         if (missingArticle() || [...panels[1].querySelectorAll('input, textarea')].some(field => !field.checkValidity())
           || readProposal().deliveryTerms.length > 10000) {
           showStep(1);
@@ -367,7 +394,6 @@ async function loadDraft() {
 
 if (Auth.requireAuth('WholesaleBuyer')) {
   appendArticle({ title: 'Nội dung hợp đồng' });
-  appendArticle({ title: 'Quyền rút đề xuất', body: 'Bên mua có quyền hủy đề nghị trước khi bên bán chấp nhận.' });
   numberArticles();
   addArticle.addEventListener('click', () => {
     const article = appendArticle();
@@ -391,26 +417,32 @@ if (Auth.requireAuth('WholesaleBuyer')) {
   validFrom.value = todayInVietnam.format(new Date());
   updateDateLimits();
   validFrom.addEventListener('input', updateDateLimits);
+  quantity.addEventListener('input', updateTotal);
+  unitPrice.addEventListener('input', updateTotal);
   validUntil.addEventListener('input', updateDateLimits);
-  keyword.addEventListener('focus', () => { catalogResults.hidden = !catalogResults.childElementCount; });
+  previousPage.disabled = nextPage.disabled = true;
+  previousPage.addEventListener('click', () => loadCatalog(catalogPage - 1));
+  nextPage.addEventListener('click', () => loadCatalog(catalogPage + 1));
+  keyword.addEventListener('focus', () => showCatalog(Boolean(catalogResults.childElementCount)));
   keyword.addEventListener('input', () => {
     catalogRequest?.abort();
     clearTimeout(searchTimer);
     renderCatalog([], 'Đang tìm sản phẩm…');
-    catalogResults.hidden = false;
+    previousPage.disabled = nextPage.disabled = true;
+    showCatalog(true);
     searchTimer = setTimeout(loadCatalog, 250);
   });
   picker.addEventListener('focusout', event => {
-    if (!picker.contains(event.relatedTarget)) catalogResults.hidden = true;
+    if (!picker.contains(event.relatedTarget)) showCatalog(false);
   });
   picker.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !catalogResults.hidden) {
       event.preventDefault();
       keyword.focus();
-      catalogResults.hidden = true;
+      showCatalog(false);
     } else if (event.target === keyword && ['Enter', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
-      catalogResults.hidden = !catalogResults.childElementCount;
+      showCatalog(Boolean(catalogResults.childElementCount));
       catalogResults.querySelector('button')?.focus();
     }
   });

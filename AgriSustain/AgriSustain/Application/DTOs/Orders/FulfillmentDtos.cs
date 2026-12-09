@@ -113,7 +113,12 @@ public sealed record SellerOrderResponse(
     decimal RefundableAmount = 0,
     decimal RefundedAmount = 0,
     bool NotificationPending = false,
-    string? PaymentMethod = null
+    string? PaymentMethod = null,
+    string? CancelRequestStatus = null,
+    string? CancelRequestReason = null,
+    DateTime? ConfirmDeadline = null,
+    DateTime? DispatchDeadline = null,
+    DateTime? CancelResponseDeadline = null
 );
 
 public sealed record PackingSlipResponse(
@@ -142,3 +147,12 @@ public sealed record PackingSlipItemResponse(
     string? BatchCode,
     DateOnly? ExpirationDate = null
 );
+
+/// <summary>UC-RC-04: customer cancels a farm part (or the unpaid order) or asks the farm to cancel it.</summary>
+public sealed record BuyerCancelRequest(string? Reason, string? RequestKey);
+
+/// <summary>Outcome of a customer cancel: Cancelled (with any refund requested) or Requested (waiting for the farm).</summary>
+public sealed record BuyerCancelResult(string Outcome, string Message, decimal RefundAmount);
+
+/// <summary>UC-FAR-06: the farm approves or declines a customer cancel request.</summary>
+public sealed record CancelRequestDecision(bool Approve, string? Note, string? RequestKey);

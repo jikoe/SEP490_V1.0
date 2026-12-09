@@ -33,14 +33,16 @@ public sealed class OfftakeProposalTests
         Assert.Equal(0m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
 
         store.Contract.DepositAmount = 15;
-        Assert.Equal(15m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
+        Assert.Equal(0m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
 
         var updated = await service.UpdateDraftAsync(created.Data!.Id, 1,
             proposal with { UnitPrice = 105m, DepositAmount = 27 }, true, default);
         Assert.True(updated.Success, updated.Message);
-        Assert.Equal(15m, store.Contract.DepositAmount);
-        Assert.Equal(15m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
-            store.Contract.ContractVersions.Single().LineSnapshotJson!)!.DepositAmount);
+        Assert.Equal(0m, store.Contract.DepositAmount);
+        var current = store.Contract.ContractVersions.Single(v => v.VersionNo == store.Contract.CurrentVersionNo);
+        Assert.Equal(0m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
+            current.LineSnapshotJson!)!.DepositAmount);
+        Assert.Equal(105m, Assert.Single(current.ContractMilestones).Amount);
     }
 
     [Fact(DisplayName = "[UC-WB-05 #002] Reject incomplete terms without creating a proposal")]
@@ -250,6 +252,28 @@ public sealed class OfftakeProposalTests
     }
 
     [Fact]
+    public async Task QuantityCannotCombineSeasonsAndMustFitDeliveryOnTheSameSeason()
+    {
+        var proposal = Proposal();
+        var store = new OfftakeTestStore
+        {
+            Seasons = [
+                new(proposal.DeliveryDate.AddDays(-2), 5),
+                new(proposal.DeliveryDate.AddDays(1), 5)
+            ]
+        };
+        var service = store.Service();
+
+        var overCapacity = await service.ProposeAsync(proposal with { Quantity = 8 }, default);
+        Assert.StartsWith("MSG-OC-11", overCapacity.Message);
+
+        store.Seasons = [new(proposal.DeliveryDate.AddDays(-2), 4), new(proposal.DeliveryDate.AddDays(1), 5)];
+        var incompatibleSchedule = await service.ProposeAsync(proposal with { Quantity = 5 }, default);
+        Assert.StartsWith("MSG-OC-13", incompatibleSchedule.Message);
+        Assert.Null(store.Contract);
+    }
+
+    [Fact]
     public void DepositDeadlineSkipsWeekendAndEndsBeforeDelivery()
     {
         var friday = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
@@ -257,9 +281,10 @@ public sealed class OfftakeProposalTests
         Assert.Equal(new DateOnly(2026, 12, 6), OfftakeContractRules.DepositDueDate(friday, 3, new(2026, 12, 7)));
     }
 
+    // UC-WB-05: goods value is 10 x 10,000 = 100,000 VND, so the deposit must be 10,000..80,000 (10–80%).
     [Theory]
-    [InlineData(0, "Active")]
-    [InlineData(5000, "AwaitingDeposit")]
+    [InlineData(10000, "AwaitingDeposit")]
+    [InlineData(80000, "AwaitingDeposit")]
     public async Task BuyerUsesFarmerDepositAndTheAgreedWorkingDayLimit(int proposedDeposit, string expectedStatus)
     {
         var store = new OfftakeTestStore();
@@ -283,6 +308,31 @@ public sealed class OfftakeProposalTests
         Assert.Equal(proposedDeposit, contract.DepositAmount);
         Assert.Equal(proposedDeposit == 0 ? (DateTime?)null : new DateTime(2026, 11, 10, 17, 0, 0, DateTimeKind.Utc),
             contract.DepositDueAtUtc);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9000)]
+    [InlineData(81000)]
+    public async Task BuyerCannotConfirmDepositOutsideTenToEightyPercent(int proposedDeposit)
+    {
+        var store = new OfftakeTestStore();
+        var service = store.Service();
+        Assert.True((await service.ProposeAsync(Proposal() with { ReplyDays = 14, DepositDays = 1 }, default)).Success);
+        var contract = Assert.IsType<B2bcontract>(store.Contract);
+        var version = Assert.Single(contract.ContractVersions);
+        contract.Status = "Negotiating";
+        contract.FarmerProfile = new FarmerProfile { UserId = 7 };
+        version.FarmerProposedDeposit = proposedDeposit;
+        version.ContractSignatures.Add(new ContractSignature
+        {
+            PartyRole = "Farmer", SignedByUserId = 7, ConfirmationStatus = "Confirmed", ConfirmedAt = version.CreatedAt
+        });
+
+        var result = await service.ConfirmFarmerDepositAsync(contract.B2bcontractId, version.VersionNo, default);
+
+        Assert.False(result.Success);
+        Assert.Equal("Negotiating", contract.Status);
     }
 
     [Fact]
@@ -427,9 +477,11 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public Task<long?> ApprovedBuyerAsync(long userId, CancellationToken ct) =>
         Task.FromResult(ApprovedBuyerId);
 
+    public IReadOnlyList<OfftakeSeasonCapacity>? Seasons { get; set; }
+
     public Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId,
         CancellationToken ct) => Task.FromResult<OfftakeProduct?>(
-            ProductAvailable ? new(productId, farmerId, "Nhà cung cấp", "Gạo", "Ngũ cốc", "kg", null) { AvailableQuantity = 1500, MinimumQuantity = 1 } : null);
+            ProductAvailable ? new(productId, farmerId, "Nhà cung cấp", "Gạo", "Ngũ cốc", "kg", null) { AvailableQuantity = Seasons?.Max(s => s.AvailableQuantity) ?? 1500, MinimumQuantity = 1, EligibleSeasons = Seasons } : null);
 
     public Task<B2bcontract?> FindSubmissionAsync(long buyerId, string code,
         CancellationToken ct) => Task.FromResult(Contract?.ContractNumber == code ? Contract : null);
@@ -458,7 +510,7 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     public bool IsConflict(Exception exception) => ReferenceEquals(exception, SaveConflict);
 
-    public Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword,
+    public Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword, int page,
         CancellationToken ct) => throw new NotSupportedException();
 
     public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId,

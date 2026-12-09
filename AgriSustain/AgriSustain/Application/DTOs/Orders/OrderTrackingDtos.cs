@@ -24,7 +24,8 @@ public sealed record OrderSummaryDto(
     IReadOnlyList<SellerOrderGroupDto> SellerOrders,
     bool HasComplaints = false,
     bool ComplaintNeedsResponse = false,
-    bool CanSubmitComplaint = false);
+    bool CanSubmitComplaint = false,
+    bool CanRefuseDelivery = false);
 
 public sealed record SellerOrderGroupDto(
     long SellerOrderId,
@@ -34,7 +35,13 @@ public sealed record SellerOrderGroupDto(
     string SellerOrderCode,
     string Status,
     decimal FinalAmount,
-    IReadOnlyList<OrderItemDetailDto> Items);
+    IReadOnlyList<OrderItemDetailDto> Items,
+    string? CancelMode = null,
+    string? CancelRequestStatus = null,
+    string? CancelRequestReason = null,
+    DateTimeOffset? ConfirmDeadline = null,
+    DateTimeOffset? DispatchDeadline = null,
+    DateTimeOffset? CancelResponseDeadline = null);
 
 public sealed record OrderItemDetailDto(
     long OrderItemId,
@@ -72,7 +79,17 @@ public sealed record OrderDetailDto(
     IReadOnlyList<string>? AllowedActions = null,
     bool HasComplaints = false,
     bool ComplaintNeedsResponse = false,
-    bool CanSubmitComplaint = false);
+    bool CanSubmitComplaint = false,
+    bool CanRefuseDelivery = false,
+    IReadOnlyList<TransferRefundNoticeDto>? TransferRefunds = null);
+
+/// <summary>
+/// GBR-37: a bank credit for this order that could not pay it and is refunded in full. Shown on the payment and
+/// Order Details screens so the RetailCustomer knows the money was received and when it comes back.
+/// </summary>
+public sealed record TransferRefundNoticeDto(
+    string RefundCode, decimal Amount, string RefundStatus, string? Reason, DateTimeOffset ReceivedAt,
+    bool NeedsAccount);
 
 /// <summary>Post-order actions shown on the Order Details screen (SRS UC-RC-04 step 7).</summary>
 public static class OrderActions
@@ -82,6 +99,7 @@ public static class OrderActions
     public const string EditReview = "EditReview";
     public const string SubmitComplaint = "SubmitComplaint";
     public const string ConfirmReceived = "ConfirmReceived";
+    public const string RefuseDelivery = "RefuseDelivery";
 }
 
 public sealed record OrderStatusTimelineDto(

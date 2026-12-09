@@ -499,7 +499,8 @@ public sealed class ContractPaymentService(
             return true;
 
         DateTime now = Now;
-        if (!ContractPaymentRules.IsTracked(record.Contract.Status) || line.AwaitingInspection
+        if ((!ContractPaymentRules.IsTracked(record.Contract.Status)
+            && (record.Contract.Status != "Terminated" || ContractPaymentRules.IsDeposit(line.Type))) || line.AwaitingInspection
             || (ContractPaymentRules.IsDeposit(line.Type) && record.Contract.DepositDueAtUtc <= now))
         {
             // AF5: the schedule of a terminated or suspended contract is read-only.
@@ -546,7 +547,8 @@ public sealed class ContractPaymentService(
         var record = await repository.GetByLineAsync(lineId, cancellationToken);
         var line = record?.Lines.FirstOrDefault(l => l.LineId == lineId);
         if (record is null || line is null) return (null, null, NotFound());
-        if (!ContractPaymentRules.IsTracked(record.Contract.Status))
+        if (!ContractPaymentRules.IsTracked(record.Contract.Status)
+            && (record.Contract.Status != "Terminated" || ContractPaymentRules.IsDeposit(line.Type)))
         {
             return (null, null, new Error("CONTRACT_READ_ONLY", ContractPaymentRules.ReadOnly, "Conflict"));
         }

@@ -20,6 +20,8 @@
     }
     .order-complaint-action:hover { background: #e4f1e9; }
     .order-complaint-action:focus-visible { outline: 2px solid #27845b; outline-offset: 2px; }
+    .order-refuse-action { color: #9a3412; background: #fff4ed; border-color: #f2b896; }
+    .order-refuse-action:hover { background: #ffe8d9; }
   </style>
 </head>
 <body>
@@ -93,6 +95,7 @@
       Pending: { label: 'Chờ xác nhận', color: '#b7791f', bg: '#fdf6e3' },
       PendingConfirmation: { label: 'Chờ xác nhận', color: '#b7791f', bg: '#fdf6e3' },
       PendingPayment: { label: 'Chờ thanh toán', color: '#b7791f', bg: '#fdf6e3' },
+      AwaitingHarvest: { label: 'Đặt trước · Chờ thu hoạch', color: '#9a5b00', bg: '#fff3dc' },
       Paid: { label: 'Đã thanh toán', color: '#1976d2', bg: '#e6f3fa' },
       Processing: { label: 'Đang xử lý', color: '#1976d2', bg: '#e6f3fa' },
       Confirmed: { label: 'Đã xác nhận', color: '#1976d2', bg: '#e6f3fa' },
@@ -141,6 +144,11 @@
       const badge = order.complaintNeedsResponse
         ? '<span class="badge" style="color:#8f4310;background:#fff0d7;">Cần bổ sung</span>' : '';
       return '<a class="button-link" href="' + link + '">Xem khiếu nại</a> ' + badge;
+    }
+
+    // GBR-24: refuse a parcel at the door while it is out for delivery; Customer Support handles it as a complaint.
+    function refuseDeliveryLink(order) {
+      return `<a class="order-complaint-action order-refuse-action" href="${feedbackUrl(order.orderId, 'refuse')}">Từ chối nhận hàng</a>`;
     }
 
     function submitComplaintLink(order) {
@@ -217,6 +225,7 @@
                 </div>
                 <button type="button" onclick="openDetail(${Number(o.orderId)})">Xem chi tiết</button>
                 ${o.canSubmitComplaint ? submitComplaintLink(o) : ''}
+                ${o.canRefuseDelivery ? refuseDeliveryLink(o) : ''}
                 ${complaintLink(o)}
                 ${(o.orderStatus === 'PendingPayment' || (o.paymentStatus && o.paymentStatus !== 'Paid' && o.orderStatus !== 'Cancelled')) ? `<button type="button" class="primary" onclick="goToPayment('${esc(o.orderCode)}', ${Number(o.finalAmount || 0)})" style="background:#1e6546; color:#fff;">💳 Thanh toán</button>` : ''}
                 ${canReview ? `<button type="button" class="primary" onclick="window.location.href='${feedbackUrl(o.orderId, 'review')}'">⭐ Đánh giá</button>` : ''}
@@ -282,7 +291,10 @@
       document.getElementById('order-detail-title').textContent = `Chi tiết đơn hàng #${d.orderCode}`;
       const sellers = (d.sellerOrders || []).map((so) => `
         <div style="margin-bottom:10px;">
-          <div style="font-size:13px; margin-bottom:6px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)}</div>
+          <div style="font-size:13px; margin-bottom:6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)} ${cancelArea(so)}</div>
+          ${so.confirmDeadline ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nông trại cần xác nhận trước ${esc(Utils.formatDateTime(so.confirmDeadline))}. Quá hạn, hệ thống tự hủy phần đơn này và hoàn tiền cho bạn.</div>` : ''}
+          ${so.dispatchDeadline && so.cancelRequestStatus !== 'Requested' ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nông trại cần giao hàng trước ${esc(Utils.formatDateTime(so.dispatchDeadline))}. Quá hạn, hệ thống tự hủy phần đơn này và hoàn tiền cho bạn.</div>` : ''}
+          ${so.cancelResponseDeadline ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nếu nông trại không phản hồi yêu cầu hủy trước ${esc(Utils.formatDateTime(so.cancelResponseDeadline))}, hệ thống sẽ tự đồng ý hủy và hoàn tiền.</div>` : ''}
           <div class="table-wrap" style="min-height:0;">
             <table style="min-width:0; font-size:13px;">
               <thead><tr><th>Sản phẩm</th><th>Mã lô</th><th style="text-align:right;">SL</th><th style="text-align:right;">Đơn giá</th><th style="text-align:right;">Thành tiền</th></tr></thead>
@@ -310,6 +322,19 @@
           </ol>
         </section>` : '';
 
+      // GBR-37: transfers that could not pay this order, refunded in full.
+      const refundLabels = { Pending: 'Chờ hoàn', Processing: 'Đang chuyển', Completed: 'Đã hoàn', Failed: 'Chưa chuyển được', NeedsReconciliation: 'Đang đối soát' };
+      const transferRefunds = (d.transferRefunds || []).length ? `
+        <section style="margin-bottom:16px;">
+          <h4 style="margin:0 0 8px; font-size:13px; color:#2d4d3c;">KHOẢN CHUYỂN KHOẢN ĐƯỢC HOÀN LẠI</h4>
+          ${d.transferRefunds.map((r) => `
+            <div style="border:1px solid #f1d9a6; background:#fff8e8; border-radius:8px; padding:10px 12px; font-size:13px; margin-bottom:6px;">
+              <strong>${Utils.formatVND(r.amount)}</strong> nhận lúc ${esc(Utils.formatDateTime(r.receivedAt))} · ${esc(r.refundCode)} · ${esc(refundLabels[r.refundStatus] || r.refundStatus)}
+              <div class="muted" style="margin-top:4px;">${esc(r.reason || '')}</div>
+              ${r.needsAccount && r.refundStatus !== 'Completed' ? '<div style="margin-top:4px;">Vui lòng cung cấp tài khoản nhận hoàn tiền tại <a href="refunds.html">trang Hoàn tiền</a>.</div>' : ''}
+            </div>`).join('')}
+        </section>` : '';
+
       const reviewLabel = actions.includes('EditReview')
         ? (actions.includes('Review') ? 'Đánh giá / Sửa đánh giá' : 'Sửa đánh giá') : 'Đánh giá';
 
@@ -325,6 +350,7 @@
             ${d.expectedDeliveryDate ? `<span class="muted">Dự kiến giao</span><span>${esc(Utils.formatDateTime(d.expectedDeliveryDate))}</span>` : ''}
           </div>
         </section>
+        ${transferRefunds}
         <section style="margin-bottom:16px;">
           <h4 style="margin:0 0 8px; font-size:13px; color:#2d4d3c;">THÔNG TIN GIAO HÀNG</h4>
           <div style="border:1px solid #e0eae2; border-radius:8px; padding:12px; font-size:13px;">
@@ -356,10 +382,97 @@
             ${actions.includes('ConfirmReceived')
               ? `<button type="button" class="primary" onclick="confirmReceived(${Number(d.orderId)}, '${esc(d.orderCode)}')">✓ Đã nhận được hàng</button>` : ''}
             ${actions.includes('SubmitComplaint') ? submitComplaintLink(d) : ''}
+            ${actions.includes('RefuseDelivery') ? refuseDeliveryLink(d) : ''}
             ${complaintLink(d)}
           </div>
-          <button type="button" class="primary" onclick="closeDetail()">← Quay lại danh sách</button>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            ${cancelButtons(d)}
+            <button type="button" class="primary" onclick="closeDetail()">← Quay lại danh sách</button>
+          </div>
         </div>`;
+    }
+
+    // UC-RC-04: cancel a farm part (or the unpaid order), or ask the farm to cancel once it has confirmed.
+    function cancelArea(so) {
+      if (so.cancelRequestStatus === 'Requested') {
+        return '<span style="font-size:12px; color:#8b6b26; background:#fbf3dc; border-radius:999px; padding:2px 10px;">Đã gửi yêu cầu hủy · chờ nông trại duyệt</span>';
+      }
+      if (so.cancelRequestStatus === 'Declined' && so.status !== 'Cancelled') {
+        return '<span style="font-size:12px; color:#ad6955; background:#f8eeea; border-radius:999px; padding:2px 10px;">Nông trại đã từ chối yêu cầu hủy</span>';
+      }
+      return '';
+    }
+
+    // Red cancel buttons beside "Quay lại danh sách": one for a single-farm order, one per farm part otherwise.
+    function cancelButtons(d) {
+      const parts = d.sellerOrders || [];
+      const red = 'style="background:#fff; color:#b3261e; border:1px solid #b3261e;"';
+      const unpaid = parts.find((so) => so.cancelMode === 'Unpaid');
+      if (unpaid) {
+        return `<button type="button" ${red} onclick="openCancel(${Number(unpaid.sellerOrderId)}, 'Unpaid', '${esc(d.orderCode)}')">✕ Hủy đơn hàng</button>`;
+      }
+      const single = parts.length === 1;
+      return parts.filter((so) => ['Cancel', 'Request', 'PreOrderRequest'].includes(so.cancelMode)).map((so) => {
+        const label = so.cancelMode === 'Cancel'
+          ? (single ? 'Hủy đơn hàng' : `Hủy phần của ${so.farmName}`)
+          : (single ? 'Yêu cầu hủy đơn' : `Yêu cầu hủy phần của ${so.farmName}`);
+        return `<button type="button" ${red} onclick="openCancel(${Number(so.sellerOrderId)}, '${so.cancelMode}', '${esc(single ? d.orderCode : so.sellerOrderCode)}')">✕ ${esc(label)}</button>`;
+      }).join('');
+    }
+
+    const CANCEL_REASONS = ['Đổi ý, không muốn mua nữa', 'Đặt nhầm sản phẩm hoặc số lượng', 'Muốn đổi địa chỉ giao hàng', 'Tìm được nơi bán phù hợp hơn', 'Lý do khác'];
+    let cancelTarget = null;
+
+    function openCancel(sellerOrderId, mode, code) {
+      cancelTarget = { sellerOrderId, mode };
+      let dialog = document.getElementById('cancel-dialog');
+      if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.id = 'cancel-dialog';
+        dialog.style.cssText = 'border:none; border-radius:14px; padding:0; width:min(520px, 94vw); box-shadow:0 20px 60px rgba(0,0,0,.25);';
+        document.body.appendChild(dialog);
+      }
+      const note = {
+        Unpaid: 'Đơn chưa thanh toán sẽ bị hủy ngay. <strong>Nếu bạn đã chuyển khoản, đừng hủy</strong> mà chờ hệ thống xác nhận.',
+        Cancel: 'Nông trại chưa xác nhận đơn nên phần đơn này được hủy ngay. Tiền của phần này được hoàn 100% về tài khoản ngân hàng đã lưu (bộ phận Tài chính xử lý).',
+        Request: 'Nông trại đã xác nhận và đang chuẩn bị hàng, nên cần nông trại đồng ý. Nếu đồng ý, bạn được hoàn 100%; nếu nông trại đã giao hàng cho đơn vị vận chuyển thì yêu cầu không còn hiệu lực.',
+        PreOrderRequest: 'Đơn đặt trước đã được phân bổ hàng và đang chờ giao, nên cần nông trại đồng ý. Nếu đồng ý, bạn được hoàn <strong>90% tiền hàng và toàn bộ phí giao</strong> (10% tiền hàng bồi hoàn cho nông trại; hoàn 100% nếu đơn đã trễ khung giao hoặc chiến dịch đã dời lịch). Nếu nông trại đã giao hàng cho đơn vị vận chuyển thì yêu cầu không còn hiệu lực.'
+      }[mode];
+      const asking = mode === 'Request' || mode === 'PreOrderRequest';
+      dialog.innerHTML = `<form method="dialog" id="cancel-form" style="margin:0;">
+        <header style="padding:16px 20px; border-bottom:1px solid #e3e8e2;"><h3 style="margin:0; font-size:17px;">${asking ? 'Yêu cầu hủy' : 'Hủy'} đơn ${esc(code)}</h3></header>
+        <div style="padding:16px 20px; font-size:13px;">
+          <p style="margin-top:0; background:#fff8ec; border-radius:8px; padding:8px 12px; color:#7a4c00;">${note}</p>
+          <label style="display:block; margin-bottom:6px; font-weight:600;">Lý do hủy *</label>
+          ${CANCEL_REASONS.map((r, i) => `<label style="display:flex; align-items:center; gap:8px; margin:6px 0; cursor:pointer; font-weight:400;"><input type="radio" name="reason" value="${esc(r)}" ${i === 0 ? 'checked' : ''} style="width:16px; height:16px; min-width:16px; margin:0; padding:0; border:none; box-shadow:none; outline:none; accent-color:#1e6546; flex:none;"><span>${esc(r)}</span></label>`).join('')}
+          <textarea name="other" rows="2" maxlength="450" placeholder="Ghi rõ lý do (bắt buộc nếu chọn Lý do khác)" style="width:100%; margin-top:6px;"></textarea>
+          <small id="cancel-error" style="color:#b3261e; display:block; min-height:14px;"></small>
+        </div>
+        <footer style="padding:12px 20px; border-top:1px solid #e3e8e2; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" onclick="document.getElementById('cancel-dialog').close()">Quay lại</button>
+          <button type="button" class="primary" id="cancel-submit" onclick="submitCancel()">${asking ? 'Gửi yêu cầu hủy' : 'Xác nhận hủy'}</button>
+        </footer></form>`;
+      dialog.showModal();
+    }
+
+    async function submitCancel() {
+      const form = document.getElementById('cancel-form');
+      const picked = form.querySelector('[name="reason"]:checked')?.value || '';
+      const other = form.other.value.trim();
+      const reason = picked === 'Lý do khác' ? other : (other ? `${picked} – ${other}` : picked);
+      const error = document.getElementById('cancel-error');
+      if (reason.length < 3) { error.textContent = 'Vui lòng ghi rõ lý do hủy.'; return; }
+      const button = document.getElementById('cancel-submit');
+      button.disabled = true;
+      const res = await API.request(`/orders/seller-orders/${cancelTarget.sellerOrderId}/cancel`, {
+        method: 'POST', body: { reason, requestKey: crypto.randomUUID() }, suppressErrorToast: true
+      });
+      button.disabled = false;
+      if (!res.success) { error.textContent = res.error || 'Không hủy được đơn. Vui lòng thử lại.'; return; }
+      document.getElementById('cancel-dialog').close();
+      closeDetail();
+      await loadOrders();
+      notice(res.data.message);
     }
 
     async function confirmReceived(orderId, orderCode) {
@@ -420,6 +533,9 @@
         loadOrders();
       };
       loadOrders();
+      // Deep link from "Đơn đặt trước" (my-preorders.html): open that order's detail directly.
+      const openId = Number(new URLSearchParams(location.search).get('orderId'));
+      if (openId > 0) openDetail(openId);
     });
   </script>
 </body>

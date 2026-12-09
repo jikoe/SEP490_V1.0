@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgriSustain.Infrastructure.Repositories;
 
-public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider clock)
+public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider clock,
+    AgriSustain.Application.Services.FulfillmentRules? rules = null)
     : IOrderTrackingRepository
 {
     private static readonly string[] s_settledPaymentStatuses =
@@ -64,7 +65,8 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             SellerOrders: SellerOrders(o),
             HasComplaints: complaints.ContainsKey(o.OrderId),
             ComplaintNeedsResponse: complaints.GetValueOrDefault(o.OrderId),
-            CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(o, now))).ToList();
+            CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(o, now),
+            CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o))).ToList();
 
         return new PagedResponse<OrderSummaryDto>(
             dtoList,
@@ -112,6 +114,20 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             .Max();
 
         var complaints = await GetComplaintFlagsAsync(buyerId, [orderId], cancellationToken);
+        string transferPrefix = AgriSustain.Application.Services.Refunds.TransferErrorRefunds.RequestKeyPrefix;
+        var transferRefunds = (await db.RefundTransactions.AsNoTracking()
+            .Where(r => r.PaymentTransaction.OrderId == orderId && r.RequestKey.StartsWith(transferPrefix))
+            .OrderBy(r => r.RefundTransactionId)
+            .Select(r => new
+            {
+                r.RefundCode, r.Amount, r.RefundStatus, r.Reason,
+                ReceivedAt = r.PaymentTransaction.PaidAt ?? r.PaymentTransaction.RequestedAt,
+                NeedsAccount = r.ReceiverAccountNumber == null
+            })
+            .ToListAsync(cancellationToken))
+            .Select(r => new TransferRefundNoticeDto(r.RefundCode, r.Amount, r.RefundStatus, r.Reason,
+                Utc(r.ReceivedAt), r.NeedsAccount))
+            .ToList();
         return new OrderDetailDto(
             OrderId: o.OrderId,
             OrderCode: o.OrderCode,
@@ -138,7 +154,9 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             HasComplaints: complaints.ContainsKey(orderId),
             ComplaintNeedsResponse: complaints.GetValueOrDefault(orderId),
             CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(
-                o, clock.GetUtcNow().UtcDateTime));
+                o, clock.GetUtcNow().UtcDateTime),
+            CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o),
+            TransferRefunds: transferRefunds);
     }
 
     private Task<Dictionary<long, bool>> GetComplaintFlagsAsync(
@@ -227,7 +245,17 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
                         .ThenInclude(b => b.TraceabilityQrcode)
         .AsSplitQuery();
 
-    private static List<SellerOrderGroupDto> SellerOrders(Order o) => o.SellerOrders
+    /// <summary>
+    /// GBR-38: when the farm must confirm or reject its paid part of the order. Only known where the payments are
+    /// loaded (order detail).
+    /// </summary>
+    private DateTimeOffset? ConfirmDeadline(SellerOrder so) =>
+        rules is not null && AgriSustain.Application.Services.FulfillmentRules.HasConfirmDeadline(so)
+            && AgriSustain.Application.Services.FulfillmentRules.PaidAt(so) is { } paidAt
+            ? Utc(paidAt.AddHours(rules.FarmerConfirmHours))
+            : null;
+
+    private List<SellerOrderGroupDto> SellerOrders(Order o) => o.SellerOrders
         .OrderBy(so => so.SellerOrderId)
         .Select(so => new SellerOrderGroupDto(
             SellerOrderId: so.SellerOrderId,
@@ -240,7 +268,14 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             Items: so.OrderItems
                 .OrderBy(oi => oi.OrderItemId)
                 .Select(Item)
-                .ToList()))
+                .ToList(),
+            // UC-RC-04: what the customer may do to cancel this farm part.
+            CancelMode: RetailCancelRules.Mode(o, so),
+            CancelRequestStatus: so.CancelRequestStatus,
+            CancelRequestReason: so.CancelRequestReason,
+            ConfirmDeadline: ConfirmDeadline(so),
+            DispatchDeadline: rules?.DispatchDeadline(so) is { } dispatchBy ? Utc(dispatchBy) : null,
+            CancelResponseDeadline: rules?.CancelResponseDeadline(so) is { } answerBy ? Utc(answerBy) : null))
         .ToList();
 
     private static OrderItemDetailDto Item(OrderItem oi) => new(

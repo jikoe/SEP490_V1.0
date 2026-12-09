@@ -43,6 +43,21 @@ public sealed class OrderRepository(
             .ThenInclude(x => x.DisputeEvidenceRequests)
             .AsSplitQuery();
 
+    public async Task<IReadOnlyList<SellerOrder>> LoadBuyerPartsAsync(
+        long buyerId,
+        long sellerOrderId,
+        CancellationToken cancellationToken
+    )
+    {
+        var orderId = await context
+            .SellerOrders.Where(x => x.SellerOrderId == sellerOrderId && x.Order.BuyerUserId == buyerId)
+            .Select(x => (long?)x.OrderId)
+            .SingleOrDefaultAsync(cancellationToken);
+        return orderId is null
+            ? []
+            : await Details().Where(x => x.OrderId == orderId).ToListAsync(cancellationToken);
+    }
+
     public Task<bool> IsApprovedFarmerAsync(long userId, CancellationToken cancellationToken) =>
         context.FarmerProfiles.AnyAsync(
             x => x.UserId == userId && x.VerificationStatus == "Approved",
@@ -66,9 +81,13 @@ public sealed class OrderRepository(
         CancellationToken cancellationToken
     )
     {
+        // UC-FAR-06 AF Pre-order: a pre-order still waiting for payment or harvest (or cancelled before allocation) is
+        // followed on the Pre-Order Campaigns screen (UC-FAR-05); it is listed here once harvest is allocated (BR-PRE-04).
         var rows = Details()
             .AsNoTrackingWithIdentityResolution()
-            .Where(x => x.FarmerProfile.UserId == userId);
+            .Where(x => x.FarmerProfile.UserId == userId)
+            .Where(x => !x.Order.IsPreOrder || x.OrderItems.Any(item => item.OrderItemBatchAllocations.Any())
+                || !(x.Status == "AwaitingHarvest" || x.Status == "PendingPayment" || x.Status == "Cancelled"));
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             rows = rows.Where(x =>
@@ -131,6 +150,70 @@ public sealed class OrderRepository(
             query.PageSize
         );
     }
+
+    private static readonly string[] s_capturedPayment = ["Success", "Succeeded", "Paid", "Completed"];
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> PaidUnconfirmedRetailSellerOrderIdsAsync(
+        DateTime paidBefore,
+        int limit,
+        CancellationToken ct
+    ) =>
+        await context
+            .SellerOrders.Where(x =>
+                x.Status == "Pending"
+                && x.B2bcontractId == null
+                && x.Order.OrderType == "Retail"
+                && !x.Order.IsPreOrder
+                && x.Order.PaymentTransactions.Any(p =>
+                    s_capturedPayment.Contains(p.PaymentStatus)
+                    && (p.PaidAt ?? p.RequestedAt) <= paidBefore
+                )
+            )
+            .OrderBy(x => x.SellerOrderId)
+            .Select(x => x.SellerOrderId)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> ConfirmedUndispatchedRetailSellerOrderIdsAsync(
+        DateTime confirmedBefore,
+        int limit,
+        CancellationToken ct
+    ) =>
+        await context
+            .SellerOrders.Where(x =>
+                (x.Status == "Confirmed" || x.Status == "Preparing" || x.Status == "ReadyToShip" || x.Status == "Ready")
+                && x.B2bcontractId == null
+                && x.Order.OrderType == "Retail"
+                && !x.Order.IsPreOrder
+                && x.OrderStatusHistories.Any(h => h.NewStatus == "Confirmed" && h.OccurredAt <= confirmedBefore)
+            )
+            .OrderBy(x => x.SellerOrderId)
+            .Select(x => x.SellerOrderId)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<long>> PendingCancelRequestSellerOrderIdsAsync(
+        DateTime requestedBefore,
+        int limit,
+        CancellationToken ct
+    ) =>
+        await context
+            .SellerOrders.Where(x =>
+                x.CancelRequestStatus == SellerOrder.CancelRequested
+                && x.CancelRequestedAt != null
+                && x.CancelRequestedAt <= requestedBefore
+            )
+            .OrderBy(x => x.SellerOrderId)
+            .Select(x => x.SellerOrderId)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
+        Details().SingleOrDefaultAsync(x => x.SellerOrderId == id, ct);
 
     public Task<bool> HasRequestAsync(string requestKey, CancellationToken cancellationToken) =>
         context.AuditLogs.AnyAsync(
@@ -396,7 +479,12 @@ public sealed class OrderRepository(
                         && n.RelatedRecordId == order.SellerOrderId
                         && n.DeliveryStatus != "Sent"
                     ),
-            PaymentMethod: contract ? "Contract" : order.Order.PaymentMethod
+            PaymentMethod: contract ? "Contract" : order.Order.PaymentMethod,
+            CancelRequestStatus: order.CancelRequestStatus,
+            CancelRequestReason: order.CancelRequestReason,
+            ConfirmDeadline: rules.ConfirmDeadline(order),
+            DispatchDeadline: rules.DispatchDeadline(order),
+            CancelResponseDeadline: rules.CancelResponseDeadline(order)
         );
     }
 
@@ -480,4 +568,12 @@ public sealed class OrderRepository(
             )
             .Select(user => user.UserId)
             .ToListAsync(ct);
+
+    /// <summary>UC-RC-09: tracked reservations get their campaign (and its product) through navigation fix-up.</summary>
+    public Task LoadPreOrderCampaignsAsync(SellerOrder order, CancellationToken ct) =>
+        context
+            .PreOrderReservations.Where(x => x.OrderItem.SellerOrderId == order.SellerOrderId)
+            .Include(x => x.PreOrderCampaign)
+            .ThenInclude(x => x.Product)
+            .LoadAsync(ct);
 }

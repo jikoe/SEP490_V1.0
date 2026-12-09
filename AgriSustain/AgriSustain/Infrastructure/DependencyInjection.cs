@@ -19,6 +19,8 @@ public static class DependencyInjection
         services.AddScoped<ISubscriptionTierRepository, SubscriptionTierRepository>();
         services.AddScoped<IFeeRepository, FeeRepository>();
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
+        services.AddScoped<AgriSustain.Application.Interfaces.Repositories.IOrderAutoCompleteRepository, OrderAutoCompleteRepository>();
+        services.AddScoped<IPreOrderRepository, PreOrderRepository>();
         services.AddScoped<IKycVerificationRepository, KycVerificationRepository>();
         services.AddScoped<IOfftakeRepository, OfftakeRepository>();
         services.AddScoped<IOfftakeTerminationRepository, OfftakeRepository>();

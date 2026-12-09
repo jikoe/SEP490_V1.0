@@ -82,26 +82,28 @@ public sealed class FarmerOfftakeContractService(
                 if (error != null)
                     return error;
                 var contract = context.Contract;
-                if (!input.DepositAmount.HasValue)
-                {
-                    return "MSG-OC-12";
-                }
-                if (!OfftakeContractRules.ValidDeposit(old, input.DepositAmount))
-                {
-                    return "MSG-OC-12";
-                }
+                if (input.DepositRatePercent is not (>= 10 and <= 80)
+                    || decimal.Truncate(input.DepositRatePercent.Value) != input.DepositRatePercent)
+                    return "MSG-OC-26";
+                if (old.DepositReturnReason is not null && !OfftakeContractRules.Feedback(input.Reason))
+                    return "OfftakeDepositRevision";
+                var deposit = decimal.Round(OfftakeContractRules.GoodsValue(old)
+                    * input.DepositRatePercent.Value / 100m, 0, MidpointRounding.AwayFromZero);
+                if (deposit <= 0 || !OfftakeContractRules.ValidDeposit(old, deposit))
+                    return "MSG-OC-26";
                 var now = DateTime.UtcNow;
-                if (input.DepositAmount > 0 && OfftakeContractRules.DepositDeadline(old, now) is null)
-                {
-                    return "MSG-OC-13";
-                }
+                var proposal = OfftakeService.ReadSnapshot(old);
+                if (OfftakeContractRules.DepositDeadline(old, now, proposal?.DepositDays ?? 3) is null)
+                    return "OfftakeDepositWindow";
                 if (old.DepositReturnReason is null && old.ContractSignatures.Any(x =>
                         x.PartyRole == "Farmer" && OfftakeContractRules.Confirmed(x)))
                 {
                     return "MSG122";
                 }
                 var version = CopyProposal(context, actor, now);
-                version.FarmerProposedDeposit = input.DepositAmount;
+                version.FarmerProposedDeposit = deposit;
+                version.DepositRatePercent = (int)input.DepositRatePercent.Value;
+                version.DepositRevisionReason = old.DepositReturnReason is null ? null : input.Reason!.Trim();
                 foreach (var line in version.ContractLines)
                 {
                     line.CropSeasonId = input.CropSeasonId;
@@ -116,7 +118,7 @@ public sealed class FarmerOfftakeContractService(
                 old.VersionStatus = old.DepositReturnReason is null ? "Withdrawn" : "Rejected";
                 contract.Status = "Negotiating";
                 contract.CurrentVersionNo = version.VersionNo;
-                contract.DepositAmount = input.DepositAmount.Value;
+                contract.DepositAmount = deposit;
                 contract.DigitalSignatureStatus = "PartiallySigned";
                 return "MSG-OC-08";
             },
@@ -138,21 +140,13 @@ public sealed class FarmerOfftakeContractService(
             {
                 if (!OfftakeContractRules.Feedback(input.Reason))
                     return "MSG109";
-                if (
-                    context.Contract.Status
-                    is not (
-                        "PendingApproval"
-                        or "Proposed"
-                        or "Pending"
-                        or "PendingConfirmation"
-                        or "Negotiating"
-                    )
-                )
-                    return "MSG131";
-                if (OfftakeContractRules.Expired(OfftakeContractRules.Current(context), DateTime.UtcNow))
-                {
+                var version = OfftakeContractRules.Current(context);
+                if (OfftakeContractRules.Expired(version, DateTime.UtcNow))
                     return "MSG-OC-09";
-                }
+                if (!OfftakeContractRules.AwaitingResponse(context.Contract.Status)
+                    || !OfftakeContractRules.CanRespondToTerms(version, actor))
+                    return "MSG131";
+
                 context.Contract.RejectProposal(input.Reason!.Trim());
                 return "MSG105";
             },
@@ -179,18 +173,16 @@ public sealed class FarmerOfftakeContractService(
                 var contract = context.Contract;
                 var old = OfftakeContractRules.Current(context);
                 var now = DateTime.UtcNow;
-                if ((!OfftakeContractRules.AwaitingResponse(contract.Status)
-                     && contract.Status != "Active") || OfftakeContractRules.Expired(old, now))
-                {
-                    return OfftakeContractRules.Expired(old, now) ? "MSG-OC-09" : "MSG131";
-                }
-                if (!rules.PreserveAcceptedCommitments(context) || (contract.Status == "Active"
-                    && contract.ContractVersions.Any(v => v.VersionNo > contract.CurrentVersionNo
-                        && v.VersionStatus == "Pending" && v.DepositReturnReason == null)))
+                if (OfftakeContractRules.Expired(old, now))
+                    return "MSG-OC-09";
+                if (!OfftakeContractRules.AwaitingResponse(contract.Status)
+                    || !OfftakeContractRules.CanRespondToTerms(old, actor))
+                    return "MSG131";
+                if (!rules.PreserveAcceptedCommitments(context))
                 {
                     return "MSG130";
                 }
-                if (input.DepositAmount.HasValue && !OfftakeContractRules.ValidDeposit(old, input.DepositAmount))
+                if (input.DepositAmount.HasValue && input.DepositAmount != old.FarmerProposedDeposit)
                 {
                     return "MSG-OC-12";
                 }
@@ -199,42 +191,12 @@ public sealed class FarmerOfftakeContractService(
                 revision.TermsAndConditions =
                     OfftakeContractRules.SplitAmendment(old.TermsAndConditions).Terms
                     + OfftakeContractRules.AmendmentHeading + input.ProposedChanges.Trim();
-                if (revision.ContractLines.All(line => line.CropSeasonId.HasValue))
-                {
-                    revision.FarmerProposedDeposit = input.DepositAmount ?? contract.DepositAmount;
-                    if (!OfftakeContractRules.ValidDeposit(revision, revision.FarmerProposedDeposit))
-                    {
-                        return "MSG-OC-12";
-                    }
-                    var signature = new ContractSignature
-                    {
-                        SignedByUserId = actor, PartyRole = "Farmer", ConfirmationMethod = "InSystem",
-                    };
-                    signature.RecordConfirmation(now);
-                    SealProposal(revision);
-                    revision.ContractSignatures.Add(signature);
-                }
-                if (contract.Status == "Active")
-                {
-                    foreach (var returned in contract.ContractVersions.Where(v =>
-                        v.VersionNo > contract.CurrentVersionNo && v.VersionStatus == "Pending"
-                        && v.DepositReturnReason != null))
-                    {
-                        returned.VersionStatus = "Rejected";
-                    }
-                }
-                else
-                {
-                    old.VersionStatus = old.DepositReturnReason is null ? "Withdrawn" : "Rejected";
-                    contract.CurrentVersionNo = revision.VersionNo;
-                    contract.Status = "Negotiating";
-                    contract.DigitalSignatureStatus = revision.ContractSignatures.Count == 0
-                        ? "Pending" : "PartiallySigned";
-                    if (revision.FarmerProposedDeposit.HasValue)
-                    {
-                        contract.DepositAmount = revision.FarmerProposedDeposit.Value;
-                    }
-                }
+                old.VersionStatus = "Withdrawn";
+                contract.CurrentVersionNo = revision.VersionNo;
+                contract.Status = "Negotiating";
+                contract.DigitalSignatureStatus = "Pending";
+                contract.DepositAmount = 0;
+
                 return "MSG154";
             },
             ct
@@ -249,7 +211,7 @@ public sealed class FarmerOfftakeContractService(
             VersionNo = checked(contract.ContractVersions.Max(x => x.VersionNo) + 1),
             ProposedByUserId = actor,
             CreatedAt = now,
-            ResponseDueAtUtc = now.AddDays(7),
+            ResponseDueAtUtc = now.AddDays(OfftakeContractRules.ResponseDays(OfftakeService.ReadSnapshot(old))),
             VersionStatus = "Pending",
             TermsAndConditions = old.TermsAndConditions,
             LineSnapshotJson = old.LineSnapshotJson,
@@ -296,6 +258,8 @@ public sealed class FarmerOfftakeContractService(
         {
             version.TermsAndConditions,
             version.FarmerProposedDeposit,
+            version.DepositRatePercent,
+            version.DepositRevisionReason,
             Lines = version.ContractLines.Select(x => new
             {
                 x.ProductId, x.CropSeasonId, x.CommittedQuantity, x.UnitSnapshot, x.AgreedPrice,
@@ -490,6 +454,8 @@ public sealed class FarmerOfftakeContractService(
                     || !OfftakeContractRules.Text(input.Reason)
                 )
                     return "MSG120";
+                if (input.Quantity != (milestone.DeliveryQuantity ?? 0) - milestone.DeliveredQuantity)
+                    return "OfftakeWholeRemainder";
                 return "MSG145";
             },
             ct
@@ -502,9 +468,7 @@ public sealed class FarmerOfftakeContractService(
         CancellationToken ct
     )
     {
-        if (input.Evidence == null || input.Evidence.Count == 0)
-            return Fail<ContractActionResult>("MSG02");
-        if (!await ValidFiles(actor, input.Evidence, ct))
+        if (input.Evidence is { Count: > 0 } && !await ValidFiles(actor, input.Evidence, ct))
             return Fail<ContractActionResult>("MSG120");
         return await Execute(
             actor,
@@ -522,11 +486,13 @@ public sealed class FarmerOfftakeContractService(
                     .SingleOrDefault(x => x.ShipmentItemId == input.ShipmentItemId);
                 if (
                     ticket == null
+                    || ticket.DisputeReason != "ContractDeliveryDiscrepancy"
+                    || ticket.SupportReferredAt.HasValue
                     || !OfftakeContractRules.OpenDispute(ticket)
                     || item?.ReceivedQuantity == null
                     || (
                         ticket.SellerOrderId.HasValue
-                        && item.Shipment.SellerOrderId != ticket.SellerOrderId
+                        && !MatchesShipment(ticket, item.Shipment)
                     )
                     || (
                         ticket.DisputeReason == "ContractDeliveryDiscrepancy"
@@ -535,10 +501,10 @@ public sealed class FarmerOfftakeContractService(
                 )
                     return "MSG131";
                 if (
-                    !OfftakeContractRules.Text(input.Reason)
-                    || !OfftakeContractRules.Text(input.ProposedResolution, 500)
+                    !OfftakeContractRules.Text(input.Reason, 500)
+                    || input.ProposedResolution?.Trim().Length > 500
                     || input.ProposedQuantity < 0
-                    || input.ProposedQuantity > item.ReceivedQuantity
+                    || input.ProposedQuantity > item.ShippedQuantity
                     || (
                         input.ProposedQuantity is decimal proposed
                         && decimal.Round(proposed, 3) != proposed
@@ -546,21 +512,34 @@ public sealed class FarmerOfftakeContractService(
                     || item.ReceivedQuantity > item.ShippedQuantity
                 )
                     return "MSG120";
-                foreach (string url in input.Evidence)
+                var now = DateTime.UtcNow;
+                var requested = ticket.DisputeEvidenceRequests.Where(x => x.IsOpenFor(actor)
+                    && (!x.DueAt.HasValue || x.DueAt > now)).ToList();
+                if (requested.Count > 0 && input.Evidence is not { Count: > 0 })
+                    return "MSG-OC-29";
+                ticket.LastPartyReplyAt = now;
+                ticket.LastPartyReplyByUserId = actor;
+                foreach (var evidenceRequest in requested)
+                    evidenceRequest.MarkAnswered(now);
+                foreach (string url in input.Evidence ?? [])
                     ticket.DisputeEvidences.Add(
                         new DisputeEvidence
                         {
                             SubmittedByUserId = actor,
                             FileUrl = url,
-                            Description = input.ProposedResolution.Trim(),
+                            Description = input.Reason!.Trim(),
                             SubmittedAt = DateTime.UtcNow,
                         }
                     );
-                return "MSG-OC-01";
+                return "MSG-OC-27";
             },
             ct
         );
     }
+
+    private static bool MatchesShipment(DisputeTicket ticket, Shipment shipment) =>
+        ticket.ShipmentId == shipment.ShipmentId || (ticket.ShipmentId is null
+            && ticket.SellerOrderId == shipment.SellerOrderId && shipment.SellerOrder.Shipments.Count == 1);
 
     public async Task<FeatureResult<ContractActionResult>> OpenDeliveryDisputeAsync(
         long actor, long id, OpenDeliveryDisputeRequest input, CancellationToken ct)
@@ -571,7 +550,7 @@ public sealed class FarmerOfftakeContractService(
             return Fail<ContractActionResult>("MSG120");
         }
 
-        return await Execute(actor, id, "Review", input, context =>
+        return await Execute(actor, id, "OpenDeliveryCase", input, context =>
         {
             var shipment = context.Contract.SellerOrders.SelectMany(x => x.Shipments)
                 .FirstOrDefault(x => x.ShipmentId == input.ShipmentId);
@@ -579,20 +558,20 @@ public sealed class FarmerOfftakeContractService(
                 || shipment.ContractMilestone?.ContractVersion?.VersionNo
                     != context.Contract.CurrentVersionNo
                 || shipment.ContractMilestone.PaymentStatus == "Paid"
-                || shipment.ContractMilestone.FulfillmentStatus == "Delivered"
-                || context.Reviewers.Count == 0)
+                || shipment.ContractMilestone.FulfillmentStatus == "Delivered")
             {
                 return "MSG131";
             }
 
             var ticket = context.Disputes.FirstOrDefault(x =>
-                x.SellerOrderId == shipment.SellerOrderId
-                && x.DisputeReason == "ContractDeliveryDiscrepancy" && OfftakeContractRules.OpenDispute(x));
+                MatchesShipment(x, shipment)
+                && x.DisputeReason == "ContractDeliveryDiscrepancy");
             if (ticket is null)
             {
                 ticket = new DisputeTicket
                 {
                     B2bcontractId = id,
+                    ShipmentId = shipment.ShipmentId,
                     SubmittedByUserId = actor,
                     CreatedAt = DateTime.UtcNow,
                     DisputeReason = "ContractDeliveryDiscrepancy",
@@ -601,7 +580,10 @@ public sealed class FarmerOfftakeContractService(
                 shipment.SellerOrder.DisputeTickets.Add(ticket);
             }
 
-            ticket.TicketStatus = "UnderReview";
+            if (ticket.SupportReferredAt.HasValue || !OfftakeContractRules.OpenDispute(ticket) && !string.IsNullOrEmpty(ticket.TicketStatus))
+                return "MSG131";
+            if (string.IsNullOrEmpty(ticket.TicketStatus)) ticket.TicketStatus = "Open";
+            ticket.ShipmentId = shipment.ShipmentId;
             foreach (var file in input.Evidence)
             {
                 ticket.DisputeEvidences.Add(new DisputeEvidence
@@ -613,93 +595,76 @@ public sealed class FarmerOfftakeContractService(
                 });
             }
 
-            return "MSG158";
+            return "MSG-OC-27";
         }, ct);
     }
 
     public Task<FeatureResult<ContractActionResult>> RequestReviewAsync(
-        long actor,
-        long id,
-        ContractDiscrepancyResponseRequest input,
-        CancellationToken ct
-    ) =>
-        Execute(
-            actor,
-            id,
-            "Review",
-            input,
-            context =>
-            {
-                var ticket = context.Disputes.SingleOrDefault(x =>
-                    x.DisputeTicketId == input.TicketId
-                );
-                if (
-                    ticket == null
-                    || !OfftakeContractRules.OpenDispute(ticket)
-                    || context.Reviewers.Count == 0
-                )
-                    return "MSG131";
-                if (
-                    !context.History.Any(x =>
-                        x.Action == "Discrepancy"
-                        && x.NewValue != null
-                        && x.NewValue.Contains(
-                            "\"TicketId\":" + input.TicketId + ",",
-                            StringComparison.Ordinal
-                        )
-                    )
-                )
-                    return "MSG131";
-                ticket.TicketStatus = "UnderReview";
-                return "MSG158";
-            },
-            ct
-        );
+        long actor, long id, ContractDiscrepancyResponseRequest input, CancellationToken ct) =>
+        Task.FromResult(FeatureResult<ContractActionResult>.Fail("CONFLICT", OfftakeWorkflowMessages.SharedDeliveryOnly));
 
-    public async Task<FeatureResult<ContractActionResult>> RequestTerminationAsync(
-        long actor, long id, TerminateContractRequest input, CancellationToken ct)
-    {
-        var kind = input.RequestKind ?? "Violation";
-        if (kind is not ("Agreement" or "Violation")
-            || !OfftakeContractRules.Text(input.Reason, 500)
-            || (kind == "Agreement" && !OfftakeContractRules.Text(input.SettlementProposal, 2000))
-            || (kind == "Violation" && input.Evidence?.Count != 1))
-        {
-            return Fail<ContractActionResult>("MSG02");
-        }
-        if (input.Evidence is { Count: > 0 } && !await ValidFiles(actor, input.Evidence, ct))
-        {
-            return Fail<ContractActionResult>("MSG120");
-        }
-        return await Execute(actor, id, "Termination", input, context =>
+    public Task<FeatureResult<ContractActionResult>> AcceptInspectionAsync(
+        long actor, long id, ContractDiscrepancyResponseRequest input, CancellationToken ct) =>
+        Execute(actor, id, "AcceptInspection", input, context =>
         {
             var contract = context.Contract;
-            var current = contract.ContractTerminationRequest;
-            if (!OfftakeTermination.Eligible(contract) || OfftakeTermination.IsOpen(current)
-                || (kind == "Violation" && context.Reviewers.Count == 0))
-            {
+            var ticket = context.Disputes.SingleOrDefault(t => t.DisputeTicketId == input.TicketId
+                && t.DisputeReason == "ContractDeliveryDiscrepancy" && t.TicketStatus == "Open" && t.SupportReferredAt == null);
+            var shipment = contract.SellerOrders.SelectMany(s => s.Shipments)
+                .SingleOrDefault(s => ticket != null && MatchesShipment(ticket, s));
+            var milestone = shipment?.ContractMilestone;
+            if (ticket is null || shipment is null || milestone is null
+                || contract.Status is not ("Active" or "Terminated")
+                || milestone.ContractVersion.VersionNo != contract.CurrentVersionNo)
                 return "MSG131";
-            }
-            var proposedRefund = input.RefundAmount ?? 0;
-            if (proposedRefund < 0 || decimal.Truncate(proposedRefund) != proposedRefund
-                || (kind == "Violation" && proposedRefund > 0)
-                || proposedRefund > OfftakeTermination.Refundable(contract))
+
+            var disputed = shipment.ShipmentItems.Where(i => i.ReconciliationStatus == "Disputed").ToList();
+            if (disputed.Count == 0 || disputed.Any(i => i.ReceivedQuantity == null || i.AcceptedQuantity == null))
+                return "MSG131";
+            var now = DateTime.UtcNow;
+            foreach (var item in disputed)
             {
-                return "MSG120";
+                item.ReconciliationStatus = "Resolved";
+                item.ReconciledAt = now;
             }
-            var request = new ContractTerminationRequest();
-            request.RequestedByUserId = actor;
-            request.Reason = input.Reason!.Trim();
-            request.RequestKind = kind;
-            request.SettlementProposal = input.SettlementProposal?.Trim();
-            request.EvidenceUrl = input.Evidence?.FirstOrDefault();
-            request.RequestedAt = DateTime.UtcNow;
-            request.RequestStatus = kind == "Violation" ? "PendingReview" : "Pending";
-            request.SettlementAmount = kind == "Agreement" ? proposedRefund : null;
-            request.ResolvedAt = null;
-            request.DecisionReason = null;
-            contract.ContractTerminationRequest = request;
-            return "MSG107";
+            ticket.TicketStatus = "Resolved";
+            ticket.ResolvedAt = now;
+            ticket.DecisionAt = now;
+            ticket.ResolutionNotes = OfftakeWorkflowMessages.DeliveryAgreement;
+            OfftakeService.FinalizeInspection(milestone, disputed.Sum(i => i.AcceptedQuantity!.Value), now,
+                input.SettleWithinTolerance);
+            return "MSG-OC-27";
+        }, ct);
+
+    public Task<FeatureResult<ContractActionResult>> RequestTerminationAsync(
+        long actor, long id, TerminateContractRequest input, CancellationToken ct)
+    {
+        if (!OfftakeContractRules.Text(input.Reason, 500))
+            return Task.FromResult(Fail<ContractActionResult>("OfftakeTerminationReason", "reason"));
+
+        return Execute(actor, id, "UnilateralTermination", input, context =>
+        {
+            var contract = context.Contract;
+            if (contract.Status != "Active")
+                return "OfftakeTerminationActiveOnly";
+            if (OfftakeTermination.IsOpen(contract.ContractTerminationRequest))
+                return "MSG131";
+
+            var now = DateTime.UtcNow;
+            var request = OfftakeTermination.EndUnilaterally(contract, actor, input.Reason!.Trim(), now);
+            foreach (var milestone in OfftakeContractRules.Milestones(context)
+                .Where(m => m.AcceptedQuantity > 0))
+                OfftakeService.FinalizeInspection(milestone, 0, now, false);
+            var refunds = OfftakeTermination.QueueUnilateralFarmerRefunds(contract, request);
+            if (refunds > 0)
+            {
+                repository.Queue(OfftakeContractNotices.Create(contract, context.FinanceUsers,
+                    "MSG-OC-14", $"unilateral-refund:{id}", now));
+                repository.Queue(OfftakeContractNotices.Create(contract,
+                    [contract.WholesaleBuyerProfile.UserId], "MSG-OC-19", $"unilateral-account:{id}", now));
+            }
+
+            return "MSG-OC-28";
         }, ct);
     }
 
@@ -777,7 +742,16 @@ public sealed class FarmerOfftakeContractService(
         DateTime now, CancellationToken ct)
     {
         var context = await repository.LoadContextAsync(farmerUserId, id, false, ct);
-        if (context is not null) ApplyCompletion(context, actor, now);
+        if (context is null) return;
+        ApplyCompletion(context, actor, now);
+        if (context.Contract.Status == "Terminated" && context.Contract.ContractTerminationRequest is { } terminated
+            && OfftakeTermination.QueueUnilateralFarmerRefunds(context.Contract, terminated) > 0)
+        {
+            repository.Queue(OfftakeContractNotices.Create(context.Contract, context.FinanceUsers,
+                "MSG-OC-14", $"unilateral-refund:{id}", now));
+            repository.Queue(OfftakeContractNotices.Create(context.Contract,
+                [context.Contract.WholesaleBuyerProfile.UserId], "MSG-OC-19", $"unilateral-account:{id}", now));
+        }
     }
 
     private void ApplyCompletion(OfftakeContext context, long? actor, DateTime now)
@@ -862,6 +836,8 @@ public sealed class FarmerOfftakeContractService(
                         or "MSG158"
                         or "MSG-OC-01"
                         or "MSG-OC-08"
+                        or "MSG-OC-27"
+                        or "MSG-OC-28"
                         or "MSG160"
                         or "MSG161"
                     )
@@ -870,6 +846,9 @@ public sealed class FarmerOfftakeContractService(
                     var field = (action, code) switch
                     {
                         ("Confirm" or "Amend", "MSG-OC-12") => "depositAmount",
+                        ("Confirm", "MSG-OC-26" or "OfftakeDepositWindow") => "depositRatePercent",
+                        ("Confirm", "OfftakeDepositRevision") => "reason",
+                        ("Delay", "OfftakeWholeRemainder") => "quantity",
                         ("Confirm", "MSG-OC-11" or "MSG-OC-13" or "MSG02" or "MSG120")
                             => "cropSeasonId",
                         ("Reject" or "Amend", "MSG109") => "reason",
@@ -973,12 +952,7 @@ public sealed class FarmerOfftakeContractService(
         var recipients = new List<long> { contract.WholesaleBuyerProfile.UserId };
         if (includeFarmer)
             recipients.Add(contract.FarmerProfile.UserId);
-        if (action == "Review" || (action == "Termination"
-            && contract.ContractTerminationRequest?.RequestKind == "Violation"))
-        {
-            recipients.AddRange(context.Reviewers.Select(x => x.UserId));
-        }
-        if (action == "TerminationDecision")
+        if (action is "TerminationDecision" or "UnilateralTermination" or "AcceptInspection")
         {
             recipients.Add(contract.FarmerProfile.UserId);
         }
@@ -1001,6 +975,9 @@ public sealed class FarmerOfftakeContractService(
         var (terms, proposedChanges) = OfftakeContractRules.SplitAmendment(
             version.TermsAndConditions
         );
+        var now = DateTime.UtcNow;
+        var shipmentItems = contract.SellerOrders.SelectMany(order => order.Shipments)
+            .SelectMany(shipment => shipment.ShipmentItems).ToDictionary(item => item.ShipmentItemId);
         return new
         {
             today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)),
@@ -1015,7 +992,9 @@ public sealed class FarmerOfftakeContractService(
             completionMessage = FarmerBusinessMessages.Text(CompletionMessageCode(context)),
             contract.ValidFrom,
             contract.ValidUntil,
-            contract.DepositAmount,
+            depositAmount = version.FarmerProposedDeposit
+                ?? (version.VersionStatus == "Signed" ? contract.DepositAmount : (decimal?)null),
+            depositWindowDays = OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3,
             depositDueAtUtc = Utc(contract.DepositDueAtUtc),
             responseDueAtUtc = Utc(version.ResponseDueAtUtc),
             contract.CancellationReason,
@@ -1030,14 +1009,17 @@ public sealed class FarmerOfftakeContractService(
             termsAndConditions = terms,
             version.FeedbackReason,
             version.DepositReturnReason,
+            version.DepositRatePercent,
+            version.DepositRevisionReason,
             proposedChanges = contract.Status == "Rejected" ? null : proposedChanges,
             versionHasFarmerDeposit = version.FarmerProposedDeposit.HasValue
                 && version.DepositReturnReason is null,
-            canConfirmTerms = !OfftakeContractRules.Expired(version, DateTime.UtcNow)
-                && OfftakeContractRules.CanConfirmProposal(
-                version,
-                contract.FarmerProfile.UserId
-            ),
+            canConfirmTerms = OfftakeContractRules.AwaitingResponse(contract.Status)
+                && !OfftakeContractRules.Expired(version, now)
+                && OfftakeContractRules.CanConfirmProposal(version, contract.FarmerProfile.UserId),
+            canRespondToTerms = OfftakeContractRules.AwaitingResponse(contract.Status)
+                && !OfftakeContractRules.Expired(version, now)
+                && OfftakeContractRules.CanRespondToTerms(version, contract.FarmerProfile.UserId),
             version = OfftakeContractRules.Version(context),
             signatures = version.ContractSignatures.Select(x => new
             {
@@ -1067,6 +1049,8 @@ public sealed class FarmerOfftakeContractService(
                 x.ProductId,
                 x.EstimatedYield,
                 availableYield = OfftakeContractRules.RemainingSeasonCapacity(context, x),
+                eligibilityMessage = OfftakeContractRules.SeasonEligibilityError(context, x) is { } code
+                    ? FarmerBusinessMessages.Text(code) : null,
                 x.YieldUnit,
                 wholesaleMinimum = x.Product?.WholesaleMinQuantity,
                 productUnit = x.Product?.Unit,
@@ -1153,14 +1137,58 @@ public sealed class FarmerOfftakeContractService(
                         i.ReconciliationStatus,
                     }),
                 }),
-            disputes = context.Disputes.Select(x => new
+            depositHistory = contract.ContractVersions.Where(v => v.DepositReturnReason != null)
+                .OrderByDescending(v => v.VersionNo).Select(v => new { v.VersionNo, v.DepositReturnReason }),
+            disputes = context.Disputes.Where(x => x.DisputeReason == "ContractDeliveryDiscrepancy").Select(x => new
             {
                 id = x.DisputeTicketId,
                 x.SellerOrderId,
+                x.ShipmentId,
+                referred = x.SupportReferredAt.HasValue,
+                evidenceRequests = x.DisputeEvidenceRequests.OrderBy(e => e.RequestedAt).Select(e => new
+                {
+                    id = e.EvidenceRequestId,
+                    party = e.RequestedPartyUserId == contract.FarmerProfile.UserId ? "Farmer" : "WholesaleBuyer",
+                    requestedAt = Utc(e.RequestedAt),
+                    dueAt = e.ResponseDeadline,
+                    e.Instructions,
+                    respondedAt = Utc(e.RespondedAt),
+                    status = OfftakeDisputeConversation.RequestStatus(e, now),
+                }),
+                decision = x.SupportReferredAt.HasValue
+                    && OfftakeDisputeConversation.Decision(context.History, x) is { } decision
+                        ? new
+                        {
+                            decision.Finding,
+                            decision.Reason,
+                            decidedAt = decision.ResolvedAt,
+                            lots = decision.Lots.Select(lot =>
+                            {
+                                shipmentItems.TryGetValue(lot.ItemId, out var item);
+                                return new
+                                {
+                                    lot.ItemId,
+                                    batch = item?.OrderItemBatchAllocation?.HarvestBatch?.BatchCode,
+                                    unit = item?.OrderItemBatchAllocation?.OrderItem?.UnitSnapshot,
+                                    lot.Received,
+                                    lot.Accepted,
+                                };
+                            }).ToList(),
+                        } : null,
+                messages = OfftakeDisputeConversation.Entries(context.History, x,
+                    contract.FarmerProfile.UserId, contract.WholesaleBuyerProfile.UserId),
                 x.DisputeReason,
+                x.SubmittedByUserId,
+                openedAt = Utc(x.CreatedAt),
+                displayStatus = OfftakeDisputeService.PartyDisplayStatus(x, now),
+                waitingForParty = OfftakeDisputeService.WaitingParty(x, contract.FarmerProfile.UserId, now),
+                evidenceDueAt = Utc(OfftakeDisputeService.PartyReplyDeadline(x, now)),
+                evidenceRequired = OfftakeDisputeService.PendingEvidence(x, now)
+                    .Any(e => e.RequestedPartyUserId == contract.FarmerProfile.UserId),
                 x.Description,
                 x.TicketStatus,
                 x.ResolutionNotes,
+                finding = x.SupportReferredAt.HasValue ? x.FaultParty : null,
                 x.RefundAmount,
                 x.ResolvedAt,
                 evidence = x.DisputeEvidences.Select(e => new
@@ -1168,7 +1196,9 @@ public sealed class FarmerOfftakeContractService(
                     e.DisputeEvidenceId,
                     e.SubmittedByUserId,
                     e.Description,
-                    e.FileUrl,
+                    e.SubmittedAt,
+                    hasFile = !string.IsNullOrWhiteSpace(e.FileUrl),
+                    isOwn = e.SubmittedByUserId == contract.FarmerProfile.UserId,
                 }),
             }),
             refundableDeposit = OfftakeTermination.Refundable(contract),
@@ -1189,6 +1219,7 @@ public sealed class FarmerOfftakeContractService(
                     waitingForFarmer = (t.RequestKind is "Agreement" or "Mutual") && t.RequestStatus == "Pending"
                         && t.RequestedByUserId == contract.WholesaleBuyerProfile.UserId,
                     settlementAmount = context.SupportReview?.Amount ?? t.SettlementAmount,
+                    settlementStatus = OfftakeTermination.SettlementStatus(contract, t, context.Refunds),
                     disposition = context.SupportReview?.Disposition,
                     additionalAmount = context.SupportReview?.AdditionalAmount,
                     additionalBeneficiary = context.SupportReview?.AdditionalBeneficiary,

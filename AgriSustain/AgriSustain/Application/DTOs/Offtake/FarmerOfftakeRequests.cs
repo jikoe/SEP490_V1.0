@@ -19,6 +19,7 @@ public class ContractActionRequest
 public sealed class ContractTermsResponseRequest : ContractActionRequest
 {
     public int VersionNo { get; set; }
+    public decimal? DepositRatePercent { get; set; }
     public long? CropSeasonId { get; set; }
     public decimal? DepositAmount { get; set; }
 }
@@ -48,6 +49,7 @@ public sealed class ContractDiscrepancyResponseRequest : ContractActionRequest
 {
     public long TicketId { get; set; }
     public long ShipmentItemId { get; set; }
+    public bool SettleWithinTolerance { get; set; }
     public decimal? ProposedQuantity { get; set; }
     public string ProposedResolution { get; set; } = "";
     public List<string> Evidence { get; set; } = [];

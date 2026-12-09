@@ -88,8 +88,10 @@ public partial class HarvestBatch
         decimal available = HarvestYield + adjustment - held - shipped;
         if (held < 0 || shipped < 0 || available < 0)
             throw new InvalidOperationException("Invalid inventory balance.");
+        // UC-FAR-05: quantity kept for pre-orders stays off sale (never more than what is left).
+        PreOrderHeldQuantity = Math.Min(PreOrderHeldQuantity, available);
         ReservedQuantity = held;
-        AvailableQuantity = available;
+        AvailableQuantity = available - PreOrderHeldQuantity;
     }
 
     public void ApplyJustifiedAdjustment(

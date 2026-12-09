@@ -282,8 +282,8 @@ public sealed class FarmerBuyerContractFlowTests
     {
         var store = new FlowStore();
         await store.Submit();
-        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
-        Assert.True((await store.Buyer.CancelAsync(10, default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, "Đổi kế hoạch thu mua.", default)).Success);
+        Assert.True((await store.Buyer.CancelAsync(10, "Đổi kế hoạch thu mua.", default)).Success);
         Assert.Single(store.Notices, n => n.NotificationType == "OfftakeWithdrawal");
         var amend = await store.Farmer.RequestAmendmentAsync(7, 10, new AmendContractRequest {
             ExpectedVersion = store.Version, RequestKey = Guid.NewGuid().ToString(),
@@ -483,7 +483,7 @@ public sealed class FarmerBuyerContractFlowTests
         public Task<bool> IsValidOwnedAsync(long actor, string url, CancellationToken ct) => Task.FromResult(false);
         public string? Resolve(long actor, string url) => null;
         public Task<object> SearchOwnedAsync(long actor, ContractQuery query, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword, int page, CancellationToken ct) => throw new NotSupportedException();
         public Task<OfftakeTrackingPage> TrackAsync(long userId, bool orders, OfftakeTrackingQuery query, CancellationToken ct) => throw new NotSupportedException();
         public Task<OfftakeTrackingDetail?> DetailAsync(long userId, bool orders, long id, CancellationToken ct) => throw new NotSupportedException();
         public Task<OfftakeTrackingDetail?> FarmerDetailAsync(long userId, long id, CancellationToken ct) => throw new NotSupportedException();

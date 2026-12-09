@@ -41,7 +41,6 @@
               <div class="offtake-fields">
                 <label>Mã hợp đồng <input id="proposal-code" value="Tự động tạo khi lưu hoặc gửi" readonly></label>
                 <label>Ngày tạo <input id="proposal-today" readonly></label>
-                <label>Loại hợp đồng <input value="Hợp đồng Offtake" readonly></label>
               </div>
               <h3>Bên B · Bên mua</h3>
               <p id="proposal-buyer-note" role="status">Đang tải hồ sơ doanh nghiệp…</p>
@@ -53,12 +52,16 @@
                   <input id="catalog-keyword" type="search" maxlength="100" placeholder="Nhập tên sản phẩm"
                     autocomplete="off" aria-controls="catalog-results">
                 </label>
-                <ul id="catalog-results" aria-label="Sản phẩm phù hợp" hidden></ul>
+                <ul id="catalog-results" aria-label="Sản phẩm phù hợp" hidden>
+                  <li id="catalog-pages" hidden>
+                    <button type="button" id="catalog-previous">Trang trước</button>
+                    <span id="catalog-page" aria-live="polite"></span>
+                    <button type="button" id="catalog-next">Trang sau</button>
+                  </li>
+                </ul>
               </div>
-              <div class="offtake-fields">
-                <label>Sản phẩm đã chọn <input id="proposal-product" readonly></label>
-                <label>Nhà cung cấp <input id="proposal-farmer" readonly placeholder="Hiện sau khi chọn sản phẩm"></label>
-              </div>
+              <input id="proposal-product" type="hidden">
+              <input id="proposal-farmer" type="hidden">
               <div class="offtake-product" id="proposal-product-card" hidden></div>
               <div class="offtake-fields">
                 <label>Số lượng dự kiến
@@ -114,7 +117,7 @@
           </form>
           <aside class="offtake-summary">
             <section class="panel offtake-card">
-              <h2>Thông tin hợp đồng</h2>
+              <h2>Tóm tắt đề xuất</h2>
               <dl class="offtake-facts" id="proposal-summary"></dl>
             </section>
             <section class="panel offtake-card" id="proposal-support" hidden>

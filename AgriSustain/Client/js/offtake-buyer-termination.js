@@ -11,6 +11,7 @@ const panel = byId('termination-request');
 const withdrawal = byId('termination-withdrawal');
 const withdrawButton = byId('withdraw-offtake');
 const endpoint = '/b2b/contracts/' + encodeURIComponent(id);
+let draft = false;
 
 async function load(updated = false) {
   retry.hidden = true;
@@ -25,6 +26,9 @@ async function load(updated = false) {
       ['Tiền cọc', buyerDepositText(detail)],
     ]);
     withdrawal.hidden = !detail.canWithdraw;
+    // UC-WB-05: a draft is cancelled at once; a submitted contract needs a reason.
+    draft = detail.status === 'Draft';
+    byId('withdrawal-reason-field').hidden = draft;
     showTermination(panel, detail, endpoint, () => load(true));
     const evidence = document.createElement('section');
     const refunds = document.createElement('section');
@@ -56,12 +60,19 @@ if (Auth.requireAuth('WholesaleBuyer')) {
     byId('termination-detail-link').href = 'contracts.html?record=' + encodeURIComponent(id);
     retry.addEventListener('click', () => load());
     withdrawButton.addEventListener('click', async () => {
-      if (!window.confirm('Rút đề xuất và dừng xử lý phiên bản hiện tại?')) return;
+      const field = byId('withdrawal-reason');
+      const reason = field.value.trim();
+      if (!draft && (!reason || reason.length > 500)) {
+        notice(output, 'Vui lòng nhập lý do hủy, tối đa 500 ký tự.', true);
+        field.focus();
+        return;
+      }
+      if (!window.confirm('Hủy hợp đồng và dừng xử lý phiên bản hiện tại?')) return;
       withdrawButton.disabled = true;
       try {
-        await request(endpoint + '/cancellation', { method: 'POST' });
+        await request(endpoint + '/cancellation', { method: 'POST', body: { reason: draft ? null : reason } });
         await load();
-        if (!content.hidden) notice(output, 'Đã rút đề xuất.');
+        if (!content.hidden) notice(output, 'Đã hủy hợp đồng.');
       } catch (error) {
         notice(output, error.message, true);
       } finally {

@@ -197,3 +197,27 @@
   }
   .offtake-detail::backdrop { background: transparent; }
 }
+/* UC-WB-05/07 buyer contract detail: four tabs plus separate inspection / DSP panels. */
+.offtake-tabs { display: flex; gap: 4px; margin: 16px 0 0; border-bottom: 1px solid #dfe7e1; overflow-x: auto; }
+.offtake .offtake-tabs button { border: 0; border-radius: 6px 6px 0 0; white-space: nowrap; padding: 10px 16px; background: transparent; color: #526174; }
+.offtake .offtake-tabs [aria-selected="true"] { background: #006841; color: #fff; font-weight: 600; }
+.offtake-tab-panel, .offtake-subview { padding: 12px 0; }
+.offtake-subview fieldset { border: 1px solid #dfe7e1; border-radius: 8px; padding: 10px 14px; margin: 10px 0; display: grid; gap: 6px; }
+.offtake-mode-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.offtake .offtake-mode-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left;
+  padding: 12px 14px; border: 1.5px solid #cfe0d8; border-radius: 8px; background: #fff; color: #153a42; cursor: pointer;
+}
+.offtake .offtake-mode-btn strong { font-size: .96rem; color: #07583e; }
+.offtake .offtake-mode-btn small { margin: 0; font-weight: 400; color: #48687c; }
+.offtake .offtake-mode-btn[aria-pressed="true"] { border-color: #086845; background: #e8f5ee; box-shadow: 0 0 0 1px #086845; }
+.offtake .offtake-mode-btn[data-inspect-mode="issue"][aria-pressed="true"] {
+  border-color: #912d37; background: #fff4f4; box-shadow: 0 0 0 1px #912d37;
+}
+.offtake .offtake-mode-btn[data-inspect-mode="issue"][aria-pressed="true"] strong { color: #912d37; }
+@media (max-width: 600px) { .offtake-mode-switch { grid-template-columns: 1fr; } }
+.offtake-dispute-row { border: 1px solid #dfe7e1; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.offtake-timeline, .offtake-evidence { padding-left: 18px; display: grid; gap: 8px; }
+.offtake-timeline p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.offtake-lots { width: 100%; border-collapse: collapse; margin: 4px 0 12px; }
+.offtake-lots th, .offtake-lots td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }

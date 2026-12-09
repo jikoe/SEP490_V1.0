@@ -49,6 +49,8 @@ const ROLE_CONFIGS = {
       { key: 'farmer-batches', label: 'Quản lý lô thu hoạch', icon: '▦', path: 'Farmer/harvest-batches.html' },
       { key: 'farmer-products', label: 'Quản lý sản phẩm', icon: '🌾', path: 'Farmer/products.html' },
       { key: 'farmer-orders', label: 'Xử lý đơn hàng', icon: '📦', path: 'Farmer/orders.html' },
+      { key: 'farmer-preorders', label: 'Chiến dịch đặt trước', icon: '⏳', path: 'Farmer/preorder-campaigns.html' },
+      { key: 'farmer-preorder-orders', label: 'Đơn đặt trước', icon: '🧾', path: 'Farmer/preorders.html' },
       { key: 'farmer-contracts', label: 'Hợp đồng bao tiêu', icon: '📑', path: 'Farmer/offtake-contracts.html' },
       { key: 'farmer-complaints', label: 'Phản hồi khiếu nại', icon: '⚖️', path: 'Farmer/complaints.html' },
       { key: 'farmer-revenue', label: 'Doanh thu và dòng tiền', icon: '📊', path: 'Farmer/revenue.html' },
@@ -85,6 +87,7 @@ const ROLE_CONFIGS = {
       { key: 'retail-dash', label: 'Trang chủ mua sắm', icon: '🏠', path: 'RetailCustomer/index.html' },
       { key: 'cart', label: 'Giỏ hàng', icon: '🛒', path: 'RetailCustomer/cart.html' },
       { key: 'retail-orders', label: 'Đơn hàng của tôi', icon: '📦', path: 'RetailCustomer/orders.html' },
+      { key: 'retail-preorders', label: 'Đơn đặt trước', icon: '⏳', path: 'RetailCustomer/my-preorders.html' },
       { key: 'retail-refunds', label: 'Hoàn tiền', icon: '↩', path: 'RetailCustomer/refunds.html' },
       { key: 'retail-trace', label: 'Tra cứu nguồn gốc', icon: '🔎', path: 'Guest/trace.html' },
       { key: 'retail-profile', label: 'Hồ sơ cá nhân', icon: '👤', path: 'RetailCustomer/profile.html' },
@@ -113,8 +116,7 @@ const ROLE_CONFIGS = {
     navItems: [
       { key: 'support-dash', label: 'Trung tâm hỗ trợ', icon: '📊', path: 'CustomerSupport/dashboard.html' },
       { key: 'support-complaints', label: 'Xử lý khiếu nại', icon: '⚖️', path: 'CustomerSupport/complaints.html' },
-      { key: 'support-offtake', label: 'Xét chấm dứt hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-termination.html' },
-      { key: 'support-offtake-disputes', label: 'Xử lý tranh chấp giao hàng', icon: '🚚', path: 'CustomerSupport/offtake-disputes.html' },
+      { key: 'support-offtake', label: 'Khiếu nại giao hàng hợp đồng', icon: '📄', path: 'CustomerSupport/offtake-delivery-disputes.html' },
     ],
   },
   promotion_staff: {
@@ -145,6 +147,7 @@ const ROLE_CONFIGS = {
       { key: 'finance-payouts', label: 'Chi trả cho nông dân', icon: '💸', path: 'FinanceStaff/farmer-payouts.html' },
       { key: 'finance-rejected-refunds', label: 'Hoàn tiền đơn bị từ chối', icon: '↩', path: 'FinanceStaff/rejected-order-refunds.html' },
       { key: 'finance-refunds', label: 'Xử lý hoàn tiền', icon: '🔄', path: 'FinanceStaff/refunds.html' },
+      { key: 'finance-unmatched', label: 'Giao dịch chưa khớp', icon: '?', path: 'FinanceStaff/unmatched-transfers.html' },
       { key: 'finance-offtake-refunds', label: 'Hoàn cọc bao tiêu', icon: '↩', path: 'FinanceStaff/offtake-deposit-refunds.html' },
       { key: 'finance-contracts', label: 'Thanh toán hợp đồng B2B', icon: '📑', path: 'FinanceStaff/contract-payments.html' },
       { key: 'finance-fees', label: 'Phí nền tảng', icon: '%', path: 'FinanceStaff/fees.html' },
@@ -244,7 +247,7 @@ const Components = {
       : config.navItems;
     const navButtons = businessNavigation.map(item => {
       const fullLink = `${root}${item.path}`;
-      const isSelected = currentPath.endsWith(item.path.split('/').pop().toLowerCase())
+      const isSelected = currentPath.endsWith('/' + item.path.split('/').pop().toLowerCase())
         || (item.path.includes('dashboard.html') && currentPath.includes('kyc.html'))
         || (item.key === 'wholesale-contracts'
           && ['/offtake-proposal.html', '/offtake-termination.html'].some(path => currentPath.endsWith(path)))
@@ -319,7 +322,7 @@ const Components = {
     const navButtons = businessNavigation.map(item => {
         const fullLink = `${root}${item.path}`;
         const itemFilename = item.path.split('/').pop().toLowerCase();
-        const isSelected = currentPath.endsWith(itemFilename)
+        const isSelected = currentPath.endsWith('/' + itemFilename)
           || (itemFilename === 'cart.html' && currentPath.endsWith('checkout.html'));
 
         return `

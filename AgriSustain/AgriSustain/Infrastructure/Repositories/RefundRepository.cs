@@ -14,6 +14,9 @@ public sealed class RefundRepository : IRefundRepository
     /// </summary>
     private const string FarmerRejectKeyPrefix = "farmer-reject:";
 
+    /// <summary>RequestKey prefix of a refund of a bank credit that could not pay its order (GBR-37).</summary>
+    private const string TransferRefundKeyPrefix = AgriSustain.Application.Services.Refunds.TransferErrorRefunds.RequestKeyPrefix;
+
     /// <summary>Refund states that hold part of a payment or seller order (BR-CS-04).</summary>
     private static readonly string[] s_reservingStatuses =
     [
@@ -50,7 +53,7 @@ public sealed class RefundRepository : IRefundRepository
         CancellationToken cancellationToken)
     {
         var refunds = _context.RefundTransactions.AsNoTracking().Where(x =>
-            x.ContractTerminationRequestId == null && !x.RequestKey.StartsWith("OFD:")
+            x.ContractTerminationRequestId == null && !x.RequestKey.StartsWith("OFD:") && !x.RequestKey.StartsWith("OFS:")
             && (!x.RequestKey.StartsWith("farmer-reject:") || x.PaymentTransaction.Order == null
                 || x.PaymentTransaction.Order.OrderType != "Retail"));
         if (query.Status is not null)
@@ -106,7 +109,8 @@ public sealed class RefundRepository : IRefundRepository
                 refund.Amount,
                 refund.RefundStatus,
                 refund.RefundMethod,
-                refund.ContractTerminationRequestId != null ? RefundSources.ContractTermination : refund.DisputeTicketId != null ? RefundSources.Complaint : RefundSources.FarmerRejection,
+                refund.ContractTerminationRequestId != null ? RefundSources.ContractTermination : refund.DisputeTicketId != null ? RefundSources.Complaint
+                    : refund.RequestKey.StartsWith(TransferRefundKeyPrefix) ? RefundSources.TransferError : RefundSources.FarmerRejection,
                 refund.DisputeTicketId,
                 refund.DisputeTicket != null && refund.DisputeTicket.SellerOrder != null
                     ? refund.DisputeTicket.SellerOrder.SellerOrderCode
@@ -120,7 +124,10 @@ public sealed class RefundRepository : IRefundRepository
                     : refund.PaymentTransaction.Order == null ? null : refund.PaymentTransaction.Order.BuyerUser.FullName,
                 refund.ReceiverBankCode != null && refund.ReceiverBankCode != ""
                     && refund.ReceiverAccountNumber != null && refund.ReceiverAccountNumber != "",
-                refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.ResolvedAt : refund.DisputeTicket == null ? refund.ProcessedAt : refund.DisputeTicket.DecisionAt,
+                refund.ContractTerminationRequest != null ? refund.ContractTerminationRequest.ResolvedAt
+                    : refund.DisputeTicket != null ? refund.DisputeTicket.DecisionAt
+                    : refund.RequestKey.StartsWith(TransferRefundKeyPrefix) ? refund.PaymentTransaction.PaidAt ?? refund.PaymentTransaction.RequestedAt
+                    : refund.ProcessedAt,
                 refund.ProcessedAt))
             .ToListAsync(cancellationToken);
         return (total, items);
@@ -151,7 +158,9 @@ public sealed class RefundRepository : IRefundRepository
             .Include(item => item.ReceiverBankCodeNavigation)
             .AsSplitQuery()
             .SingleOrDefaultAsync(item => item.RefundTransactionId == refundId
-                && item.ContractTerminationRequestId == null && !item.RequestKey.StartsWith("OFD:") && (!item.RequestKey.StartsWith("farmer-reject:") || item.PaymentTransaction.Order == null || item.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
+                && item.ContractTerminationRequestId == null && !item.RequestKey.StartsWith("OFD:") && !item.RequestKey.StartsWith("OFS:")
+                && (!item.RequestKey.StartsWith("farmer-reject:") || item.PaymentTransaction.Order == null
+                    || item.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
         if (refund is null)
         {
             return null;
@@ -208,7 +217,8 @@ public sealed class RefundRepository : IRefundRepository
             refund.GatewayReference,
             refund.ProcessedAt,
             refund.RefundStatus == RefundTransaction.StatusCompleted ? refund.ProcessedByUser?.FullName : null,
-            refund.ContractTerminationRequestId != null ? RefundSources.ContractTermination : complaint ? RefundSources.Complaint : RefundSources.FarmerRejection,
+            refund.ContractTerminationRequestId != null ? RefundSources.ContractTermination : complaint ? RefundSources.Complaint
+                : refund.RequestKey.StartsWith(TransferRefundKeyPrefix) ? RefundSources.TransferError : RefundSources.FarmerRejection,
             refundType,
             ticket?.DecisionAt ?? refund.ContractTerminationRequest?.ResolvedAt ?? refund.ProcessedAt,
             refund.DisputeTicketId,
@@ -333,6 +343,9 @@ public sealed class RefundRepository : IRefundRepository
             .Include(r => r.ContractTerminationRequest!).ThenInclude(r => r.B2bcontract).ThenInclude(c => c.WholesaleBuyerProfile)
             .Include(refund => refund.PaymentTransaction)
                 .ThenInclude(payment => payment.RefundTransactions)
+            // A failed-transfer refund (GBR-37) reaches its buyer through the paid order.
+            .Include(refund => refund.PaymentTransaction)
+                .ThenInclude(payment => payment.Order)
             .Include(refund => refund.DisputeTicket!)
                 .ThenInclude(ticket => ticket.SellerOrder!)
                     .ThenInclude(sellerOrder => sellerOrder.FarmerProfile)
@@ -351,7 +364,9 @@ public sealed class RefundRepository : IRefundRepository
                             .ThenInclude(payment => payment.RefundTransactions)
             .AsSplitQuery()
             .SingleOrDefaultAsync(refund => refund.RefundTransactionId == refundId
-                && refund.ContractTerminationRequestId == null && !refund.RequestKey.StartsWith("OFD:") && (!refund.RequestKey.StartsWith("farmer-reject:") || refund.PaymentTransaction.Order == null || refund.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
+                && refund.ContractTerminationRequestId == null && !refund.RequestKey.StartsWith("OFD:") && !refund.RequestKey.StartsWith("OFS:")
+                && (!refund.RequestKey.StartsWith("farmer-reject:") || refund.PaymentTransaction.Order == null
+                    || refund.PaymentTransaction.Order.OrderType != "Retail"), cancellationToken);
     }
 
     /// <summary>

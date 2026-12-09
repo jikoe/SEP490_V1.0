@@ -105,6 +105,48 @@ public sealed class OrderTrackingApiTests : IAsyncLifetime
         Assert.Equal("Delivered", (await db.Orders.SingleAsync(o => o.OrderId == _api.DisputedOrderId)).OrderStatus);
     }
 
+    [CommerceSqlFact(DisplayName = "[IT UC-RC-04 #11] A shipping order offers Refuse Delivery; a pending refusal blocks Confirm Received")]
+    public async Task RefuseDelivery_PendingRefusal_BlocksConfirmReceived()
+    {
+        long orderId = _api.DeliveredOrderId;
+        await using (var db = _api.Open())
+        {
+            var order = await db.Orders.Include(o => o.SellerOrders).SingleAsync(o => o.OrderId == orderId);
+            order.OrderStatus = "Shipping";
+            order.SellerOrders.Single().Status = "Shipping";
+            order.SellerOrders.Single().DeliveredAt = null;
+            await db.SaveChangesAsync();
+        }
+
+        var shipping = await ApiAssert.Status(await _api.Customer().GetAsync($"api/orders/{orderId}"), HttpStatusCode.OK);
+        var actions = shipping.GetProperty("allowedActions").EnumerateArray().Select(a => a.GetString()).ToList();
+        Assert.Contains("RefuseDelivery", actions);
+        Assert.Contains("ConfirmReceived", actions);
+        var list = await ApiAssert.Status(await _api.Customer().GetAsync("api/orders?keyword=ORD-IT-001"), HttpStatusCode.OK);
+        Assert.True(Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("canRefuseDelivery").GetBoolean());
+
+        await using (var db = _api.Open())
+        {
+            var seller = await db.SellerOrders.SingleAsync(s => s.OrderId == orderId);
+            var buyer = (await db.Orders.SingleAsync(o => o.OrderId == orderId)).BuyerUserId;
+            db.DisputeTickets.Add(new Domain.Entities.DisputeTicket
+            {
+                SubmittedByUserId = buyer, SellerOrderId = seller.SellerOrderId,
+                DisputeReason = Domain.Entities.OrderFeedbackRules.RefusedAtDeliveryReason,
+                Description = "Thùng hàng bị móp", TicketStatus = Domain.Entities.DisputeTicket.StatusWaitingInfo,
+                CreatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var refused = await ApiAssert.Status(await _api.Customer().GetAsync($"api/orders/{orderId}"), HttpStatusCode.OK);
+        Assert.DoesNotContain(refused.GetProperty("allowedActions").EnumerateArray(), a => a.GetString() == "RefuseDelivery");
+        await ApiAssert.Problem(await _api.Customer().PostAsync($"api/orders/{orderId}/confirm-received", null),
+            HttpStatusCode.Conflict, "COMPLAINT_IN_PROGRESS");
+        await using var check = _api.Open();
+        Assert.Equal("Shipping", (await check.SellerOrders.SingleAsync(s => s.OrderId == orderId)).Status);
+    }
+
     [CommerceSqlFact(DisplayName = "[IT UC-RC-04 #10] Signed-out visitors cannot read order history")]
     public async Task History_Anonymous_Unauthorized()
     {

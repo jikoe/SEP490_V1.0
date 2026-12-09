@@ -43,6 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const statusText = (value) =>
     value === "Resolved" ? messages.legacyResolved : messages.statuses[value] || value;
   const requestText = (value) => messages.requests[value] || value;
+  const reasonText = (value) => messages.reasons[value] || value;
   const dirty = () => Boolean($("#explanation").value.trim() || attachments.length);
 
   function indicateView(detail) {
@@ -113,7 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
               (item) =>
                 /* HTML */ ` <tr>
                   <td><strong>#${item.id}</strong><small>${escape(item.orderCode)}</small></td>
-                  <td>${escape(item.reason)}</td>
+                  <td>${escape(reasonText(item.reason))}</td>
                   <td>
                     <span class="badge">${escape(statusText(item.status))}</span
                     ><small>${escape(requestText(item.requestStatus))}</small>
@@ -278,7 +279,7 @@ document.addEventListener("DOMContentLoaded", () => {
       [labels.complaint, "#" + data.id],
       [labels.order, data.orderCode],
       [labels.buyer, data.buyerName + " · RetailCustomer"],
-      [labels.reason, data.reason],
+      [labels.reason, reasonText(data.reason)],
       [labels.description, data.description],
       [labels.status, statusText(data.status)],
       [labels.delivered, formatDate(data.deliveredAt)],
