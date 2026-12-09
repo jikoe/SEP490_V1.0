@@ -26,6 +26,11 @@ public sealed class OfftakeScheduleService(
             return Fail("NOT_FOUND", OfftakeWorkflowMessages.Missing);
         }
 
+        if (buyer)
+        {
+            var buyerHistory = await repository.BuyerDeliveryProposalHistoryAsync(id, ct);
+            return FeatureResult<object>.Ok(OfftakeDeliveryProposals.Read(buyerHistory));
+        }
         var history = await repository.ScheduleHistoryAsync(id, ct);
         return FeatureResult<object>.Ok(ReadSchedule(history).Reverse());
     }
@@ -47,32 +52,58 @@ public sealed class OfftakeScheduleService(
 
         await repository.LockContractAsync(id, ct);
         var contract = await repository.ContractAsync(id, ct, tracked: true);
-        var rows = await repository.ScheduleHistoryAsync(id, ct);
-        var proposed = ReadSchedule(rows).SingleOrDefault(r => r.Id == requestId);
-        if (contract is null || contract.Status != "Active" || proposed?.Status != "Pending")
+        if (contract is null || !Owns(contract, true))
+        {
+            return Fail("NOT_FOUND", OfftakeWorkflowMessages.Missing);
+        }
+        var rows = await repository.BuyerDeliveryProposalHistoryAsync(id, ct);
+        var proposed = OfftakeDeliveryProposals.Read(rows).SingleOrDefault(r => r.Id == requestId);
+        var reason = input.Reason!.Trim();
+        if (proposed?.Decision is { } prior)
+        {
+            return prior.Approve == input.Approve && prior.Reason == reason
+                ? FeatureResult<object>.Ok(new { message = DecisionMessage(proposed.ProposalType, input.Approve) })
+                : Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
+        }
+        if (contract.Status != "Active" || proposed?.Status != "Pending")
         {
             return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
         }
 
-        var milestone = contract.ContractVersions.Single(v => v.VersionNo == contract.CurrentVersionNo)
-            .ContractMilestones.FirstOrDefault(x => x.ContractMilestoneId == proposed.MilestoneId);
+        var milestone = contract.ContractVersions.SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo)
+            ?.ContractMilestones.FirstOrDefault(x => x.ContractMilestoneId == proposed.MilestoneId);
         var now = clock.GetUtcNow().UtcDateTime;
-        if (milestone?.DeliveryQuantity is not > 0
-            || input.Approve && (milestone.DeliveredQuantity >= milestone.DeliveryQuantity
-                || proposed.Quantity != milestone.DeliveryQuantity - milestone.DeliveredQuantity
-                || proposed.Date < DateOnly.FromDateTime(now.AddHours(7))
-                || proposed.Date < contract.ValidFrom || proposed.Date > contract.ValidUntil))
+        if (milestone?.DeliveryQuantity is not > 0 || milestone.MilestoneType != "DeliveryAndPayment")
         {
             return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
         }
+
+        bool shortage = proposed.ProposalType == OfftakeDeliveryProposals.ShortageType;
+        if (input.Approve && milestone.FulfillmentStatus == "Delivered")
+            return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
 
         var previous = milestone.DueDate;
         if (input.Approve)
         {
-            milestone.DueDate = proposed.Date;
+            if (shortage)
+            {
+                if (proposed.Quantity >= milestone.DeliveryQuantity.Value || proposed.Quantity < milestone.AcceptedQuantity)
+                    return Fail("CONFLICT", OfftakeWorkflowMessages.ShortageQuantityChanged);
+            }
+            else
+            {
+                if (proposed.Date is not { } date
+                    || milestone.DeliveredQuantity >= milestone.DeliveryQuantity.Value
+                    || proposed.Quantity != milestone.DeliveryQuantity.Value - milestone.DeliveredQuantity
+                    || date < DateOnly.FromDateTime(now.AddHours(7))
+                    || date < contract.ValidFrom || date > contract.ValidUntil)
+                    return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
+
+                milestone.DueDate = date;
+            }
         }
 
-        var decision = new ScheduleOutcome(requestId, input.Approve, input.Reason!.Trim(),
+        var decision = new ScheduleOutcome(requestId, input.Approve, reason,
             previous, milestone.DueDate);
         repository.RecordAction(new AuditLog
         {
@@ -84,11 +115,13 @@ public sealed class OfftakeScheduleService(
             OccurredAt = now,
         });
         repository.Notify(OfftakeContractNotices.Create(contract, [contract.FarmerProfile.UserId],
-            "MSG-OC-16", $"schedule:{requestId}", now,
-            $"{(input.Approve ? "Đã chấp thuận" : "Đã từ chối")}. {milestone.DueDate:dd/MM/yyyy}. {decision.Reason}"));
+            shortage ? "MSG-OC-SHORTAGE-DECISION" : "MSG-OC-16", $"schedule:{requestId}", now,
+            shortage
+                ? $"{DecisionMessage(proposed.ProposalType, input.Approve)} Số lượng đề nghị: {proposed.Quantity:0.###}. {reason}"
+                : $"{(input.Approve ? "Đã chấp thuận đổi lịch" : "Đã từ chối đổi lịch")}. {milestone.DueDate:dd/MM/yyyy}. {reason}"));
         await work.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return FeatureResult<object>.Ok(new { message = OfftakeWorkflowMessages.ScheduleDecision });
+        return FeatureResult<object>.Ok(new { message = DecisionMessage(proposed.ProposalType, input.Approve) });
     }
 
     public async Task<FeatureResult<object>> ReturnDepositAsync(
@@ -170,6 +203,10 @@ public sealed class OfftakeScheduleService(
 
     private bool Owns(B2bcontract contract, bool buyer) =>
         (buyer ? contract.WholesaleBuyerProfile.UserId : contract.FarmerProfile.UserId) == actor.UserId;
+
+    private static string DecisionMessage(string type, bool approved) =>
+        type != OfftakeDeliveryProposals.ShortageType ? OfftakeWorkflowMessages.ScheduleDecision
+        : approved ? OfftakeWorkflowMessages.ShortageApproved : OfftakeWorkflowMessages.ShortageRejected;
 
     private static FeatureResult<object> Fail(string code, string message) =>
         FeatureResult<object>.Fail(code, message);

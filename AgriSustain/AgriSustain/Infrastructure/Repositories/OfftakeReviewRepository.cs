@@ -87,6 +87,10 @@ public sealed class OfftakeReviewRepository(AgriSustainContext db)
             && x.EntityId == id && (x.Action == "Delay" || x.Action == "ScheduleDecision"))
             .OrderBy(x => x.AuditLogId).ToListAsync(ct);
 
+    public Task<List<AuditLog>> BuyerDeliveryProposalHistoryAsync(long id, CancellationToken ct) =>
+        OfftakeRepository.DeliveryProposalAudit(db.AuditLogs.AsNoTracking(), id)
+            .OrderBy(x => x.AuditLogId).ToListAsync(ct);
+
     public void RecordAction(AuditLog audit) => db.AuditLogs.Add(audit);
     public void Notify(IEnumerable<Notification> notices) => db.Notifications.AddRange(notices);
 

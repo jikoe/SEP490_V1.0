@@ -9,6 +9,11 @@ public static class OfftakeWorkflowMessages
     public const string DepositReturned = "Doanh nghiệp đề nghị xem lại mức cọc.";
     public const string DepositReturnReason = "Vui lòng nhập lý do, tối đa 500 ký tự.";
     public const string ScheduleDecision = "Đã ghi nhận quyết định về lịch giao.";
+    public const string ShortageApproved = "Đã duyệt số lượng đề nghị chốt giao thiếu.";
+    public const string ShortageRejected = "Đã từ chối đề nghị chốt giao thiếu. Cam kết giao hiện tại giữ nguyên.";
+    public const string ShortageApprovalRequired = "Cần có đề nghị chốt giao thiếu đã được duyệt cho đợt này.";
+    public const string ShortageQuantityChanged = "Số lượng đề nghị chốt phải khớp với số lượng nghiệm thu khi chốt. Hãy thống nhất và duyệt lại nếu số lượng đã thay đổi.";
+    public const string ShortageAgreementRequired = "Vui lòng xác nhận hai bên đã thống nhất xử lý phần thiếu ngoài hệ thống.";
     public const string EvidenceRequested = "Đã gửi yêu cầu bổ sung bằng chứng.";
     public const string EvidenceReceived = "Đã nhận bằng chứng bổ sung.";
     public const string AccountRequired = "Vui lòng xác nhận tài khoản nhận hoàn cọc.";

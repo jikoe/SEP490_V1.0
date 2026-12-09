@@ -491,6 +491,9 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public OfftakeTrackingPage TrackingPage { get; init; } = new([], 0, 1, 10, []);
     public OfftakeTrackingDetail? TrackingDetail { get; init; }
     public Shipment? Shipment { get; set; }
+    public ContractMilestone? SettlementMilestone { get; set; }
+    public bool OpenDeliveryDispute { get; set; }
+    public List<AuditLog> DeliveryProposalAudits { get; } = [];
     public (long UserId, bool Orders, OfftakeTrackingQuery Query)? TrackCall { get; private set; }
     public (long UserId, bool Orders, long Id)? DetailCall { get; private set; }
 
@@ -539,6 +542,18 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
 
     public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId,
         CancellationToken ct) => Task.FromResult(Contract?.B2bcontractId == contractId ? Contract : null);
+
+    public Task<ContractMilestone?> FindMilestoneForSettlementAsync(long buyerId, long contractId,
+        long milestoneId, CancellationToken ct) =>
+        Task.FromResult(SettlementMilestone?.ContractMilestoneId == milestoneId ? SettlementMilestone : null);
+
+    public Task<IReadOnlyList<AuditLog>> DeliveryProposalHistoryAsync(long contractId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AuditLog>>(DeliveryProposalAudits.ToList());
+
+    public Task<bool> HasOpenDeliveryDisputeAsync(long contractId, long? exceptTicketId, CancellationToken ct) =>
+        Task.FromResult(OpenDeliveryDispute);
+
+    public void AddAudit(AuditLog log) => DeliveryProposalAudits.Add(log);
 
     public Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false) =>
         Task.FromResult(false);

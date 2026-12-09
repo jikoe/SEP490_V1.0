@@ -786,6 +786,15 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 return Result.Fail(Ineligible, 403);
             var contract = await repository.FindManagedAsync(buyerId, id, ct);
             if (contract is null) return Result.Fail(Unavailable, 404);
+            var reason = input!.Reason!.Trim();
+            var proposals = OfftakeDeliveryProposals.Read(await repository.DeliveryProposalHistoryAsync(id, ct));
+            var selectedProposal = proposals.FirstOrDefault(proposal => proposal.Id == input.ProposalId
+                && proposal.MilestoneId == milestoneId && proposal.ProposalType == OfftakeDeliveryProposals.ShortageType);
+            if (selectedProposal?.Status == "Applied")
+                return input.OutsideSettlementConfirmed && selectedProposal.SettlementReason == reason
+                    ? Result.Ok("Đã chốt đợt giao theo thực tế.")
+                    : Result.Fail(conflict, 409);
+
             var milestone = await repository.FindMilestoneForSettlementAsync(buyerId, id, milestoneId, ct);
             if (contract.Status != "Active" || milestone is null
                 || milestone.ContractVersion.VersionNo != contract.CurrentVersionNo
@@ -796,13 +805,20 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 || milestone.AcceptedQuantity >= milestone.DeliveryQuantity.Value)
                 return Result.Fail(conflict, 409);
 
+            var approved = OfftakeDeliveryProposals.ApprovedFor(proposals, milestoneId);
+            if (approved is null || approved.Id != input.ProposalId)
+                return Result.Fail(OfftakeWorkflowMessages.ShortageApprovalRequired, 409);
+            if (approved.Quantity != milestone.AcceptedQuantity)
+                return Result.Fail(OfftakeWorkflowMessages.ShortageQuantityChanged, 409);
+            if (!input.OutsideSettlementConfirmed)
+                return Result.Fail(OfftakeWorkflowMessages.ShortageAgreementRequired);
+
             if (milestone.Shipments.Any(s => !s.ReceivedAt.HasValue
                     || s.ShipmentItems.Any(i => i.ReconciliationStatus is not ("Accepted" or "Resolved")))
                 || await repository.HasOpenDeliveryDisputeAsync(id, null, ct))
                 return Result.Fail("Cần hoàn tất kiểm nhận và thống nhất mọi khiếu nại giao hàng trước khi chốt đợt giao.", 409);
 
             var now = clock.GetUtcNow().UtcDateTime;
-            var reason = input!.Reason!.Trim();
             repository.AddAudit(new AuditLog
             {
                 PerformedByUserId = actor.UserId,
@@ -812,6 +828,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 NewValue = JsonSerializer.Serialize(new
                 {
                     milestoneId = milestone.ContractMilestoneId,
+                    proposalId = approved.Id,
                     accepted = milestone.AcceptedQuantity,
                     committed = milestone.DeliveryQuantity,
                 }),
@@ -850,7 +867,8 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
 
             var farmer = contract.FarmerProfile.UserId;
             foreach (var notice in OfftakeContractNotices.Create(contract, [farmer, actor.UserId],
-                         "MSG-OC-27", $"shortage-settled:{id}:{milestoneId}:{now.Ticks}", now, reason))
+                         "MSG-OC-27", $"shortage-settled:{id}:{milestoneId}:{approved.Id}", now,
+                         $"Đã chốt theo số nghiệm thu {milestone.AcceptedQuantity:0.###}/{milestone.DeliveryQuantity:0.###}. {reason}"))
             {
                 repository.AddNotification(notice);
             }
