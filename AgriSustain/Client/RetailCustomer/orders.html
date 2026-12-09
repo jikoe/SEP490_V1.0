@@ -292,6 +292,9 @@
       const sellers = (d.sellerOrders || []).map((so) => `
         <div style="margin-bottom:10px;">
           <div style="font-size:13px; margin-bottom:6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)} ${cancelArea(so)}</div>
+          ${so.confirmDeadline ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nông trại cần xác nhận trước ${esc(Utils.formatDateTime(so.confirmDeadline))}. Quá hạn, hệ thống tự hủy phần đơn này và hoàn tiền cho bạn.</div>` : ''}
+          ${so.dispatchDeadline && so.cancelRequestStatus !== 'Requested' ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nông trại cần giao hàng trước ${esc(Utils.formatDateTime(so.dispatchDeadline))}. Quá hạn, hệ thống tự hủy phần đơn này và hoàn tiền cho bạn.</div>` : ''}
+          ${so.cancelResponseDeadline ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nếu nông trại không phản hồi yêu cầu hủy trước ${esc(Utils.formatDateTime(so.cancelResponseDeadline))}, hệ thống sẽ tự đồng ý hủy và hoàn tiền.</div>` : ''}
           <div class="table-wrap" style="min-height:0;">
             <table style="min-width:0; font-size:13px;">
               <thead><tr><th>Sản phẩm</th><th>Mã lô</th><th style="text-align:right;">SL</th><th style="text-align:right;">Đơn giá</th><th style="text-align:right;">Thành tiền</th></tr></thead>

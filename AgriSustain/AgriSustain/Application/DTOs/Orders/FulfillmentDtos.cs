@@ -115,7 +115,10 @@ public sealed record SellerOrderResponse(
     bool NotificationPending = false,
     string? PaymentMethod = null,
     string? CancelRequestStatus = null,
-    string? CancelRequestReason = null
+    string? CancelRequestReason = null,
+    DateTime? ConfirmDeadline = null,
+    DateTime? DispatchDeadline = null,
+    DateTime? CancelResponseDeadline = null
 );
 
 public sealed record PackingSlipResponse(

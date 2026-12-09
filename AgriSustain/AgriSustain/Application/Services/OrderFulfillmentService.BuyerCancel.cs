@@ -264,7 +264,7 @@ public sealed partial class OrderFulfillmentService
 
     /// <summary>Same steps as a farm rejection of a paid order: release stock, drop fees, request the refund.</summary>
     private async Task<decimal> CancelPaidPartAsync(SellerOrder order, long actorId, string reason, string requestKey,
-        DateTime now, CancellationToken cancellationToken)
+        DateTime now, CancellationToken cancellationToken, bool bySystem = false)
     {
         var previous = order.Status;
         ReleaseUndispatchedGoods(order, now);
@@ -287,7 +287,7 @@ public sealed partial class OrderFulfillmentService
         await repository.ReleasePurchaseHoldsAsync(order, cancellationToken);
         order.OrderStatusHistories.Add(new OrderStatusHistory
         {
-            ChangedByUserId = actorId, OldStatus = previous, NewStatus = order.Status,
+            ChangedByUserId = bySystem ? null : actorId, OldStatus = previous, NewStatus = order.Status,
             Reason = reason[..Math.Min(reason.Length, 500)], OccurredAt = now
         });
         return refunded;
