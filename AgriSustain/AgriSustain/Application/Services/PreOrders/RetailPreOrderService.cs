@@ -152,6 +152,8 @@ public sealed class RetailPreOrderService(
             return UseCaseResult<OrderDto>.Failure("QUOTE_EXPIRED",
                 "Bản tóm tắt đã hết hạn và đã được tính lại. Vui lòng xem lại trước khi đặt trước.", "Conflict");
         }
+        // BR-CAP-01: hold the season until commit so two orders cannot take the same remaining quantity.
+        await repository.LockCampaignSeasonAsync(acceptedQuote.Input.CampaignId, cancellationToken);
         var recalculated = await CalculateAsync(acceptedQuote.Input, currentFee, cancellationToken);
         if (!recalculated.IsSuccess)
         {
@@ -495,9 +497,10 @@ public sealed class RetailPreOrderService(
         var now = clock.GetUtcNow().UtcDateTime;
         var allowed = PreOrderRules.Remaining(campaign, now);
         var season = campaign.CropSeason;
-        var seasonLeft = PreOrderCapacity.SeasonRemaining(season,
+        // BR-CAP-01: the part of the season reserved for this campaign belongs to it.
+        var seasonLeft = SeasonCapacity.CampaignAvailable(season,
             await repository.OfftakeCommitmentsAsync(season.CropSeasonId, cancellationToken),
-            await repository.SeasonCampaignsAsync(season.CropSeasonId, cancellationToken), null, false, now);
+            await repository.SeasonCampaignsAsync(season.CropSeasonId, cancellationToken), campaign, now);
         if (seasonLeft is null
             || !OfftakeContractRules.TryConvertQuantity(seasonLeft.Value, season.YieldUnit, campaign.Product.Unit,
                 out var seasonLeftInUnit))
