@@ -1012,7 +1012,7 @@ public sealed class FarmerOfftakeContractService(
             depositAmount = version.FarmerProposedDeposit
                 ?? (version.VersionStatus == "Signed" ? contract.DepositAmount : (decimal?)null),
             depositWindowDays = OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3,
-            deliveryRequests = OfftakeScheduleService.ReadSchedule(context.History).Reverse(),
+            deliveryRequests = OfftakeScheduleService.ReadSchedule(context.History),
             depositDueAtUtc = Utc(contract.DepositDueAtUtc),
             responseDueAtUtc = Utc(version.ResponseDueAtUtc),
             contract.CancellationReason,

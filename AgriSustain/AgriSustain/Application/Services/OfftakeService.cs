@@ -652,7 +652,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             else
             {
                 var allowTolerance = input.SettleWithinTolerance && !OfftakeScheduleService.HasNegotiatedShortage(
-                    await repository.DeliveryRequestHistoryAsync(id, ct), milestone.ContractMilestoneId);
+                    await repository.DeliveryProposalHistoryAsync(id, ct), milestone.ContractMilestoneId);
                 FinalizeInspection(milestone, input.Items.Sum(x => x.Accepted), now, allowTolerance);
             }
 
@@ -745,7 +745,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             ticket.DecisionAt = now;
             ticket.ResolutionNotes = OfftakeWorkflowMessages.DeliveryAgreement;
             var allowTolerance = input.SettleWithinTolerance && !OfftakeScheduleService.HasNegotiatedShortage(
-                await repository.DeliveryRequestHistoryAsync(id, ct), milestone.ContractMilestoneId);
+                await repository.DeliveryProposalHistoryAsync(id, ct), milestone.ContractMilestoneId);
             FinalizeInspection(milestone, disputed.Sum(i => i.AcceptedQuantity!.Value), now, allowTolerance);
             if (contract.Status == "Terminated")
                 await QueueHeldFarmerPayoutAsync(buyerId, id, ticketId, now, ct);
@@ -790,14 +790,16 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 return Result.Fail(Ineligible, 403);
             var contract = await repository.FindManagedAsync(buyerId, id, ct);
             if (contract is null) return Result.Fail(Unavailable, 404);
-            var milestone = await repository.FindMilestoneForSettlementAsync(buyerId, id, milestoneId, ct);
-            var history = await repository.DeliveryRequestHistoryAsync(id, ct);
-            var requests = OfftakeScheduleService.ReadSchedule(history);
-            if (milestone?.FulfillmentStatus == "Delivered"
-                && requests.Any(x => x.MilestoneId == milestoneId && x.Status == "Applied")
-                && OfftakeContractRules.IsShortageSettled(milestone, history))
-                return Result.Ok(OfftakeWorkflowMessages.ShortageFinalized);
+            var reason = input!.Reason!.Trim();
+            var proposals = OfftakeDeliveryProposals.Read(await repository.DeliveryProposalHistoryAsync(id, ct));
+            var selectedProposal = proposals.FirstOrDefault(proposal => proposal.Id == input.ProposalId
+                && proposal.MilestoneId == milestoneId && proposal.ProposalType == OfftakeDeliveryProposals.ShortageType);
+            if (selectedProposal?.Status == "Applied")
+                return input.OutsideSettlementConfirmed && selectedProposal.SettlementReason == reason
+                    ? Result.Ok(OfftakeWorkflowMessages.ShortageFinalized)
+                    : Result.Fail(conflict, 409);
 
+            var milestone = await repository.FindMilestoneForSettlementAsync(buyerId, id, milestoneId, ct);
             if (contract.Status != "Active" || milestone is null
                 || milestone.ContractVersion.VersionNo != contract.CurrentVersionNo
                 || milestone.MilestoneType != "DeliveryAndPayment"
@@ -807,9 +809,13 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 || milestone.AcceptedQuantity >= milestone.DeliveryQuantity.Value)
                 return Result.Fail(conflict, 409);
 
-            var approved = OfftakeScheduleService.ApprovedShortage(requests, milestoneId);
-            if (approved?.Quantity != milestone.AcceptedQuantity)
+            var approved = OfftakeDeliveryProposals.ApprovedFor(proposals, milestoneId);
+            if (approved is null || approved.Id != input.ProposalId)
                 return Result.Fail(OfftakeWorkflowMessages.ShortageApprovalRequired, 409);
+            if (approved.Quantity != milestone.AcceptedQuantity)
+                return Result.Fail(OfftakeWorkflowMessages.ShortageQuantityChanged, 409);
+            if (!input.OutsideSettlementConfirmed)
+                return Result.Fail(OfftakeWorkflowMessages.ShortageAgreementRequired);
 
             if (milestone.Shipments.Any(s => !s.ReceivedAt.HasValue
                     || s.ShipmentItems.Any(i => i.ReconciliationStatus is not ("Accepted" or "Resolved")))
@@ -817,7 +823,6 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 return Result.Fail(OfftakeWorkflowMessages.ShortageInspectionRequired, 409);
 
             var now = clock.GetUtcNow().UtcDateTime;
-            var reason = input!.Reason!.Trim();
             repository.AddAudit(new AuditLog
             {
                 PerformedByUserId = actor.UserId,
@@ -826,8 +831,9 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                 Action = OfftakeContractRules.ShortageSettledAction,
                 NewValue = JsonSerializer.Serialize(new
                 {
-                    requestId = approved!.Id,
+                    requestId = approved.Id,
                     milestoneId = milestone.ContractMilestoneId,
+                    proposalId = approved.Id,
                     accepted = milestone.AcceptedQuantity,
                     committed = milestone.DeliveryQuantity,
                 }),

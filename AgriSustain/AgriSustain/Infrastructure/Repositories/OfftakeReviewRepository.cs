@@ -83,9 +83,8 @@ public sealed class OfftakeReviewRepository(AgriSustainContext db)
             .AsSplitQuery().SingleOrDefaultAsync(x => x.B2bcontractId == id, ct);
     }
 
-    public Task<List<AuditLog>> ScheduleHistoryAsync(long id, CancellationToken ct) =>
-        db.AuditLogs.AsNoTracking().Where(x => x.EntityType == "FarmerOfftakeContract"
-            && x.EntityId == id && (x.Action == "Delay" || x.Action == "ScheduleDecision" || x.Action == "ShortageSettled"))
+    public Task<List<AuditLog>> DeliveryProposalHistoryAsync(long id, CancellationToken ct) =>
+        OfftakeRepository.DeliveryProposalAudit(db.AuditLogs.AsNoTracking(), id)
             .OrderBy(x => x.AuditLogId).ToListAsync(ct);
 
     public void RecordAction(AuditLog audit) => db.AuditLogs.Add(audit);

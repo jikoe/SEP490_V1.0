@@ -90,11 +90,6 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
     public Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false) =>
         ContractsWithCommitments(editingRevision).AnyAsync(x => x.B2bcontractId == contractId, ct);
 
-    public async Task<IReadOnlyList<AuditLog>> DeliveryRequestHistoryAsync(long contractId, CancellationToken ct) =>
-        await db.AuditLogs.AsNoTracking().Where(x => x.EntityType == "FarmerOfftakeContract" && x.EntityId == contractId
-                && (x.Action == "Delay" || x.Action == "ScheduleDecision" || x.Action == "ShortageSettled"))
-            .OrderBy(x => x.AuditLogId).ToListAsync(ct);
-
     public Task<bool> HasOpenDeliveryDisputeAsync(long contractId, long? exceptTicketId, CancellationToken ct) =>
         db.DisputeTickets.AnyAsync(t => t.B2bcontractId == contractId
             && t.DisputeReason == "ContractDeliveryDiscrepancy" && t.DisputeTicketId != exceptTicketId
@@ -145,6 +140,16 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         db.DisputeEvidences.AsNoTracking().Where(e => e.DisputeEvidenceId == evidenceId
             && (e.DisputeTicket.B2bcontractId == contractId || e.DisputeTicket.SellerOrder!.B2bcontractId == contractId)
             && Contracts(buyerUserId).Any(c => c.B2bcontractId == contractId)).SingleOrDefaultAsync(ct);
+
+    internal static IQueryable<AuditLog> DeliveryProposalAudit(IQueryable<AuditLog> audits, long contractId) =>
+        audits.Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == contractId
+            && (a.Action == "Delay" || a.Action == OfftakeScheduleService.DecisionAction
+                || a.Action == OfftakeDeliveryProposals.ShortageAction
+                || a.Action == OfftakeContractRules.ShortageSettledAction));
+
+    public async Task<IReadOnlyList<AuditLog>> DeliveryProposalHistoryAsync(long contractId, CancellationToken ct) =>
+        await DeliveryProposalAudit(db.AuditLogs.AsNoTracking(), contractId)
+            .OrderBy(x => x.AuditLogId).ToListAsync(ct);
 
     public Task<ContractTerminationRequest?> FindTerminationRequestAsync(long buyerUserId, long contractId,
         CancellationToken ct) =>
@@ -276,12 +281,15 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         var orderedMilestones = contract.ContractMilestones.OrderBy(x => x.DueDate).ToList();
         var history = forFarmer ? [] : await db.AuditLogs.AsNoTracking()
             .Where(a => a.EntityType == "FarmerOfftakeContract" && a.EntityId == id
-                && (a.Action == "Reject" || a.Action == "Delay" || a.Action == OfftakeScheduleService.DecisionAction
+                && (a.Action == "Reject" || a.Action == "Delay"
                     || a.Action == "Discrepancy" || a.Action == "Review"
                     || a.Action == OfftakeDisputeService.MessageAction || a.Action == OfftakeDisputeConversation.ReferralAction
                     || a.Action == OfftakeDisputeConversation.DecisionAction
+                    || a.Action == OfftakeScheduleService.DecisionAction
+                    || a.Action == OfftakeDeliveryProposals.ShortageAction
                     || a.Action == OfftakeContractRules.ShortageSettledAction))
             .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
+        var proposals = forFarmer ? [] : OfftakeDeliveryProposals.Read(history);
         var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
                 t.DisputeReason == "ContractDeliveryDiscrepancy"
                 && t.B2bcontractId == id && t.SellerOrder!.Order.BuyerUserId == userId)
@@ -289,7 +297,6 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             .Include(t => t.DisputeEvidenceRequests)
             .OrderByDescending(t => t.CreatedAt).ToListAsync(ct);
         var hasOpenDispute = relatedTickets.Any(OfftakeContractRules.OpenDispute);
-        var deliveryRequests = OfftakeScheduleService.ReadSchedule(history);
         var milestones = orderedMilestones.Where(x => x.DeliveryQuantity != null && (version is null
                 || x.ContractVersionId == version.ContractVersionId
                 || x.DeliveredQuantity > 0 || x.Invoices.Count > 0))
@@ -298,17 +305,17 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                 var settled = !forFarmer && OfftakeContractRules.IsShortageSettled(x, history);
                 var shipments = contract.SellerOrders.SelectMany(o => o.Shipments)
                     .Where(s => s.ContractMilestoneId == x.ContractMilestoneId).ToList();
-                var pendingInspection = shipments.Any(s => s.ShippedAt.HasValue
-                    && (!s.ReceivedAt.HasValue || s.ShipmentItems.Any(i =>
-                        i.ReconciliationStatus is not ("Accepted" or "Resolved"))));
+                var pendingInspection = shipments.Any(s => !s.ReceivedAt.HasValue || s.ShipmentItems.Any(i =>
+                    i.ReconciliationStatus is not ("Accepted" or "Resolved")));
+                var approved = OfftakeDeliveryProposals.ApprovedFor(proposals, x.ContractMilestoneId);
                 var canSettleShortage = !forFarmer && contract.Status == "Active"
                     && version != null && x.ContractVersionId == version.ContractVersionId
                     && x.MilestoneType == "DeliveryAndPayment" && x.DeliveryQuantity > 0
                     && x.FulfillmentStatus != "Delivered"
                     && x.AcceptedQuantity > 0 && x.AcceptedQuantity < x.DeliveryQuantity.Value
-                    && OfftakeScheduleService.ApprovedShortage(deliveryRequests, x.ContractMilestoneId)?.Quantity == x.AcceptedQuantity
-                    && !hasOpenDispute && !pendingInspection;
-                return Delivery(x, canSettleShortage, settled);
+                    && !hasOpenDispute && !pendingInspection
+                    && approved is not null && approved.Quantity == x.AcceptedQuantity;
+                return Delivery(x, canSettleShortage, settled) with { ShortageProposalId = approved?.Id };
             }).ToList();
         var invoices = contract.ContractMilestones.SelectMany(x => x.Invoices)
             .Concat(contract.SellerOrders.SelectMany(x => x.Invoices));
