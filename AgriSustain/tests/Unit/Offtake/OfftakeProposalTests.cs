@@ -273,6 +273,30 @@ public sealed class OfftakeProposalTests
         Assert.Null(store.Contract);
     }
 
+    [Theory]
+    [InlineData(6, 14, "Hạn trả lời")]
+    [InlineData(2, 13, "Hạn cọc")]
+    [InlineData(2, 14, null)]
+    public void ScheduleChecksReplyAndDepositAgainstContractEnd(int replyDays, int endDay, string? expectedError)
+    {
+        var today = new DateOnly(2026, 12, 9);
+        var end = new DateOnly(2026, 12, endDay);
+        var proposal = Proposal() with
+        {
+            ValidFrom = today,
+            ValidUntil = end,
+            DeliveryDate = end,
+            ReplyDays = replyDays,
+            DepositDays = 1
+        };
+
+        var error = OfftakeProposalValidator.ScheduleError(proposal, today);
+        if (expectedError is null)
+            Assert.Null(error);
+        else
+            Assert.StartsWith(expectedError, error);
+    }
+
     [Fact]
     public void DepositDeadlineSkipsWeekendAndEndsBeforeDelivery()
     {
