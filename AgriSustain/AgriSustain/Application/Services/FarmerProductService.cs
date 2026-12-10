@@ -84,7 +84,7 @@ public sealed class FarmerProductService(
                 ct
             );
         FarmCertificate? selectedCertificate = null;
-        if (request.FarmCertificateId.HasValue)
+        if (!request.PriceOnly && request.FarmCertificateId.HasValue)
         {
             selectedCertificate = await repository.GetCertificateAsync(
                 userId,
@@ -144,8 +144,11 @@ public sealed class FarmerProductService(
         product.CategoryId = request.CategoryId;
         product.Unit = request.Unit.Trim();
         product.Description = request.Description.Trim();
-        product.FarmCertificateId = request.FarmCertificateId;
-        product.FarmCertificate = selectedCertificate;
+        if (!request.PriceOnly)
+        {
+            product.FarmCertificateId = request.FarmCertificateId;
+            product.FarmCertificate = selectedCertificate;
+        }
         product.UpdatePrices(
             request.BaseRetailPrice,
             request.WholesaleMinQuantity,

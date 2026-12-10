@@ -57,6 +57,8 @@ const FarmMessages = Object.freeze({
   openHarvestDetails: "Xem chi tiết",
   harvestedQuantity: "Đã thu hoạch",
   availableHarvestStock: "Tồn khả dụng",
+  preOrderHeldStock: "Giữ cho đơn đặt trước",
+  batchHeldForPreOrders: "Đang giữ cho đơn đặt trước",
   noHistory: "Chưa có lịch sử thay đổi.",
   noProof: "Không có ảnh bằng chứng.",
   noCommitments: "Chưa có cam kết sản xuất / giao hàng liên quan.",

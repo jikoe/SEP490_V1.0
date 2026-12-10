@@ -45,7 +45,6 @@ document.addEventListener("DOMContentLoaded", () => {
       (orchard) => orchard.name,
       "Chọn vườn",
     );
-    named(f, "orchard").add(new Option("Thêm vườn mới", "new"));
     named(f, "orchard").value = selected ?? "";
   }
 
@@ -55,11 +54,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (["INPUT", "SELECT"].includes(e.tagName) && e.name !== "status") e.disabled = !planned;
     f.querySelector("[type=submit]").disabled = !planned;
     const perennial = ui.value(f, "kind") === "perennial";
-    const newOrchard = perennial && ui.value(f, "orchard") === "new";
     for (const [id, visible] of [
       ["orchard", perennial],
       ["cycleYear", perennial],
-      ["newOrchardName", newOrchard],
     ]) {
       const input = named(f, id);
       input.closest(".field").hidden = !visible;
@@ -262,8 +259,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const perennial = ui.value(f, "kind") === "perennial";
     const orchard = perennial ? ui.value(f, "orchard") : "";
     const body = {
-      farmOrchardId: orchard && orchard !== "new" ? Number(orchard) : null,
-      newOrchardName: orchard === "new" ? ui.value(f, "newOrchardName") : null,
+      farmOrchardId: orchard ? Number(orchard) : null,
       cycleYear: perennial ? Number(ui.value(f, "cycleYear")) : null,
       seasonName: ui.value(f, "name"),
       productId: Number(ui.value(f, "product")),
@@ -281,15 +277,6 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const saved = await ui.command(current ? "/" + current.cropSeasonId : "", body, f, "plan");
       if (saved) {
-        if (saved.farmOrchardId
-          && !(ui.optionsData.orchards || []).some((x) => x.farmOrchardId === saved.farmOrchardId)) {
-          ui.optionsData.orchards ||= [];
-          ui.optionsData.orchards.push({
-            farmOrchardId: saved.farmOrchardId,
-            name: saved.orchardName,
-            productId: saved.productId,
-          });
-        }
         open(saved);
         await load(true);
         if (isNew) ui.go("list");

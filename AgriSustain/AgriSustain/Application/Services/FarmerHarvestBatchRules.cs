@@ -97,7 +97,8 @@ public sealed class FarmerHarvestBatchRules(TimeProvider clock)
     {
         var b = Balance(batch);
         FarmState.Require(
-            batch.HarvestYield + b.Adjustment + adjustment - b.Held - b.Shipped >= 0,
+            batch.HarvestYield + b.Adjustment + adjustment - b.Held - b.Shipped
+                - batch.PreOrderHeldQuantity >= 0,
             adjustment == 0 ? FarmManagementMessages.MSG103 : FarmManagementMessages.BatchAdjustmentBalance,
             "quantity"
         );

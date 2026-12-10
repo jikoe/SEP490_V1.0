@@ -81,7 +81,9 @@ public sealed class FarmerPaymentRequestService(
         new(
             context.Farmer.FarmerProfileId,
             context.Farmer.FarmName,
-            rules.Recipient(context),
+            rules.Recipient(context) is { } recipient
+                ? recipient with { AccountNumber = RefundTransaction.Mask(recipient.AccountNumber)! }
+                : null,
             all,
             selected.Sum(x => x.Gross),
             selected.Sum(x => x.Commission),
@@ -292,7 +294,7 @@ public sealed class FarmerPaymentRequestService(
                 recipient = new
                 {
                     bankCode = payout.RecipientBankCode,
-                    accountNumber = payout.RecipientAccountNumber,
+                    accountNumber = RefundTransaction.Mask(payout.RecipientAccountNumber),
                     accountHolder = payout.RecipientAccountHolder,
                 },
                 payout.BankTransferRef,
@@ -305,6 +307,8 @@ public sealed class FarmerPaymentRequestService(
                     reference = context
                         .Lines.FirstOrDefault(l => l.InvoiceLineId == x.InvoiceLineId)
                         ?.Invoice.InvoiceNumber,
+                    isPreOrderCompensation = context.Lines.Any(line =>
+                        line.InvoiceLineId == x.InvoiceLineId && FarmerPayoutRules.IsPreOrderCompensation(line)),
                     gross = x.GrossAmount,
                     commission = x.CommissionAmount,
                     deduction = x.GrossAmount - x.CommissionAmount - x.NetAmount,

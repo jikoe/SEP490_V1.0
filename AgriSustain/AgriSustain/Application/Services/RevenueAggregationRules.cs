@@ -26,6 +26,7 @@ public sealed class RevenueAggregationRules
             || filter.Page < 1
             || filter.Page > 100000
             || filter.Season < 1
+            || (filter.UnlinkedSeason && filter.Season.HasValue)
             || filter.DateBasis != "EventDate"
             || filter.Channel is not (null or "" or "Retail" or "Wholesale" or PreOrderRules.OrderType or "Contract" or "B2C" or "B2B")
             || filter.PaymentStage
@@ -48,7 +49,7 @@ public sealed class RevenueAggregationRules
             .Where(x =>
                 x.At >= from
                 && x.At < until
-                && (!filter.Season.HasValue || x.SeasonId == filter.Season)
+                && (filter.UnlinkedSeason ? x.SeasonId == null : !filter.Season.HasValue || x.SeasonId == filter.Season)
                 && MatchesChannel(x.Channel, filter.Channel)
                 && (string.IsNullOrEmpty(filter.PaymentStage) || x.Stage == filter.PaymentStage)
                 && (

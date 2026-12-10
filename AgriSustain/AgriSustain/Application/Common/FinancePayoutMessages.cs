@@ -46,6 +46,7 @@ public static class FinancePayoutMessages
             "Tài khoản nhận tiền chưa được xác minh, không hoạt động hoặc đang trong thời gian giữ sau thay đổi.",
         ["ACCOUNT_CHANGED"] =
             "Tài khoản nhận tiền đã thay đổi so với phiếu được lập. Không dùng QR cũ để chuyển khoản.",
+        ["PREORDER_COMPENSATION_HOLD"] = "Khoản bồi hoàn hủy đơn đặt trước chưa đủ điều kiện đối soát.",
         ["WAITING_PERIOD"] = "Chưa hết thời gian chờ quyết toán sau nhận hàng.",
         [ContractIncomplete] = "Hợp đồng bao tiêu chưa hoàn thành.",
         ["DISPUTE_HOLD"] = "Đang có tranh chấp hoặc yêu cầu hoàn tiền chưa được giải quyết.",

@@ -1,6 +1,7 @@
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.FarmManagement;
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Services;
@@ -133,13 +134,14 @@ public sealed class FarmerHarvestBatchService(
                 await Unit.FlushAsync(ct);
                 return (await Map(batch, ct)) with
                 {
-                    Message = FarmManagementMessages.MSG135 + (preOrderCampaign is null ? ""
-                        : preOrderHeld
-                            ? $" Lô được giữ cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
-                              + "và chưa bán trên sàn cho đến khi bạn mở bán thường."
-                            : $" Lô không đủ hạn sử dụng để giao cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
-                              + $"(cần còn hạn đến ít nhất {today.AddDays(AgriSustain.Application.Services.PreOrders.PreOrderRules.ShippingDays + AgriSustain.Application.Services.PreOrders.PreOrderRules.MinShelfDaysOnArrival):dd/MM/yyyy}) "
-                              + "nên được bán thường trên sàn."),
+                    Message = preOrderHeld && preOrderCampaign is not null
+                        ? FarmManagementMessages.MSG203(preOrderCampaign.CampaignName)
+                        : FarmManagementMessages.MSG135 + (preOrderCampaign is null
+                            ? ""
+                            : FarmManagementMessages.BatchNotHeldForPreOrder(
+                                preOrderCampaign.CampaignName,
+                                today.AddDays(PreOrderRules.ShippingDays + PreOrderRules.MinShelfDaysOnArrival)
+                            )),
                 };
             },
             ct
@@ -352,7 +354,8 @@ public sealed class FarmerHarvestBatchService(
         var history = await repo.HistoryAsync("HarvestBatch", batch.HarvestBatchId, ct);
         var balance = rules.Balance(batch);
         decimal available =
-            batch.HarvestYield + balance.Adjustment - balance.Held - balance.Shipped;
+            Math.Max(0, batch.HarvestYield + balance.Adjustment - balance.Held - balance.Shipped
+                - batch.PreOrderHeldQuantity);
         string status =
             batch.Status is "Blocked" or "Suspect" ? "Blocked"
             : batch.Status == "Recalled" ? "Recalled"
@@ -375,6 +378,7 @@ public sealed class FarmerHarvestBatchService(
                 batch.StockEnteredAt,
                 batch.AvailableQuantity,
                 batch.ReservedQuantity,
+                batch.PreOrderHeldQuantity,
                 Adjustment = balance.Adjustment,
                 Held = balance.Held,
                 Shipped = balance.Shipped,
@@ -407,6 +411,6 @@ public sealed class FarmerHarvestBatchService(
             await repo.CommitmentsAsync(batch.CropSeasonId, batch.HarvestBatchId, ct),
             FarmState.History(history),
             version
-        );
+        ) { PreOrderHeldQuantity = batch.PreOrderHeldQuantity };
     }
 }

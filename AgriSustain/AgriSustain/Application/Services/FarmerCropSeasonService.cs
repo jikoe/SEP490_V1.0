@@ -262,47 +262,27 @@ public sealed class FarmerCropSeasonService(
         long? seasonId,
         CancellationToken ct)
     {
-        var newOrchard = !string.IsNullOrWhiteSpace(input.NewOrchardName);
         FarmState.Require(
-            input.CycleYear.HasValue
-                ? input.FarmOrchardId.HasValue != newOrchard
-                : !input.FarmOrchardId.HasValue && !newOrchard,
+            input.FarmOrchardId.HasValue == input.CycleYear.HasValue
+                && string.IsNullOrWhiteSpace(input.NewOrchardName),
             FarmManagementMessages.OrchardSelection,
             "farmOrchardId"
         );
-        if (input.CycleYear is not { } year)
-        {
+        if (input.FarmOrchardId is not { } orchardId || input.CycleYear is not { } year)
             return null;
-        }
-        if (input.FarmOrchardId is { } orchardId)
-        {
-            var orchard = Owned(await repo.FindOrchardAsync(farm.FarmerProfileId, orchardId, ct));
-            FarmState.Require(
-                orchard.ProductId == product.ProductId,
-                FarmManagementMessages.OrchardProduct,
-                "productId"
-            );
-            FarmState.Require(
-                !await repo.CycleExistsAsync(orchardId, year, seasonId, ct),
-                FarmManagementMessages.DuplicateCycle,
-                "cycleYear"
-            );
-            return orchard;
-        }
 
-        var name = input.NewOrchardName!.Trim();
-        FarmState.Text(name, 150, "newOrchardName");
+        var orchard = Owned(await repo.FindOrchardAsync(farm.FarmerProfileId, orchardId, ct));
         FarmState.Require(
-            !await repo.OrchardNameExistsAsync(farm.FarmerProfileId, name, ct),
-            FarmManagementMessages.DuplicateOrchard,
-            "newOrchardName"
+            orchard.ProductId == product.ProductId,
+            FarmManagementMessages.OrchardProduct,
+            "productId"
         );
-        return new FarmOrchard
-        {
-            FarmerProfileId = farm.FarmerProfileId,
-            ProductId = product.ProductId,
-            Name = name,
-        };
+        FarmState.Require(
+            !await repo.CycleExistsAsync(orchardId, year, seasonId, ct),
+            FarmManagementMessages.DuplicateCycle,
+            "cycleYear"
+        );
+        return orchard;
     }
 
     private async Task<SeasonResponse> Map(

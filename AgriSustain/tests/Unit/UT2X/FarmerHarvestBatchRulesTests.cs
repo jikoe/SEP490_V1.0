@@ -85,7 +85,7 @@ public sealed class FarmerHarvestBatchRulesTests
         var batch = FarmerTestData.Batch();
         batch.ReservedQuantity = 4;
         rules.ReconcileStock(batch, -6);
-        FarmerTestData.Reject(() => rules.ReconcileStock(batch, -6.001m), FarmManagementMessages.MSG103);
+        FarmerTestData.Reject(() => rules.ReconcileStock(batch, -6.001m), FarmManagementMessages.BatchAdjustmentBalance, "quantity");
     }
 
 

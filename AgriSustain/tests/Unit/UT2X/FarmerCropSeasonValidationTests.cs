@@ -162,8 +162,13 @@ public sealed class FarmerCropSeasonValidationTests
     public void UT_FAR_01_039_CompletionDateAtPlantingBoundary()
     {
         var season = FarmerTestData.Season("Harvesting");
-        season.HarvestBatches.Add(FarmerTestData.Batch());
+        var batch = FarmerTestData.Batch();
+        batch.ActualHarvestDate = season.PlantingDate;
+        season.HarvestBatches.Add(batch);
         rules.ReconcileHarvest(season, new() { ActualYield = 10, CompletionDate = season.PlantingDate }, false);
+
+        batch.ActualHarvestDate = season.PlantingDate.AddDays(5);
+        FarmerTestData.Reject(() => rules.ReconcileHarvest(season, new() { ActualYield = 10, CompletionDate = season.PlantingDate }, false), FarmManagementMessages.Completion, "completionDate");
     }
 
 
@@ -171,5 +176,48 @@ public sealed class FarmerCropSeasonValidationTests
     public void UT_FAR_01_040_YieldUnitTooLong()
     {
         FarmerTestData.Reject(() => rules.ValidatePlan(null, FarmerTestData.Plan() with { YieldUnit = new string('u', 51) }, FarmerTestData.Product()), FarmManagementMessages.Field("yieldUnit"), "yieldUnit");
+    }
+
+
+    [Fact]
+    public void UT_FAR_01_041_PerennialCycleRequiresCareAndHarvestInSameYear()
+    {
+        var year = FarmerTestData.Today.Year;
+        var valid = FarmerTestData.Plan() with
+        {
+            CycleYear = year,
+            PlantingDate = new(year, 1, 10),
+            EstimatedHarvestDate = FarmerTestData.Today.AddDays(5).Year == year ? FarmerTestData.Today.AddDays(5) : new(year, 12, 20)
+        };
+        rules.ValidatePlan(null, valid, FarmerTestData.Product());
+
+        FarmerTestData.Reject(() => rules.ValidatePlan(null, valid with { PlantingDate = new(year - 1, 12, 31) }, FarmerTestData.Product()), FarmManagementMessages.CycleStart, "plantingDate");
+        FarmerTestData.Reject(() => rules.ValidatePlan(null, valid with { EstimatedHarvestDate = new(year + 1, 1, 15) }, FarmerTestData.Product()), FarmManagementMessages.MSG92, "estimatedHarvestDate");
+    }
+
+
+    [Fact]
+    public void UT_FAR_01_042_PerennialStageTransitionsIncludeCaringAndPostHarvestCare()
+    {
+        var season = FarmerTestData.Season("Planned");
+        season.CycleYear = FarmerTestData.Today.Year;
+        rules.ValidateStageChange(season, "Caring");
+        FarmerTestData.Reject(() => rules.ValidateStageChange(season, "Planting"), FarmManagementMessages.MSG131);
+
+        season.Status = "Caring";
+        rules.ValidateStageChange(season, "Harvesting");
+
+        season.Status = "Harvesting";
+        rules.ValidateStageChange(season, "PostHarvestCare");
+    }
+
+
+    [Fact]
+    public void UT_FAR_01_043_PerennialCanCompleteFromPostHarvestCare()
+    {
+        var season = FarmerTestData.Season("PostHarvestCare");
+        season.CycleYear = FarmerTestData.Today.Year;
+        season.HarvestBatches.Add(FarmerTestData.Batch());
+        Assert.Equal(10, rules.ReconcileHarvest(season, new() { ActualYield = 10, CompletionDate = FarmerTestData.Today }, false));
     }
 }

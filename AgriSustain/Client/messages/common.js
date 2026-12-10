@@ -1,5 +1,7 @@
 // Text shared by the feature message catalogs.
 const SharedFeatureMessageText = Object.freeze({
+  unlinkedSeason: "Chưa liên kết mùa vụ",
+  preOrderCompensation: "Bồi hoàn hủy đơn đặt trước",
   preOrderChannel: "Đặt hàng trước",
   invalidDates: "Ngày bắt đầu không được sau ngày kết thúc.",
   loadFailed: "Không thể tải dữ liệu. Vui lòng thử lại.",

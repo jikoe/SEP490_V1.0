@@ -55,6 +55,14 @@ public static class FarmManagementMessages
 
     public const string MSG133 = "Giai đoạn này chưa cho phép ghi nhật ký mới. Có thể đính chính hoạt động đã lưu.";
 
+    public static string MSG203(string campaignName) =>
+        $"Đã lưu lô. Lô được giữ cho đơn đặt trước của chiến dịch \"{campaignName}\" "
+        + "và chưa bán trên sàn cho đến khi bạn mở bán thường.";
+
+    public static string BatchNotHeldForPreOrder(string campaignName, DateOnly minimumExpiry) =>
+        $" Lô không đủ hạn sử dụng để giao cho đơn đặt trước của chiến dịch \"{campaignName}\" "
+        + $"(cần còn hạn đến ít nhất {minimumExpiry:dd/MM/yyyy}) nên được bán thường trên sàn.";
+
     public const string MSG135 = "Đã ghi nhận lô thu hoạch, cập nhật sản lượng thực tế và tính lại tồn khả dụng.";
 
     public const string MSG136 = "Chưa thể cấp QR: cần ngày thu hoạch hợp lệ và ít nhất một nhật ký của mùa vụ hoặc kỳ theo dõi năm.";
@@ -111,7 +119,7 @@ public static class FarmManagementMessages
 
     public const string CycleStart = "Ngày bắt đầu chăm sóc phải thuộc năm theo dõi.";
 
-    public const string OrchardSelection = "Hãy chọn một vườn có sẵn hoặc nhập tên vườn mới.";
+    public const string OrchardSelection = "Vui lòng chọn vườn có sẵn của nông trại cho cây lâu năm.";
 
     public const string OrchardProduct = "Sản phẩm phải khớp với vườn đã chọn.";
 

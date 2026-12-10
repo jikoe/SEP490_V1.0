@@ -47,6 +47,7 @@ public sealed class CartPricingService(IOptions<QuantityOptions> options, TimePr
                     var product = item.Product;
                     bool available =
                         Availability.ValidateLine(product, item.HarvestBatch)
+                        && RetailPricing.IsSellingPriceValid(product, item.Quantity)
                         && item.PreOrderCampaignId is null;
                     decimal price = PriceLine(product, item.Quantity);
                     return new CartLineResponse(

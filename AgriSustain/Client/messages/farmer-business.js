@@ -123,6 +123,7 @@ const FarmerBusinessMessages = {
     DepositApplied: "Áp dụng tiền cọc",
     Refund: "Hoàn tiền",
     Proceeds: "Số dư nguồn tiền",
+    PreOrderCompensation: SharedFeatureMessageText.preOrderCompensation,
     Payout: "Chi trả",
     Confirm: "Xác nhận",
     Reject: "Từ chối",
