@@ -433,7 +433,7 @@
           clearInterval(countdownInterval);
           if (pollingInterval) clearInterval(pollingInterval);
           status = 'EXPIRED';
-          handleAutoCancelExpiredOrder();
+          handleSessionTimeout();
         }
       };
 
@@ -441,7 +441,71 @@
       countdownInterval = setInterval(tick, 1000);
     }
 
+    // UC-RC-03 AF2/AF6: the payment window is the order's stock hold, which only the server knows
+    // (ReservationExpiresAt). The screen asks the server before it lets the customer pay again.
+    function parseServerTime(value) {
+      if (!value) return NaN;
+      const text = String(value);
+      return Date.parse(/(z|[+-]\d\d:?\d\d)$/i.test(text) ? text : `${text}Z`);
+    }
+
+    async function fetchOrderState() {
+      const endpoint = queryParams.orderCode.startsWith('WS-')
+        ? `/b2b/orders/by-code/${encodeURIComponent(queryParams.orderCode)}`
+        : `/orders/by-code/${encodeURIComponent(queryParams.orderCode)}`;
+      try {
+        const res = await API.get(endpoint, { suppressErrorToast: true });
+        return res?.data || res || null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function isOrderPaid(detail) {
+      return detail.orderStatus === 'Confirmed' || detail.paymentStatus === 'Paid'
+        || detail.status === 'Confirmed' || detail.status === 'Paid';
+    }
+
+    /** End of the stock hold in ms, or 0 when the order can no longer be paid. */
+    function holdExpiry(detail) {
+      if ((detail.orderStatus || detail.status) !== 'PendingPayment') return 0;
+      const expMs = parseServerTime(detail.reservationExpiresAt);
+      return expMs > Date.now() ? expMs : 0;
+    }
+
+    function resumePayment(expMs) {
+      targetExpiry = expMs;
+      try {
+        localStorage.setItem(`order_expiry_${queryParams.orderCode}`, String(expMs));
+      } catch (_) {}
+      status = 'PENDING';
+      qrImgFailed = false;
+      hideStatusBanner();
+      document.getElementById('qr-expired-overlay').style.display = 'none';
+      renderActions();
+      renderQrImage();
+      startTimer();
+      // Expiry stops the status polling; resume it so a transfer made after retrying is still detected.
+      startStatusPolling();
+    }
+
+    // AF2: the countdown reached 00:00. The hold may still be valid when the browser clock runs ahead.
+    async function handleSessionTimeout() {
+      const detail = await fetchOrderState();
+      if (!detail) {
+        showStatusBanner('error', 'Phiên thanh toán đã hết thời gian. Bấm "Thử lại thanh toán" để kiểm tra lại đơn hàng.');
+        document.getElementById('qr-expired-overlay').style.display = 'flex';
+        renderActions();
+        return;
+      }
+      if (isOrderPaid(detail)) { onPaymentSuccess(detail); return; }
+      const expMs = holdExpiry(detail);
+      if (expMs) { resumePayment(expMs); return; }
+      handleAutoCancelExpiredOrder();
+    }
+
     async function handleAutoCancelExpiredOrder() {
+      status = 'HOLD_ENDED';
       try {
         if (queryParams.orderCode && queryParams.orderCode.startsWith('WS-')) {
           await API.cancelExpiredWholesaleOrder(queryParams.orderCode);
@@ -496,9 +560,16 @@
             Quay lại đơn hàng
           </button>
         `;
+      } else if (status === 'HOLD_ENDED') {
+        // The hold has ended: the order cannot be paid any more, so there is nothing to retry.
+        container.innerHTML = `
+          <button type="button" class="btn-secondary-pay" onclick="handleReturnToOrder()">
+            Quay lại đơn hàng
+          </button>
+        `;
       } else {
         container.innerHTML = `
-          <button type="button" class="btn-primary-pay" onclick="handleRetryPayment()">
+          <button type="button" class="btn-primary-pay" id="btn-retry" onclick="handleRetryPayment()">
             🔄 Thử lại thanh toán
           </button>
           <button type="button" class="btn-secondary-pay" onclick="handleReturnToOrder()">
@@ -508,23 +579,24 @@
       }
     }
 
-    function handleRetryPayment() {
-      const newExpiry = Date.now() + 15 * 60 * 1000;
-      targetExpiry = newExpiry;
-      try {
-        localStorage.setItem(`order_expiry_${queryParams.orderCode}`, String(newExpiry));
-      } catch (_) {}
-
-      timeLeft = 900;
-      status = 'PENDING';
-      qrImgFailed = false;
-      hideStatusBanner();
-      document.getElementById('qr-expired-overlay').style.display = 'none';
-      renderActions();
-      renderQrImage();
-      startTimer();
-      // Expiry stops the status polling; resume it so a transfer made after retrying is still detected.
-      startStatusPolling();
+    // AF6: pay again only while the stock hold is valid; the countdown shows the time left on the hold.
+    let retrying = false;
+    async function handleRetryPayment() {
+      if (retrying) return;
+      retrying = true;
+      const button = document.getElementById('btn-retry');
+      if (button) button.disabled = true;
+      const detail = await fetchOrderState();
+      retrying = false;
+      if (button) button.disabled = false;
+      if (!detail) {
+        showStatusBanner('error', 'Không kiểm tra được thời gian giữ hàng của đơn. Vui lòng thử lại sau ít phút.');
+        return;
+      }
+      if (isOrderPaid(detail)) { onPaymentSuccess(detail); return; }
+      const expMs = holdExpiry(detail);
+      if (!expMs) { handleAutoCancelExpiredOrder(); return; }
+      resumePayment(expMs);
     }
 
     function handleCancelPayment() {
@@ -580,7 +652,7 @@
           const detail = res?.data || res;
           if (!detail) return;
 
-          if (detail.orderStatus === 'Confirmed' || detail.paymentStatus === 'Paid' || detail.status === 'Confirmed' || detail.status === 'Paid') {
+          if (isOrderPaid(detail)) {
             onPaymentSuccess(detail);
             return;
           }
@@ -597,7 +669,7 @@
           }
 
           if (detail.reservationExpiresAt) {
-            const expMs = new Date(detail.reservationExpiresAt).getTime();
+            const expMs = parseServerTime(detail.reservationExpiresAt);
             if (!isNaN(expMs) && expMs > 0) {
               targetExpiry = expMs;
               try { localStorage.setItem(`order_expiry_${queryParams.orderCode}`, String(expMs)); } catch (_) {}

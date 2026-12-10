@@ -254,67 +254,11 @@
             <button type="button" id="btn-modal-submit" class="primary" onclick="placeOrderAuthoritative(false)" style="padding: 9px 20px; border-radius: 7px; font-weight: 600; cursor: pointer;">Xác nhận và thanh toán</button>
           </div>
         </dialog>
-
-        <!-- SUCCESS VIEW -->
-        <section class="co-page" id="order-success-view" style="display: none;">
-          <div class="co-wrap">
-            <h1 style="color:#103e2d; margin:4px 0 0; font-size:26px;">Đặt hàng thành công</h1>
-            <div class="co-card">
-              <h2 style="margin-top:0; font-size:20px; color:#103e2d;">Thông tin đơn hàng</h2>
-              <dl class="details" style="display: grid; grid-template-columns: 180px 1fr; gap: 10px 16px; margin: 0 0 16px; font-size: 14px;">
-                <dt style="color:#62796c;">Mã đơn</dt><dd id="succ-code" style="font-weight: 700; color:#103e2d;"></dd>
-                <dt style="color:#62796c;">Trạng thái</dt><dd id="succ-status"></dd>
-                <dt style="color:#62796c;">Người nhận</dt><dd id="succ-recipient"></dd>
-                <dt style="color:#62796c;">Số điện thoại</dt><dd id="succ-phone"></dd>
-                <dt style="color:#62796c;">Địa chỉ</dt><dd id="succ-address"></dd>
-                <dt style="color:#62796c;">Vận chuyển</dt><dd id="succ-delivery"></dd>
-                <dt style="color:#62796c;">Ngày giao dự kiến</dt><dd id="succ-expected-date"></dd>
-                <dt style="color:#62796c;">Phương thức thanh toán</dt><dd id="succ-payment"></dd>
-                <dt style="color:#62796c;">Hạn giữ hàng</dt><dd id="succ-expires"></dd>
-                <dt style="color:#62796c;"><strong>Số tiền cần thanh toán</strong></dt><dd><strong id="succ-total" style="color: #1e6546; font-size: 18px;"></strong></dd>
-              </dl>
-              <div class="notice" id="succ-message" style="display: none; margin-bottom: 18px;"></div>
-
-              <!-- SePay Callout Box -->
-              <div id="succ-qr-callout" style="background: #eaf5ee; border: 1px solid #c2e2cc; border-radius: 8px; padding: 16px; margin: 16px 0; text-align: center;">
-                <p style="margin: 0 0 8px 0; font-weight: 600; color: #1e6546; font-size: 16px;">
-                  Đơn hàng đang chờ thanh toán qua <span id="succ-qr-method-name">SePay</span>
-                </p>
-                <p style="margin: 0 0 16px 0; color: #4a5568; font-size: 14px;">
-                  Vui lòng nhấn &quot;Thanh toán ngay&quot; để quét mã QR chuyển khoản ngân hàng.
-                </p>
-                <button
-                  type="button"
-                  class="primary"
-                  style="background: #1e6546; font-size: 16px; padding: 12px 28px; cursor: pointer; font-weight: 600; border-radius: 8px;"
-                  onclick="goToPaymentFromSuccess()"
-                >
-                  💳 Thanh toán ngay bằng mã QR
-                </button>
-              </div>
-
-              <div class="co-actions">
-                <button type="button" class="primary" id="btn-succ-pay-now" onclick="goToPaymentFromSuccess()" style="background: #1e6546; padding: 10px 22px; font-weight: 600; border-radius: 8px;">Thanh toán ngay</button>
-                <button type="button" onclick="window.location.href='orders.html'" style="padding: 10px 20px; border-radius: 8px; border: 1px solid #cddbd5; background: #fff; cursor: pointer;">Theo dõi đơn hàng</button>
-                <button type="button" onclick="window.location.href='cart.html'" style="padding: 10px 20px; border-radius: 8px; border: 1px solid #cddbd5; background: #fff; cursor: pointer;">Xem giỏ hàng còn lại</button>
-              </div>
-            </div>
-          </div>
-        </section>
       </main>
     </div>
   </div>
 
-  <script src="../js/config.js">
-    function goToPaymentFromSuccess() {
-      const o = state.order;
-      const q = state.quote;
-      const code = o?.code || o?.orderCode || '';
-      const total = o?.total || q?.total || 0;
-      const exp = o?.reservationExpiresAt || '';
-      window.location.href = `payment.html?orderCode=${encodeURIComponent(code)}&amount=${encodeURIComponent(total)}&method=SePay&orderId=${encodeURIComponent(code)}&expiresAt=${encodeURIComponent(exp)}`;
-    }
-  </script>
+  <script src="../js/config.js"></script>
   <script src="../js/utils.js"></script>
   <script src="../messages/checkout.js"></script>
   <script src="../messages/common.js"></script>
@@ -1334,7 +1278,8 @@
             else window.location.href = target;
             return;
           }
-          renderSuccessView();
+          // Only SePay exists, so every order opens the payment screen above; anything else goes to Order History.
+          window.location.href = 'orders.html';
         } else {
           const unknown = !res.status;
           if (!unknown) {
@@ -1379,45 +1324,6 @@
           btnSubmitModal.textContent = 'Xác nhận và thanh toán';
         }
         renderQuoteAndBreakdown();
-      }
-    }
-
-    function renderSuccessView() {
-      document.getElementById('checkout-view').style.display = 'none';
-      const successView = document.getElementById('order-success-view');
-      successView.style.display = 'block';
-
-      const o = state.order;
-      const q = state.quote;
-
-      document.getElementById('succ-code').textContent = o.code || '—';
-      document.getElementById('succ-status').textContent = o.status || 'Chờ thanh toán';
-      document.getElementById('succ-recipient').textContent = q?.input?.address?.recipientName || '—';
-      document.getElementById('succ-phone').textContent = q?.input?.address?.phone || '—';
-
-      if (q && q.input && q.input.address) {
-        const a = q.input.address;
-        document.getElementById('succ-address').textContent = `${a.detail}, ${a.ward}, ${a.district}, ${a.province}`;
-      }
-
-      document.getElementById('succ-delivery').textContent = q?.input?.deliveryMethod === 'Standard'
-        ? 'Giao tiêu chuẩn (Goship)'
-        : 'Giao nhanh nông sản (Goship)';
-
-      document.getElementById('succ-expected-date').textContent = q?.expectedDeliveryAt
-        ? new Date(q.expectedDeliveryAt).toLocaleDateString('vi-VN')
-        : '—';
-
-      document.getElementById('succ-payment').textContent = o.paymentMethod || 'SePay';
-      document.getElementById('succ-expires').textContent = localTime(o.reservationExpiresAt);
-      document.getElementById('succ-total').textContent = Utils.formatVND(o.total || 0);
-
-      const msgEl = document.getElementById('succ-message');
-      if (o.message) {
-        msgEl.textContent = o.message;
-        msgEl.style.display = 'block';
-      } else {
-        msgEl.style.display = 'none';
       }
     }
   </script>
