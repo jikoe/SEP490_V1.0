@@ -100,7 +100,7 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
                     Utc(history.OccurredAt),
                     $"{so.SellerNameSnapshot ?? so.FarmerProfile.FarmName}: "
                         + (string.IsNullOrWhiteSpace(history.Reason)
-                            ? history.NewStatus : history.Reason))))
+                            ? history.NewStatus : AgriSustain.Application.Services.FulfillmentRules.HistoryReason(history.Reason)))))
             .OrderBy(entry => entry.Timestamp));
 
         bool isPaid = o.PaymentTransactions

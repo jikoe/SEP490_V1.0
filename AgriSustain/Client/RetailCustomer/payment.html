@@ -84,7 +84,7 @@
               </div>
             </div>
             <p style="font-size: 13px; color: var(--pay-muted);">
-              Hệ thống đang tự động điều hướng sang trang Đơn hàng sau vài giây...
+              Hệ thống đang tự động điều hướng sang trang Chi tiết đơn hàng sau vài giây...
             </p>
             <div class="qr-actions" style="justify-content: center;">
               <button type="button" class="btn-primary-pay" onclick="handleReturnToOrder()">
@@ -535,12 +535,20 @@
       }
     }
 
-    function handleReturnToOrder() {
+    async function handleReturnToOrder() {
       if (queryParams.orderCode && queryParams.orderCode.startsWith('WS-')) {
         window.location.href = '../WholesaleBuyer/orders.html';
         return;
       }
-      window.location.href = 'orders.html';
+      // 6.9.1 (9), (11): open the Order Detail of this order. The URL carries the order code, so look up its id.
+      let id = Number(queryParams.orderId);
+      if (!(id > 0) && queryParams.orderCode) {
+        try {
+          const res = await API.get(`/orders/by-code/${encodeURIComponent(queryParams.orderCode)}`, { suppressErrorToast: true });
+          id = Number((res?.data || res)?.orderId);
+        } catch { id = 0; }
+      }
+      window.location.href = id > 0 ? `orders.html?orderId=${id}` : 'orders.html';
     }
 
     function copyField(field, text) {

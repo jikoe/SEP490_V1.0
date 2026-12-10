@@ -127,7 +127,8 @@ public sealed partial class OrderFulfillmentService
     /// <summary>
     /// BR-CN-02 for one seller order: when the farm has not answered a customer's cancellation request within
     /// CancelRequestResponseHours, approve it exactly as the farm's Approve would (retail: 100% of the paid share;
-    /// pre-order: BR-PRE-05), with the system as the actor, and notify both sides. Nothing happens when the request
+    /// pre-order: BR-PRE-05), with the system as the actor, and notify both sides in-system and by e-mail (MSG232).
+    /// Nothing happens when the request
     /// was answered, the order has left the farm, or the request is not yet due.
     /// </summary>
     public async Task<DeadlineOutcome> EnforceCancelRequestTimeoutAsync(
@@ -173,14 +174,16 @@ public sealed partial class OrderFulfillmentService
                 cancellationToken,
                 bySystem: true
             );
-            repository.Notify(
-                order.Order.BuyerUserId,
+            // MSG232 goes to the customer in-system and by e-mail, like the farm's notice below.
+            QueueCustomerNotice(
+                order,
+                requestKey + ":customer",
                 "Yêu cầu hủy đã được chấp nhận",
                 refunded > 0
                     ? $"Nông trại không phản hồi trong {hours} giờ nên hệ thống đã hủy đơn {order.SellerOrderCode} theo yêu cầu của bạn. "
                         + $"Khoản hoàn {refunded:N0} ₫ đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu."
                     : $"Nông trại không phản hồi trong {hours} giờ nên hệ thống đã hủy đơn {order.SellerOrderCode} theo yêu cầu của bạn.",
-                order.SellerOrderId
+                now
             );
         }
 

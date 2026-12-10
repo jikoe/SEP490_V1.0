@@ -368,6 +368,12 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<OfftakeDepositRefundRepository>();
         builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeDepositRefundService>();
         builder.Services.AddSingleton<IPayoutGateway>(payoutGateway ?? new NoPayoutGateway());
+        // UC-FIN-04 payout reconciliation, wired as in Program.cs: the SePay webhook hands outgoing transfers to it.
+        builder.Services.AddScoped<IFinanceFarmerPayoutRepository, FinanceFarmerPayoutRepository>();
+        builder.Services.AddScoped<FarmerPayoutRules>();
+        builder.Services.AddScoped<IFarmerPaymentRequestRepository, FarmerRevenueRepository>();
+        builder.Services.AddScoped<PayoutNotificationService>();
+        builder.Services.AddScoped<FinanceFarmerPayoutService>();
         builder.Services.AddScoped<FarmerBusinessInputFilter>();
         builder.Services.AddScoped<IFarmerComplaintFiles, FarmerComplaintFileStorage>();
         builder.Services.AddSingleton<IPaymentQrProvider, AgriSustain.Infrastructure.Payments.SePayQrProvider>();

@@ -55,7 +55,7 @@ function sidebar(item) {
     ${section(complaint ? 'Thông tin người nhận' : 'Đơn hàng của bạn', complaint ? receiver : mini, complaint ? 'user' : 'cart')}
     ${complaint ? section('Hỗ trợ nhanh', '<p class="feedback-muted">Cần trợ giúp? Hãy liên hệ và cung cấp mã đơn hàng.</p><a class="feedback-support" href="mailto:support@agrisustain.vn">Liên hệ hỗ trợ</a>', 'user') : ''}
     <div class="feedback-assurance">${icon('shield')}<p>${refuse ? 'Chỉ từ chối khi kiện hàng đang được giao. Sau khi gửi, bạn chưa thể xác nhận đã nhận kiện này cho tới khi bộ phận hỗ trợ xử lý xong.'
-      : complaint ? 'Vui lòng gửi yêu cầu trong vòng 48 giờ sau khi giao và đính kèm cả ảnh lẫn video thực tế.'
+      : complaint ? 'Bạn có 48 giờ để gửi khiếu nại, tính từ khi đơn được ghi nhận đã giao (khi bạn xác nhận đã nhận hàng hoặc hệ thống tự hoàn tất). Vui lòng đính kèm cả ảnh lẫn video thực tế.'
       : 'Đánh giá của bạn giúp người mua lựa chọn tốt hơn và góp phần xây dựng cộng đồng nông sản minh bạch.'}</p></div></aside>`;
 }
 function actions(label) {
@@ -74,8 +74,8 @@ function render() {
     const complaintHint = refuse
       ? 'Chỉ có thể từ chối nhận hàng khi kiện hàng đang được giao và sản phẩm chưa bị từ chối hoặc chưa có khiếu nại đang xử lý.'
       : context.status === 'PendingPayment'
-      ? 'Đơn đang chờ thanh toán. Sau khi đơn được giao, bạn có 48 giờ để gửi khiếu nại.'
-      : 'Bạn có thể gửi khiếu nại cho sản phẩm đã giao trong vòng 48 giờ, khi sản phẩm chưa có khiếu nại đang xử lý.';
+      ? 'Đơn đang chờ thanh toán. Sau khi nhận hàng, bạn có 48 giờ để gửi khiếu nại.'
+      : 'Bạn có thể gửi khiếu nại cho sản phẩm đã nhận trong vòng 48 giờ kể từ lúc nhận hàng, khi sản phẩm chưa có khiếu nại đang xử lý.';
     content.innerHTML = `<section class="feedback-panel feedback-empty"><h2>${refuse ? 'Đơn hàng chưa thể từ chối nhận' : complaint ? 'Đơn hàng chưa đủ điều kiện gửi khiếu nại' : 'Không còn sản phẩm đủ điều kiện đánh giá'}</h2>
       <p>${complaint ? complaintHint : 'Bạn có thể gửi hoặc sửa đánh giá của mình cho sản phẩm trong đơn đã hoàn thành và đã nhận.'}</p>
       <a href="orders.html">Trở về đơn hàng</a></section>`;

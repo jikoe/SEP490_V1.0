@@ -353,7 +353,7 @@ function populateDetailView(o) {
           ${(it.allocations || [])
             .map(
               (a) =>
-                `Lô: ${Utils.escapeHtml(a.batchCode || "—")} · Hạn sử dụng: ${Utils.escapeHtml(a.expirationDate || "—")}`,
+                `Lô: ${Utils.escapeHtml(a.batchCode || "—")} · Hạn sử dụng: ${a.expirationDate ? Utils.escapeHtml(Utils.formatDate(a.expirationDate)) : "—"}`,
             )
             .join("<br>") || "Chưa có lô hàng được phân bổ"}
         </div>
@@ -527,6 +527,8 @@ async function answerCancelRequest(approve) {
     showActionFeedback(approve ? "Đã đồng ý hủy. Khoản hoàn cho khách đang chờ bộ phận Tài chính." : "Đã từ chối yêu cầu hủy. Khách đã được thông báo.", selectedOrder);
   } finally {
     actionBusy = false;
+    // Re-enable the action buttons that were drawn while the answer was being sent.
+    if (selectedOrder) populateDetailView(selectedOrder);
   }
 }
 
@@ -695,7 +697,7 @@ async function printOrderSlip() {
           <td>${Utils.formatVND(it.unitPrice)}</td>
           <td>${Utils.formatVND(it.lineAmount ?? it.subtotal ?? it.quantity * it.unitPrice)}</td>
           <td>${Utils.escapeHtml(it.batchCode || "—")}</td>
-          <td>${Utils.escapeHtml(it.expirationDate || "—")}</td>
+          <td>${it.expirationDate ? Utils.escapeHtml(Utils.formatDate(it.expirationDate)) : "—"}</td>
         </tr>
       `,
     )

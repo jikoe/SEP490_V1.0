@@ -7,6 +7,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Test runs may leave generated sources under TestResults (e.g. an artifacts path); never compile them. -->
+    <Compile Remove="TestResults/**" />
     <Compile Include="../Unit/UT2X/Infrastructure/FarmerTestData.cs" Link="UT2X/Infrastructure/FarmerTestData.cs" />
     <Compile Include="../Unit/UT2X/Infrastructure/NotificationGatewayProbe.cs" Link="UT2X/Infrastructure/NotificationGatewayProbe.cs" />
     <Compile Include="../Unit/UT1X/CommerceFixture.cs" Link="Shared/CommerceFixture.cs" />

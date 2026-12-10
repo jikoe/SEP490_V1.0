@@ -170,7 +170,12 @@ public sealed class FarmerDispatchAndCancelTimeoutTests
         Assert.Null(history.ChangedByUserId);
         Assert.Equal("Cancelled", history.NewStatus);
         Assert.Contains(f.Orders.Audits, a => a.TraceId == "cancel-request-timeout:501" && a.PerformedByUserId == null);
-        Assert.Single(f.Orders.Notifications, n => n.UserId == 102 && n.Title == "Yêu cầu hủy đã được chấp nhận");
+        // MSG232: the customer (102) and the farm (101) each get one in-system notice and one queued e-mail.
+        var customer = f.Orders.SavedNotifications.Where(n => n.UserId == 102).ToList();
+        Assert.Equal(["InApp", "Email"], customer.Select(n => n.DeliveryChannel));
+        Assert.All(customer, n => Assert.EndsWith("Yêu cầu hủy đã được chấp nhận", n.Title));
+        Assert.Equal("Pending", customer.Single(n => n.DeliveryChannel == "Email").DeliveryStatus);
+        Assert.DoesNotContain(f.Orders.Notifications, n => n.UserId == 102);
         Assert.Equal(2, f.Orders.SavedNotifications.Count(n => n.UserId == 101));
         Assert.Equal(1, f.Work.Commits);
     }
