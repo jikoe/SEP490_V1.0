@@ -2,6 +2,8 @@ namespace AgriSustain.Application.Common;
 
 public static class FinancePayoutMessages
 {
+    public const string ContractIncomplete = "CONTRACT_INCOMPLETE";
+
     public static readonly IReadOnlyDictionary<string, string> All = new Dictionary<string, string>
     {
         ["MSG01"] = "Không có khoản chi trả phù hợp với bộ lọc.",
@@ -45,8 +47,10 @@ public static class FinancePayoutMessages
         ["ACCOUNT_CHANGED"] =
             "Tài khoản nhận tiền đã thay đổi so với phiếu được lập. Không dùng QR cũ để chuyển khoản.",
         ["WAITING_PERIOD"] = "Chưa hết thời gian chờ quyết toán sau nhận hàng.",
+        [ContractIncomplete] = "Hợp đồng bao tiêu chưa hoàn thành.",
         ["DISPUTE_HOLD"] = "Đang có tranh chấp hoặc yêu cầu hoàn tiền chưa được giải quyết.",
         ["ACCEPTANCE_HOLD"] = "Chưa có nghiệm thu hoặc xác nhận nhận hàng hợp lệ.",
+        ["UNALLOCATED_HOLD"] = "Khoản thu chờ phân bổ, hóa đơn hoặc đối soát; chưa đủ điều kiện chi trả",
         ["UNPAID_HOLD"] = "Chưa thu đủ tiền đã được xác minh cho nguồn chi trả.",
         ["ALREADY_HELD"] = "Nguồn tiền đã được giữ hoặc quyết toán cho khoản chi khác.",
         ["SUSPENDED"] = "Tài khoản nông dân hoặc hồ sơ nông trại chưa đủ điều kiện nhận chi trả.",

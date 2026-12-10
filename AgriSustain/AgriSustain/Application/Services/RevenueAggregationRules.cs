@@ -1,11 +1,17 @@
 using AgriSustain.Application.DTOs.Revenue;
+using AgriSustain.Application.Services.PreOrders;
 
 namespace AgriSustain.Application.Services;
 
 public sealed class RevenueAggregationRules
 {
     public static string ClassifyChannel(string? orderType, bool hasContract) =>
-        hasContract ? "Contract" : orderType == "Retail" ? "Retail" : "Wholesale";
+        hasContract ? "Contract" : orderType switch
+        {
+            "Retail" => "Retail",
+            PreOrderRules.OrderType => PreOrderRules.OrderType,
+            _ => "Wholesale",
+        };
 
     public string? ValidateDateRange(RevenueFilterRequest filter)
     {
@@ -21,7 +27,7 @@ public sealed class RevenueAggregationRules
             || filter.Page > 100000
             || filter.Season < 1
             || filter.DateBasis != "EventDate"
-            || filter.Channel is not (null or "" or "Retail" or "Wholesale" or "Contract" or "B2C" or "B2B")
+            || filter.Channel is not (null or "" or "Retail" or "Wholesale" or PreOrderRules.OrderType or "Contract" or "B2C" or "B2B")
             || filter.PaymentStage
                 is not (null or "" or "Goods" or "Deposit" or "Milestone" or "Settlement")
             || filter.SettlementState

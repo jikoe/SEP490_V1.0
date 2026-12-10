@@ -112,7 +112,7 @@ const FarmerBusinessMessages = {
     Eligible: "Đủ điều kiện",
     Retail: "Bán lẻ",
     Wholesale: "Bán sỉ",
-    PreOrder: "Đặt trước",
+    PreOrder: SharedFeatureMessageText.preOrderChannel,
     Contract: "Hợp đồng bao tiêu",
     Goods: "Tiền hàng",
     Deposit: "Tiền cọc",

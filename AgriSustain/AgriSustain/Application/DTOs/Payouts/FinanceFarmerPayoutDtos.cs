@@ -57,7 +57,14 @@ public sealed record PayoutSource(
     decimal Quantity,
     decimal UnitPrice,
     string Channel = ""
-);
+)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? HoldCode { get; init; }
+
+    public string? ContractCode { get; init; }
+    public string? ContractStatus { get; init; }
+}
 
 public sealed record PayoutBank(
     string BankCode,
