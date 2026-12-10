@@ -109,4 +109,51 @@ public sealed class FarmCertificateApiTests : IAsyncLifetime
         var numbers = json.EnumerateArray().Select(c => c.GetProperty("certificateNumber").GetString()).ToList();
         Assert.Equal(new[] { "VG-2026-777", "VG-SEED-001" }, numbers);
     }
+
+    [CommerceSqlFact(DisplayName = "[IT UC-FAR-07 #08] A rejected certificate can be edited and resubmitted with its same number")]
+    public async Task Resubmit_Rejected_BackToPendingReview()
+    {
+        var created = await ApiAssert.Status(await _api.FarmerA().PostAsync("api/farmer/certificates", Certificate()), HttpStatusCode.OK);
+        long certId = created.GetProperty("certificate").GetProperty("farmCertificateId").GetInt64();
+        string originalDocUrl = created.GetProperty("certificate").GetProperty("documentUrl").GetString()!;
+
+        await using (var db = _api.Open())
+        {
+            var entity = await db.FarmCertificates.SingleAsync(c => c.FarmCertificateId == certId);
+            entity.VerificationStatus = "Rejected";
+            entity.RevocationReason = "Ảnh bị mờ";
+            await db.SaveChangesAsync();
+        }
+
+        // Resubmit with the exact same number, updated expiry date, and keeping existing file (withFile: false).
+        var response = await _api.FarmerA().PutAsync(
+            $"api/farmer/certificates/{certId}",
+            Certificate(number: "VG-2026-777", expiry: "2029-05-01", withFile: false));
+
+        var json = await ApiAssert.Status(response, HttpStatusCode.OK);
+        Assert.Equal("PendingReview", json.GetProperty("certificate").GetProperty("verificationStatus").GetString());
+        await using (var db = _api.Open())
+        {
+            var updated = await db.FarmCertificates.SingleAsync(c => c.FarmCertificateId == certId);
+            Assert.Equal("PendingReview", updated.VerificationStatus);
+            Assert.Null(updated.RevocationReason);
+            Assert.Equal(new DateOnly(2029, 5, 1), updated.ExpiryDate);
+            Assert.Equal(originalDocUrl, updated.DocumentUrl);
+            Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityType == "FarmCertificate"
+                && a.EntityId == certId && a.Action == "ResubmitCertificate"));
+        }
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT UC-FAR-07 #09] Editing a PendingReview certificate is blocked with 409")]
+    public async Task Resubmit_PendingReview_Conflict()
+    {
+        var created = await ApiAssert.Status(await _api.FarmerA().PostAsync("api/farmer/certificates", Certificate()), HttpStatusCode.OK);
+        long certId = created.GetProperty("certificate").GetProperty("farmCertificateId").GetInt64();
+
+        var response = await _api.FarmerA().PutAsync(
+            $"api/farmer/certificates/{certId}",
+            Certificate(number: "VG-2026-777", expiry: "2029-05-01", withFile: false));
+
+        await ApiAssert.Problem(response, HttpStatusCode.Conflict, "CERTIFICATE_NOT_EDITABLE");
+    }
 }

@@ -37,6 +37,18 @@ public sealed record NewFarmCertificate(
     long SubmittedByUserId,
     DateTime SubmittedAt);
 
+public sealed record UpdateFarmCertificate(
+    long FarmCertificateId,
+    long FarmerProfileId,
+    string CertificateType,
+    string CertificateNumber,
+    string IssuedBy,
+    DateOnly IssueDate,
+    DateOnly? ExpiryDate,
+    string DocumentUrl,
+    long SubmittedByUserId,
+    DateTime SubmittedAt);
+
 public static class FarmCertificateRules
 {
     public const string PendingReview = "PendingReview";
@@ -52,10 +64,22 @@ public interface IFarmCertificateRepository
 
     Task<bool> NumberExistsAsync(string certificateType, string certificateNumber, CancellationToken cancellationToken);
 
+    Task<bool> NumberExistsExcludingAsync(
+        string certificateType, string certificateNumber, long excludeCertificateId, CancellationToken cancellationToken) =>
+        NumberExistsAsync(certificateType, certificateNumber, cancellationToken);
+
+    Task<FarmCertificateDto?> FindOwnedAsync(
+        long farmerProfileId, long certificateId, CancellationToken cancellationToken) =>
+        Task.FromResult<FarmCertificateDto?>(null);
+
     Task<IReadOnlyList<FarmCertificateDto>> ListAsync(long farmerProfileId, CancellationToken cancellationToken);
 
     /// <summary>Stores the dossier with VerificationStatus = PendingReview and writes an audit entry.</summary>
     Task<FarmCertificateDto> AddAsync(NewFarmCertificate certificate, CancellationToken cancellationToken);
+
+    /// <summary>Updates a Rejected dossier back to PendingReview and writes an audit entry.</summary>
+    Task<FarmCertificateDto?> UpdateAsync(UpdateFarmCertificate certificate, CancellationToken cancellationToken) =>
+        Task.FromResult<FarmCertificateDto?>(null);
 }
 
 public interface IFarmCertificateService
@@ -68,6 +92,14 @@ public interface IFarmCertificateService
     /// </summary>
     Task<Result<FarmCertificateDto>> SubmitAsync(
         SubmitCertificateRequest request, Func<long, Task<string>> saveDocument,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Edits and resubmits a Rejected certificate owned by the current Farmer back to PendingReview.
+    /// If <paramref name="saveDocument"/> is null, the existing document URL is preserved.
+    /// </summary>
+    Task<Result<FarmCertificateDto>> ResubmitAsync(
+        long certificateId, SubmitCertificateRequest request, Func<long, Task<string>>? saveDocument,
         CancellationToken cancellationToken);
 }
 
@@ -111,6 +143,7 @@ public sealed class FarmCertificateService(
 
     // Step 7
     public const string SuccessMessage = "Đã nộp hồ sơ chứng nhận thành công! Đang chờ Nhân viên thẩm định duyệt.";
+    public const string ResubmitSuccessMessage = "Đã cập nhật và gửi duyệt lại hồ sơ chứng nhận thành công!";
 
     public async Task<Result<IReadOnlyList<FarmCertificateDto>>> ListMineAsync(CancellationToken cancellationToken)
     {
@@ -146,6 +179,55 @@ public sealed class FarmCertificateService(
             request.ExpiryDate, documentUrl, currentActor.UserId, timeProvider.GetUtcNow().UtcDateTime),
             cancellationToken);
         return Result<FarmCertificateDto>.SuccessResult(created);
+    }
+
+    public async Task<Result<FarmCertificateDto>> ResubmitAsync(
+        long certificateId, SubmitCertificateRequest request, Func<long, Task<string>>? saveDocument,
+        CancellationToken cancellationToken)
+    {
+        var farm = await ApprovedFarmAsync(cancellationToken);
+        if (farm.Error is { } farmError) return Result<FarmCertificateDto>.FailureResult(farmError);
+
+        var existing = await repository.FindOwnedAsync(farm.ProfileId, certificateId, cancellationToken);
+        if (existing is null)
+        {
+            return Result<FarmCertificateDto>.FailureResult(
+                new Error("CERTIFICATE_NOT_FOUND", "Không tìm thấy hồ sơ chứng nhận của nông trại.", "NotFound"));
+        }
+
+        if (!string.Equals(existing.VerificationStatus, VerificationStatuses.Rejected, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<FarmCertificateDto>.FailureResult(
+                new Error("CERTIFICATE_NOT_EDITABLE",
+                    "Chỉ có thể chỉnh sửa và nộp lại chứng nhận đang ở trạng thái Từ chối.", "Conflict"));
+        }
+
+        if (await RequestValidation.CheckAsync(validator, request, cancellationToken) is { } invalid)
+        {
+            return Result<FarmCertificateDto>.FailureResult(invalid);
+        }
+
+        string type = request.CertificateType.Trim();
+        string number = request.CertificateNumber.Trim();
+        if (await repository.NumberExistsExcludingAsync(type, number, certificateId, cancellationToken))
+        {
+            return Result<FarmCertificateDto>.FailureResult(new Error("CERTIFICATE_EXISTS", DuplicateMessage,
+                "Conflict", new Dictionary<string, string[]> { ["certificateNumber"] = [DuplicateMessage] }));
+        }
+
+        string documentUrl = saveDocument is not null
+            ? await saveDocument(currentActor.UserId)
+            : existing.DocumentUrl;
+
+        var updated = await repository.UpdateAsync(new UpdateFarmCertificate(
+            certificateId, farm.ProfileId, type, number, request.IssuedBy.Trim(), request.IssueDate!.Value,
+            request.ExpiryDate, documentUrl, currentActor.UserId, timeProvider.GetUtcNow().UtcDateTime),
+            cancellationToken);
+
+        return updated is null
+            ? Result<FarmCertificateDto>.FailureResult(
+                new Error("CERTIFICATE_NOT_FOUND", "Không tìm thấy hồ sơ chứng nhận để cập nhật.", "NotFound"))
+            : Result<FarmCertificateDto>.SuccessResult(updated);
     }
 
     private async Task<(long ProfileId, Error? Error)> ApprovedFarmAsync(CancellationToken cancellationToken)

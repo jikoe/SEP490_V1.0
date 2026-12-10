@@ -238,6 +238,52 @@ public sealed class FarmCertificateServiceTests
         Assert.Equal("CERTIFICATE_EXISTS", result.Error!.Code);
     }
 
+    [Fact(DisplayName = "UTC-CER05 Rejected certificate can be edited and resubmitted with same number")]
+    public async Task Resubmit_Rejected_Succeeds()
+    {
+        _repo.Items.Add(new FarmCertificateDto(10, "VietGAP", "VG-001", "Cơ quan cũ",
+            new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1), "Rejected",
+            new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc), "Ảnh bị mờ", "/api/dossiers/certificates/5/old.pdf"));
+
+        var result = await Service().ResubmitAsync(10, Request(), null, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(FarmCertificateRules.PendingReview, result.Value!.VerificationStatus);
+        Assert.Null(result.Value.RevocationReason);
+        Assert.Equal("/api/dossiers/certificates/5/old.pdf", result.Value.DocumentUrl);
+    }
+
+    [Theory(DisplayName = "UTC-CER06 Non-rejected certificate cannot be edited")]
+    [InlineData("PendingReview")]
+    [InlineData("Verified")]
+    [InlineData("Revoked")]
+    public async Task Resubmit_NonRejected_Blocked(string status)
+    {
+        _repo.Items.Add(new FarmCertificateDto(11, "VietGAP", "VG-002", "Cơ quan",
+            new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1), status,
+            null, null, "/api/dossiers/certificates/5/doc.pdf"));
+
+        var result = await Service().ResubmitAsync(11, Request(), Save, default);
+
+        Assert.Equal("CERTIFICATE_NOT_EDITABLE", result.Error!.Code);
+        Assert.Equal("Conflict", result.Error.Kind);
+    }
+
+    [Fact(DisplayName = "UTC-CER07 Resubmitting Rejected certificate with another record's number is rejected")]
+    public async Task Resubmit_DuplicateOther_Rejected()
+    {
+        _repo.Items.Add(new FarmCertificateDto(12, "VietGAP", "VG-OLD", "Cơ quan",
+            new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1), "Rejected",
+            new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc), "Sai số", "/api/dossiers/certificates/5/old.pdf"));
+        _repo.Items.Add(new FarmCertificateDto(13, "VietGAP", "VG-001", "Cơ quan",
+            new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1), "Verified",
+            new DateTime(2026, 10, 30, 0, 0, 0, DateTimeKind.Utc), null, "/api/dossiers/certificates/5/other.pdf"));
+
+        var result = await Service().ResubmitAsync(12, Request(), Save, default);
+
+        Assert.Equal("CERTIFICATE_EXISTS", result.Error!.Code);
+    }
+
     private sealed class FakeCertificateRepository : IFarmCertificateRepository
     {
         public string Status { get; set; } = "Approved";
@@ -248,7 +294,15 @@ public sealed class FarmCertificateServiceTests
             Task.FromResult<(long, string)?>((5, Status));
 
         public Task<bool> NumberExistsAsync(string type, string number, CancellationToken ct) =>
-            Task.FromResult(Numbers.Contains((type, number)));
+            Task.FromResult(Numbers.Contains((type, number))
+                || Items.Any(i => i.CertificateType == type && i.CertificateNumber == number));
+
+        public Task<bool> NumberExistsExcludingAsync(string type, string number, long excludeId, CancellationToken ct) =>
+            Task.FromResult(Numbers.Contains((type, number))
+                || Items.Any(i => i.FarmCertificateId != excludeId && i.CertificateType == type && i.CertificateNumber == number));
+
+        public Task<FarmCertificateDto?> FindOwnedAsync(long farmerProfileId, long certificateId, CancellationToken ct) =>
+            Task.FromResult(Items.FirstOrDefault(i => i.FarmCertificateId == certificateId));
 
         public Task<IReadOnlyList<FarmCertificateDto>> ListAsync(long id, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<FarmCertificateDto>>(Items);
@@ -259,6 +313,16 @@ public sealed class FarmCertificateServiceTests
                 c.IssueDate, c.ExpiryDate, FarmCertificateRules.PendingReview, null, null, c.DocumentUrl);
             Items.Add(dto);
             return Task.FromResult(dto);
+        }
+
+        public Task<FarmCertificateDto?> UpdateAsync(UpdateFarmCertificate c, CancellationToken ct)
+        {
+            int idx = Items.FindIndex(i => i.FarmCertificateId == c.FarmCertificateId);
+            if (idx < 0) return Task.FromResult<FarmCertificateDto?>(null);
+            var dto = new FarmCertificateDto(c.FarmCertificateId, c.CertificateType, c.CertificateNumber, c.IssuedBy,
+                c.IssueDate, c.ExpiryDate, FarmCertificateRules.PendingReview, null, null, c.DocumentUrl);
+            Items[idx] = dto;
+            return Task.FromResult<FarmCertificateDto?>(dto);
         }
     }
 }

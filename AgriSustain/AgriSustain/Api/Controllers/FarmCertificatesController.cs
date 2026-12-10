@@ -48,6 +48,42 @@ public sealed class FarmCertificatesController(
             ? Ok(new { message = FarmCertificateService.SuccessMessage, certificate = result.Value })
             : ApiResults.From(result, HttpContext);
     }
+
+    /// <summary>Edit and resubmit a Rejected certificate dossier. File is optional (reuses existing file if omitted).</summary>
+    [HttpPut("{certificateId:long}")]
+    [RequestSizeLimit(DocumentFileCheck.MaximumBytes + 65536)]
+    public async Task<IActionResult> Resubmit(
+        long certificateId,
+        [FromForm] SubmitCertificateForm form,
+        CancellationToken cancellationToken)
+    {
+        if (form.File is not null
+            && await DocumentFileCheck.ValidateAsync(form.File, s_extensions, cancellationToken) is { } fileError)
+        {
+            return new ObjectResult(new ProblemDetails
+            {
+                Status = 400, Title = fileError,
+                Extensions = { ["code"] = "FILE_INVALID", ["errors"] = new Dictionary<string, string[]> { ["file"] = [fileError] } }
+            }) { StatusCode = 400 };
+        }
+
+        var request = new SubmitCertificateRequest(form.CertificateType ?? "", form.CertificateNumber ?? "",
+            form.IssuedBy ?? "", form.IssueDate, form.ExpiryDate);
+        Func<long, Task<string>>? saveDocument = form.File is null
+            ? null
+            : async userId =>
+            {
+                await using var stream = form.File.OpenReadStream();
+                return await dossiers.SaveAsync(stream, Path.GetExtension(form.File.FileName),
+                    FarmCertificateRules.DocumentFolder, userId, cancellationToken);
+            };
+
+        var result = await service.ResubmitAsync(certificateId, request, saveDocument, cancellationToken);
+
+        return result.IsSuccess
+            ? Ok(new { message = FarmCertificateService.ResubmitSuccessMessage, certificate = result.Value })
+            : ApiResults.From(result, HttpContext);
+    }
 }
 
 public sealed class SubmitCertificateForm

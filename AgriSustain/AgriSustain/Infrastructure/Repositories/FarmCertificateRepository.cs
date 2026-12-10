@@ -24,6 +24,21 @@ public sealed class FarmCertificateRepository(AgriSustainContext db) : IFarmCert
         db.FarmCertificates.AnyAsync(c => c.CertificateType == certificateType
             && c.CertificateNumber == certificateNumber, cancellationToken);
 
+    public Task<bool> NumberExistsExcludingAsync(string certificateType, string certificateNumber,
+        long excludeCertificateId, CancellationToken cancellationToken) =>
+        db.FarmCertificates.AnyAsync(c => c.FarmCertificateId != excludeCertificateId
+            && c.CertificateType == certificateType
+            && c.CertificateNumber == certificateNumber, cancellationToken);
+
+    public Task<FarmCertificateDto?> FindOwnedAsync(long farmerProfileId, long certificateId,
+        CancellationToken cancellationToken) =>
+        db.FarmCertificates.AsNoTracking()
+            .Where(c => c.FarmerProfileId == farmerProfileId && c.FarmCertificateId == certificateId)
+            .Select(c => new FarmCertificateDto(c.FarmCertificateId, c.CertificateType, c.CertificateNumber,
+                c.IssuedBy, c.IssueDate, c.ExpiryDate, c.VerificationStatus, c.ReviewedAt,
+                c.RevocationReason, c.DocumentUrl))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<FarmCertificateDto>> ListAsync(long farmerProfileId,
         CancellationToken cancellationToken) =>
         await db.FarmCertificates.AsNoTracking()
@@ -60,6 +75,57 @@ public sealed class FarmCertificateRepository(AgriSustainContext db) : IFarmCert
             {
                 entity.CertificateType, entity.CertificateNumber, entity.IssuedBy,
                 entity.IssueDate, entity.ExpiryDate, entity.VerificationStatus
+            }),
+            OccurredAt = certificate.SubmittedAt
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new FarmCertificateDto(entity.FarmCertificateId, entity.CertificateType, entity.CertificateNumber,
+            entity.IssuedBy, entity.IssueDate, entity.ExpiryDate, entity.VerificationStatus, entity.ReviewedAt,
+            entity.RevocationReason, entity.DocumentUrl);
+    }
+
+    public async Task<FarmCertificateDto?> UpdateAsync(UpdateFarmCertificate certificate,
+        CancellationToken cancellationToken)
+    {
+        var entity = await db.FarmCertificates
+            .SingleOrDefaultAsync(c => c.FarmCertificateId == certificate.FarmCertificateId
+                && c.FarmerProfileId == certificate.FarmerProfileId, cancellationToken);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        string oldValue = JsonSerializer.Serialize(new
+        {
+            entity.CertificateType, entity.CertificateNumber, entity.IssuedBy,
+            entity.IssueDate, entity.ExpiryDate, entity.DocumentUrl,
+            entity.VerificationStatus, entity.RevocationReason
+        });
+
+        entity.CertificateType = certificate.CertificateType;
+        entity.CertificateNumber = certificate.CertificateNumber;
+        entity.IssuedBy = certificate.IssuedBy;
+        entity.IssueDate = certificate.IssueDate;
+        entity.ExpiryDate = certificate.ExpiryDate;
+        entity.DocumentUrl = certificate.DocumentUrl;
+        entity.VerificationStatus = FarmCertificateRules.PendingReview;
+        entity.ReviewedByUserId = null;
+        entity.ReviewedAt = null;
+        entity.RevocationReason = null;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            PerformedByUserId = certificate.SubmittedByUserId,
+            EntityType = "FarmCertificate",
+            EntityId = entity.FarmCertificateId,
+            Action = "ResubmitCertificate",
+            OldValue = oldValue,
+            NewValue = JsonSerializer.Serialize(new
+            {
+                entity.CertificateType, entity.CertificateNumber, entity.IssuedBy,
+                entity.IssueDate, entity.ExpiryDate, entity.DocumentUrl,
+                entity.VerificationStatus
             }),
             OccurredAt = certificate.SubmittedAt
         });

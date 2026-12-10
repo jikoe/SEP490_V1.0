@@ -27,9 +27,10 @@
           <section class="acc-card" id="cert-card">
             <div style="display:flex; gap:14px; align-items:center; padding-bottom:20px; border-bottom:1px solid #e3e8e2; margin-bottom:22px;">
               <span class="acc-empty-icon" style="border-radius:10px;">📄</span>
-              <div><h2 style="margin:0;">Thông tin chứng chỉ</h2>
-                <p class="acc-desc" style="margin:4px 0 0;">Vui lòng nhập chính xác thông tin trên chứng chỉ gốc. Các trường có dấu * là bắt buộc.</p></div>
+              <div><h2 id="form-heading" style="margin:0;">Thông tin chứng chỉ</h2>
+                <p id="form-desc" class="acc-desc" style="margin:4px 0 0;">Vui lòng nhập chính xác thông tin trên chứng chỉ gốc. Các trường có dấu * là bắt buộc.</p></div>
             </div>
+            <div id="edit-mode-banner" class="notice" style="display:none; margin-bottom:18px; background:#fffbeb; border:1px solid #fde68a; color:#92400e;"></div>
             <form id="cert-form" novalidate>
               <div class="acc-grid3">
                 <label class="field"><span>Loại chứng chỉ *</span>
@@ -42,7 +43,7 @@
                 <label class="field"><span>Ngày cấp *</span><input type="date" name="issueDate"><small class="acc-err" data-error="issueDate"></small></label>
                 <label class="field"><span>Ngày hết hạn *</span><input type="date" name="expiryDate"><small class="acc-err" data-error="expiryDate"></small></label>
               </div>
-              <div class="field"><span>File chứng chỉ *</span>
+              <div class="field"><span id="file-label">File chứng chỉ *</span>
                 <label for="cert-file" id="dropzone" class="acc-empty" style="display:block; cursor:pointer; padding:24px;">
                   <span class="acc-empty-icon">⬆</span>
                   <strong>Kéo thả file vào đây hoặc chọn file</strong>
@@ -84,9 +85,43 @@
     const esc = (v) => Utils.escapeHtml(v == null ? '' : String(v));
     const fmt = (d) => d ? new Date(`${d}T00:00:00`).toLocaleDateString('vi-VN') : '—';
     let docs = {};
+    let certsById = {};
+    let editingCertId = null;
 
     function setErrors(map) {
       document.querySelectorAll('[data-error]').forEach((el) => { el.textContent = map[el.dataset.error] || ''; });
+    }
+
+    function startEdit(id) {
+      const c = certsById[id];
+      if (!c || c.verificationStatus !== 'Rejected') return;
+      editingCertId = Number(id);
+      const form = document.getElementById('cert-form');
+      form.certificateType.value = c.certificateType || '';
+      form.certificateNumber.value = c.certificateNumber || '';
+      form.issuedBy.value = c.issuedBy || '';
+      form.issueDate.value = c.issueDate || '';
+      form.expiryDate.value = c.expiryDate || '';
+      document.getElementById('cert-file').value = '';
+      showFile();
+      setErrors({});
+      document.getElementById('form-heading').textContent = 'Chỉnh sửa & nộp lại chứng chỉ bị từ chối';
+      document.getElementById('file-label').textContent = 'File chứng chỉ mới (tùy chọn — bỏ trống để giữ tệp cũ)';
+      document.getElementById('btn-submit').textContent = 'Cập nhật & gửi duyệt lại';
+      const banner = document.getElementById('edit-mode-banner');
+      banner.innerHTML = `<strong>Đang sửa hồ sơ bị từ chối:</strong> ${esc(c.certificateType)} (${esc(c.certificateNumber)})${c.revocationReason ? ` · <strong>Lý do từ chối:</strong> ${esc(c.revocationReason)}` : ''}. Bấm <strong>Hủy</strong> nếu muốn nộp chứng chỉ mới.`;
+      banner.style.display = 'block';
+      document.getElementById('cert-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function cancelEdit() {
+      editingCertId = null;
+      document.getElementById('form-heading').textContent = 'Thông tin chứng chỉ';
+      document.getElementById('file-label').textContent = 'File chứng chỉ *';
+      document.getElementById('btn-submit').textContent = 'Gửi xác minh';
+      const banner = document.getElementById('edit-mode-banner');
+      banner.style.display = 'none';
+      banner.innerHTML = '';
     }
 
     async function load() {
@@ -101,13 +136,22 @@
       }
       const items = res.data || [];
       docs = {};
+      certsById = {};
       if (!items.length) { box.innerHTML = '<p class="muted" style="padding:20px;">Chưa có hồ sơ chứng nhận nào.</p>'; return; }
-      box.innerHTML = `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Loại</th><th>Số CC</th><th>Cơ quan cấp</th><th>Ngày cấp</th><th>Hạn</th><th>Trạng thái</th><th>Xem</th></tr></thead><tbody>
-        ${items.map((c) => { docs[c.farmCertificateId] = c.documentUrl; const s = STATUS[c.verificationStatus] || [c.verificationStatus, '#eef3ef', '#4d695a'];
+      box.innerHTML = `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Loại</th><th>Số CC</th><th>Cơ quan cấp</th><th>Ngày cấp</th><th>Hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+        ${items.map((c) => {
+          const cid = Number(c.farmCertificateId);
+          docs[cid] = c.documentUrl;
+          certsById[cid] = c;
+          const s = STATUS[c.verificationStatus] || [c.verificationStatus, '#eef3ef', '#4d695a'];
+          const editBtn = c.verificationStatus === 'Rejected'
+            ? ` <button type="button" class="text-button" style="color:#1e6546; font-weight:600;" onclick="startEdit(${cid})">Sửa &amp; nộp lại</button>`
+            : '';
           return `<tr><td><span style="background:#e6efe5; color:#1e5a3c; border-radius:999px; padding:4px 10px; font-weight:600;">${esc(c.certificateType)}</span></td>
             <td><strong>${esc(c.certificateNumber)}</strong></td><td>${esc(c.issuedBy)}</td><td>${fmt(c.issueDate)}</td><td>${fmt(c.expiryDate)}</td>
-            <td><span style="background:${s[1]}; color:${s[2]}; border-radius:999px; padding:4px 10px; font-weight:600;">● ${esc(s[0])}</span>${c.revocationReason ? `<small>${esc(c.revocationReason)}</small>` : ''}</td>
-            <td><button type="button" class="text-button" onclick="Dossier.open(docs[${Number(c.farmCertificateId)}])">Xem ↗</button></td></tr>`; }).join('')}
+            <td><span style="background:${s[1]}; color:${s[2]}; border-radius:999px; padding:4px 10px; font-weight:600;">● ${esc(s[0])}</span>${c.revocationReason ? `<small style="display:block; margin-top:4px;">${esc(c.revocationReason)}</small>` : ''}</td>
+            <td style="white-space:nowrap;"><button type="button" class="text-button" onclick="Dossier.open(docs[${cid}])">Xem ↗</button>${editBtn}</td></tr>`;
+        }).join('')}
         </tbody></table></div>`;
     }
 
@@ -131,7 +175,9 @@
       if (form.expiryDate.value && form.issueDate.value && form.expiryDate.value <= form.issueDate.value) e.expiryDate = 'Ngày hết hạn phải sau ngày cấp.';
       else if (form.expiryDate.value && form.expiryDate.value <= today) e.expiryDate = 'Chứng nhận đã hết hạn, không thể nộp.';
       const file = form.file.files[0];
-      const fileError = file ? Dossier.check(file, ['pdf', 'jpg', 'jpeg', 'png']) : 'Vui lòng chọn file chứng chỉ.';
+      const fileError = file
+        ? Dossier.check(file, ['pdf', 'jpg', 'jpeg', 'png'])
+        : (editingCertId ? '' : 'Vui lòng chọn file chứng chỉ.');
       if (fileError) e.file = fileError;
       return e;
     }
@@ -142,19 +188,25 @@
       const e = validate(form);
       setErrors(e);
       if (Object.keys(e).length) return;
+      const isEditing = Boolean(editingCertId);
+      const endpoint = isEditing ? `/farmer/certificates/${editingCertId}` : '/farmer/certificates';
+      const method = isEditing ? 'PUT' : 'POST';
       const btn = document.getElementById('btn-submit');
-      btn.disabled = true; btn.textContent = 'Đang gửi…';
-      const res = await API.request('/farmer/certificates', { method: 'POST', body: new FormData(form), suppressErrorToast: true });
-      btn.disabled = false; btn.textContent = 'Gửi xác minh';
+      btn.disabled = true; btn.textContent = isEditing ? 'Đang cập nhật…' : 'Đang gửi…';
+      const formData = new FormData(form);
+      if (isEditing && !form.file.files[0]) formData.delete('file');
+      const res = await API.request(endpoint, { method, body: formData, suppressErrorToast: true });
+      btn.disabled = false; btn.textContent = isEditing ? 'Cập nhật & gửi duyệt lại' : 'Gửi xác minh';
       if (!res.success) {
         const fields = (res.data && res.data.errors) || {};
         setErrors(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])));
         Utils.showToast(res.error, 'error');
         return;
       }
+      cancelEdit();
       form.reset();
       showFile();
-      Utils.showToast(res.data.message || 'Đã nộp hồ sơ chứng nhận.', 'success');
+      Utils.showToast(res.data.message || (isEditing ? 'Đã cập nhật và gửi duyệt lại hồ sơ chứng nhận.' : 'Đã nộp hồ sơ chứng nhận.'), 'success');
       load();
     }
 
@@ -162,7 +214,7 @@
       if (!Auth.requireAuth('Farmer')) return;
       const form = document.getElementById('cert-form');
       form.onsubmit = submit;
-      form.onreset = () => { setErrors({}); setTimeout(showFile); };
+      form.onreset = () => { cancelEdit(); setErrors({}); setTimeout(showFile); };
       const input = document.getElementById('cert-file');
       input.onchange = showFile;
       const zone = document.getElementById('dropzone');
