@@ -49,9 +49,20 @@ const FinancePayoutMessages = {
   confirmTransfer: (net, holder, bank, account) =>
     `Mở QR chi trả ${net} cho ${holder}, ${bank} – ${account}?`,
 
+  contractSource: (code, status) => code + " · " + status,
+  contractStatus: {
+    Completed: "Hoàn thành",
+    Active: "Đang thực hiện",
+    AwaitingDeposit: "Chờ tiền cọc",
+    Terminated: "Đã chấm dứt",
+    Cancelled: "Đã hủy",
+  },
+  incompleteContract: "Chưa hoàn thành",
+
   status: {
     Retail: "Bán lẻ",
     Wholesale: "Bán sỉ",
+    PreOrder: SharedFeatureMessageText.preOrderChannel,
     Contract: "Hợp đồng bao tiêu",
     Verified: "Đã xác minh",
     Unverified: "Chưa xác minh",

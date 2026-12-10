@@ -2,6 +2,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!Auth.requireAuth("Farmer")) return;
   const ui = new FarmerBusinessUI();
   const $ = ui.$;
+  ui.$$('[id$="Channel"] option[value="PreOrder"]').forEach((option) => {
+    option.textContent = ui.label(option.value);
+  });
   const payments = new FarmerPaymentRequestsUI(ui, load);
   const backFromPaymentRequests = $("#backFromPaymentRequests");
   let report = null;
@@ -52,7 +55,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
   }
   function chart(rows) {
-    const channels = ["Retail", "Wholesale", "Contract"];
+    const channels = ["Retail", "Wholesale", "PreOrder", "Contract"];
     const plotStart = 75;
     const plotEnd = 950;
     const groupWidth = (plotEnd - plotStart) / channels.length;

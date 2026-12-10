@@ -77,6 +77,15 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                 bank.VerifiedAt
             );
 
+    internal static B2bcontract? SourceContract(InvoiceLine line, SellerOrder seller) =>
+        line.Invoice.ContractMilestone?.B2bcontract ?? seller.B2bcontract;
+
+    internal static bool IsContractProceeds(InvoiceLine line, SellerOrder seller) =>
+        line.Invoice.ContractMilestoneId.HasValue || seller.B2bcontractId.HasValue;
+
+    internal static bool ContractProceedsOnHold(InvoiceLine line, SellerOrder seller) =>
+        IsContractProceeds(line, seller) && SourceContract(line, seller)?.Status != "Completed";
+
     public IReadOnlyList<PayoutSource> ValidateEligibleProceeds(
         FarmerPayoutContext context,
         long? excludingPayout,
@@ -174,7 +183,10 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                         : 0;
                 });
             decimal gross = decimal.Round(Math.Max(0, collected - settled - held - refunded), 2);
-            string? blocked = bankBlock;
+            var contract = SourceContract(line, seller);
+            string? blocked = ContractProceedsOnHold(line, seller)
+                ? FinancePayoutMessages.ContractIncomplete
+                : bankBlock;
             if (
                 context.Disputes.Any(x =>
                     OfftakeContractRules.OpenDispute(x)
@@ -248,7 +260,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                         x.CategoryId == item.Product.CategoryId
                         && (
                             x.ApplicableOrderType
-                                == (seller.B2bcontractId.HasValue ? "Contract" : order!.OrderType)
+                                == (IsContractProceeds(line, seller) ? "Contract" : order!.OrderType)
                             || x.ApplicableOrderType == "All"
                         )
                         && x.EffectiveDate <= DateOnly.FromDateTime(line.Invoice.IssuedAt)
@@ -291,9 +303,14 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                     line.UnitPriceSnapshot,
                     RevenueAggregationRules.ClassifyChannel(
                         seller.Order.OrderType,
-                        seller.B2bcontractId.HasValue
+                        IsContractProceeds(line, seller)
                     )
                 )
+                {
+                    HoldCode = blocked,
+                    ContractCode = contract?.ContractNumber,
+                    ContractStatus = contract?.Status,
+                }
             );
         }
         return result;
@@ -376,6 +393,10 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
             || payout.NetAmount != decimal.Floor(payout.NetAmount)
         )
             return "MSG172";
+        if (payout.PayoutItems.Any(item =>
+            available.GetValueOrDefault(item.InvoiceLineId)?.HoldCode == FinancePayoutMessages.ContractIncomplete
+        ))
+            return FinancePayoutMessages.ContractIncomplete;
         foreach (var item in payout.PayoutItems)
             if (
                 !available.TryGetValue(item.InvoiceLineId, out var source)

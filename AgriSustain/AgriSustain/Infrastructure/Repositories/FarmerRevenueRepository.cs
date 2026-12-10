@@ -1,4 +1,5 @@
 using System.Data;
+using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Revenue;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services;
@@ -54,6 +55,9 @@ public sealed class FarmerRevenueRepository(
         CancellationToken ct
     )
     {
+        var farmer = await db.FarmerProfiles.AsNoTracking().SingleAsync(x => x.UserId == actor, ct);
+        if (db.Database.CurrentTransaction == null)
+            await PreOrderPayoutInvoices.PrepareAsync(db, farmer.FarmerProfileId, ct);
         // One read transaction keeps totals/details from mixing concurrent financial updates.
         await using var snapshot =
             db.Database.CurrentTransaction == null
@@ -72,12 +76,26 @@ public sealed class FarmerRevenueRepository(
             .ThenInclude(x => x.PaymentInvoiceAllocations)
             .ThenInclude(x => x.PaymentTransaction)
             .Include(x => x.OrderItem!)
+            .ThenInclude(x => x.PreOrderCampaign!)
+            .ThenInclude(x => x.CropSeason)
+            .Include(x => x.Invoice)
+            .ThenInclude(x => x.ContractMilestone!)
+            .ThenInclude(x => x.B2bcontract)
+            .Include(x => x.OrderItem!)
             .ThenInclude(x => x.ContractLine!)
             .ThenInclude(x => x.CropSeason)
             .Include(x => x.OrderItem!)
             .ThenInclude(x => x.OrderItemBatchAllocations)
             .ThenInclude(x => x.HarvestBatch)
             .ThenInclude(x => x.CropSeason)
+            .Include(x => x.OrderItem!)
+            .ThenInclude(x => x.SellerOrder)
+            .ThenInclude(x => x.B2bcontract)
+            .Include(x => x.ShipmentItem!)
+            .ThenInclude(x => x.OrderItemBatchAllocation)
+            .ThenInclude(x => x.OrderItem)
+            .ThenInclude(x => x.SellerOrder)
+            .ThenInclude(x => x.B2bcontract)
             .Include(x => x.OrderItem!)
             .ThenInclude(x => x.SellerOrder)
             .ThenInclude(x => x.Order)
@@ -114,6 +132,13 @@ public sealed class FarmerRevenueRepository(
             .Include(x => x.Order!)
             .ThenInclude(x => x.SellerOrders)
             .ThenInclude(x => x.OrderItems)
+            .ThenInclude(x => x.PreOrderCampaign!)
+            .ThenInclude(x => x.CropSeason)
+            .Include(x => x.Order!)
+            .ThenInclude(x => x.SellerOrders)
+            .ThenInclude(x => x.B2bcontract)
+            .Include(x => x.ContractMilestone!)
+            .ThenInclude(x => x.B2bcontract)
             .Include(x => x.B2bcontract!)
             .ThenInclude(x => x.ContractLines)
             .ThenInclude(x => x.CropSeason)
@@ -144,6 +169,8 @@ public sealed class FarmerRevenueRepository(
             .ThenInclude(x => x.CropSeason)
             .Include(x => x.ContractLine!)
             .ThenInclude(x => x.CropSeason)
+            .Include(x => x.PreOrderCampaign!)
+            .ThenInclude(x => x.CropSeason)
             .ToListAsync(ct);
         var disputes = await db
             .DisputeTickets.AsNoTracking()
@@ -156,7 +183,6 @@ public sealed class FarmerRevenueRepository(
             .UserBankAccounts.AsNoTracking()
             .Where(x => x.UserId == actor && x.IsDefault)
             .SingleOrDefaultAsync(ct);
-        var farmer = await db.FarmerProfiles.AsNoTracking().SingleAsync(x => x.UserId == actor, ct);
         var output = new List<FarmerRevenueEvent>();
         // Request previews and dashboard balances use the same eligibility and historical fee rules.
         var payoutContext =
@@ -187,7 +213,8 @@ public sealed class FarmerRevenueRepository(
                 continue;
             var season =
                 line.ShipmentItem?.OrderItemBatchAllocation.HarvestBatch.CropSeason
-                ?? item.ContractLine?.CropSeason;
+                ?? item.ContractLine?.CropSeason
+                ?? item.PreOrderCampaign?.CropSeason;
             if (season == null)
             {
                 var linked = item
@@ -198,8 +225,9 @@ public sealed class FarmerRevenueRepository(
                     season = linked[0];
             }
             var seller = item.SellerOrder;
-            string channel = Channel(seller);
-            string stage = seller.B2bcontractId.HasValue ? "Milestone" : "Goods";
+            bool isContract = FarmerPayoutRules.IsContractProceeds(line, seller);
+            string channel = RevenueAggregationRules.ClassifyChannel(seller.Order.OrderType, isContract);
+            string stage = isContract ? "Milestone" : "Goods";
             string reference = line.Invoice.InvoiceNumber;
             output.Add(
                 new(
@@ -314,6 +342,8 @@ public sealed class FarmerRevenueRepository(
                 ) > asOf
             )
                 reason ??= "Chưa hết thời gian chờ quyết toán";
+            if (FarmerPayoutRules.ContractProceedsOnHold(line, seller))
+                reason = FinancePayoutMessages.Text(FinancePayoutMessages.ContractIncomplete);
             decimal held = reason != null ? remaining : Math.Min(remaining, prepared);
             decimal eligible = remaining - held;
             decimal accruedCommission = 0;
@@ -395,7 +425,7 @@ public sealed class FarmerRevenueRepository(
                 .OrderItemBatchAllocations.Select(x => x.HarvestBatch.CropSeason)
                 .DistinctBy(x => x.CropSeasonId)
                 .ToList();
-            var season = linked.Count == 1 ? linked[0] : null;
+            var season = linked.Count == 1 ? linked[0] : item.PreOrderCampaign?.CropSeason;
             output.Add(
                 new(
                     "order:" + item.OrderItemId,
@@ -448,6 +478,25 @@ public sealed class FarmerRevenueRepository(
                 payment.Order?.OrderType,
                 isContractPayment
             );
+            var ownedOrders = payment.Order?.SellerOrders
+                .Where(seller => seller.FarmerProfileId == farmer.FarmerProfileId)
+                .ToList() ?? [];
+            var contract = payment.B2bcontract ?? payment.ContractMilestone?.B2bcontract
+                ?? ownedOrders.Select(seller => seller.B2bcontract).FirstOrDefault(link => link != null);
+            string? contractHold = isContractPayment && contract?.Status != "Completed"
+                ? FinancePayoutMessages.Text(FinancePayoutMessages.ContractIncomplete)
+                : null;
+            bool isPreOrder = channel == AgriSustain.Application.Services.PreOrders.PreOrderRules.OrderType;
+            if (isPreOrder && season == null)
+            {
+                var seasons = ownedOrders.SelectMany(seller => seller.OrderItems)
+                    .Select(item => item.PreOrderCampaign?.CropSeason)
+                    .OfType<CropSeason>()
+                    .DistinctBy(cropSeason => cropSeason.CropSeasonId)
+                    .ToList();
+                if (seasons.Count == 1)
+                    season = seasons[0];
+            }
             // Shared checkout receipts are split by the stored seller amounts, not attributed in full to every farm.
             if (payment.Order != null)
             {
@@ -494,6 +543,7 @@ public sealed class FarmerRevenueRepository(
                     remainingDeposit > 0 ? "Held" : "Verified",
                     Receipts: amount,
                     Deposits: remainingDeposit,
+                    HoldReason: remainingDeposit > 0 ? contractHold : null,
                     TransferReference: payment.ProviderTransactionReference
                 )
             );
@@ -510,7 +560,10 @@ public sealed class FarmerRevenueRepository(
                                 / invoiceTotals[x.InvoiceId]
                             : 0
                     );
-                decimal unallocated = Math.Max(0, amount - allocatedOwned);
+                decimal goodsReceipt = isPreOrder
+                    ? Math.Min(amount, ownedOrders.Sum(seller => seller.Subtotal))
+                    : amount;
+                decimal unallocated = Math.Max(0, goodsReceipt - allocatedOwned);
                 if (unallocated > 0)
                     output.Add(
                         new(
@@ -524,7 +577,7 @@ public sealed class FarmerRevenueRepository(
                             "Settlement",
                             "Held",
                             Held: unallocated,
-                            HoldReason: "Khoản thu chờ phân bổ, hóa đơn hoặc đối soát; chưa đủ điều kiện chi trả"
+                            HoldReason: contractHold ?? FinancePayoutMessages.Text("UNALLOCATED_HOLD")
                         )
                     );
             }

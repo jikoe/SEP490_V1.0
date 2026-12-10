@@ -24,6 +24,7 @@ public sealed class FinanceFarmerPayoutService(
         FeatureResult<T>.Fail(
             code == "MSG173" ? "FORBIDDEN"
                 : code == "MSG174" ? "CONFLICT"
+                : code == FinancePayoutMessages.ContractIncomplete ? "MSG172"
                 : code,
             FinancePayoutMessages.Text(code)
         );
@@ -140,6 +141,8 @@ public sealed class FinanceFarmerPayoutService(
                     .Lines.FirstOrDefault(x => x.InvoiceLineId == item.InvoiceLineId)
                     ?.Invoice.InvoiceNumber,
                 channel = conditions.GetValueOrDefault(item.InvoiceLineId)?.Channel,
+                contractCode = conditions.GetValueOrDefault(item.InvoiceLineId)?.ContractCode,
+                contractStatus = conditions.GetValueOrDefault(item.InvoiceLineId)?.ContractStatus,
                 holdReason = conditions.GetValueOrDefault(item.InvoiceLineId)?.HoldReason,
                 gross = item.GrossAmount,
                 commission = item.CommissionAmount,
@@ -147,7 +150,7 @@ public sealed class FinanceFarmerPayoutService(
                 net = item.NetAmount,
                 item.SourceAmountSettled,
             }),
-            holdReason = FarmerPayoutRules.Paid(payout) ? null
+            holdReason = plan != null || FarmerPayoutRules.Paid(payout) ? null
             : rules.ValidateBeforeTransfer(context, DateTime.UtcNow) is { } reason
                 ? FinancePayoutMessages.Text(reason)
             : null,
