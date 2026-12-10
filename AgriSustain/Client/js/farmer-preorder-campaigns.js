@@ -8,7 +8,8 @@
     Cancelled: ['Đã hủy', '#f8eeea', '#ad6955']
   };
   const ORDER_STATUS = {
-    PendingPayment: 'Chờ thanh toán', AwaitingHarvest: 'Chờ thu hoạch', Cancelled: 'Đã hủy', Pending: 'Đã phân bổ hàng'
+    PendingPayment: 'Chờ thanh toán', AwaitingHarvest: 'Chờ thu hoạch', Cancelled: 'Đã hủy', Pending: 'Đã phân bổ hàng',
+    Processing: 'Đã phân bổ, đang xử lý giao', Completed: 'Hoàn thành'
   };
   const esc = (v) => Utils.escapeHtml(v == null ? '' : String(v));
   const clean = (v) => String(v ?? '').replace(/\bMSG\d+\b:?\s*/g, '').trim();
@@ -31,6 +32,7 @@
     const params = new URLSearchParams({ page: state.page, pageSize: state.pageSize });
     if (state.keyword) params.set('keyword', state.keyword);
     if (state.status) params.set('status', state.status);
+    if (state.productId) params.set('productId', state.productId);
     const box = document.getElementById('campaign-list');
     const res = await API.request(`${BASE}?${params}`, { suppressErrorToast: true });
     if (!res.success) {
@@ -42,6 +44,7 @@
     notice('');
     const page = res.data;
     state.items = page.items || [];
+    fillProductFilter(state.items);
     if (!state.items.length) {
       box.innerHTML = '<p class="muted" style="padding:20px;">Không có chiến dịch nào phù hợp.</p>';
     } else {
@@ -81,6 +84,19 @@
     const map = {};
     Object.entries(raw).forEach(([k, v]) => { map[k.charAt(0).toLowerCase() + k.slice(1)] = Array.isArray(v) ? v[0] : v; });
     return map;
+  }
+
+  // UC-FAR-05 list filter by product: the Farmer's products from the options and from the campaigns already listed.
+  const filterProducts = new Map();
+  function fillProductFilter(items) {
+    (state.options?.products || []).forEach((p) => filterProducts.set(String(p.productId), p.productName));
+    (items || []).forEach((c) => { if (c.productId) filterProducts.set(String(c.productId), c.productName); });
+    const select = document.getElementById('filter-form').productId;
+    const current = select.value;
+    select.innerHTML = '<option value="">Tất cả</option>' + [...filterProducts]
+      .sort((a, b) => a[1].localeCompare(b[1], 'vi'))
+      .map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
+    select.value = filterProducts.has(current) ? current : '';
   }
 
   async function loadOptions() {
@@ -133,7 +149,7 @@
       document.getElementById('hint-target').textContent = '';
     } else {
       box.innerHTML = `<span class="po-chip">🌱 Thu hoạch dự kiến ${day(season.estimatedHarvestDate)}</span>`
-        + (season.maxTarget != null ? `<span class="po-chip">📦 Có thể bán trước tối đa ${qty(season.maxTarget)} ${esc(unit)}</span>` : '');
+        + (season.maxTarget != null ? `<span class="po-chip">📦 Có thể bán trước tối đa ${qty(seasonMax(season))} ${esc(unit)}</span>` : '');
       document.getElementById('hint-target').textContent = season.maxTarget != null && !state.editing ? `Tối đa ${qty(season.maxTarget)} ${unit}` : '';
     }
     updatePreview(form);
@@ -162,6 +178,12 @@
       : '<p class="po-note">Kho đặt trước của mùa vụ này hiện không còn hàng (chưa ghi lô, đã phân bổ / giữ hết, hoặc lô không còn đủ hạn sử dụng). Ghi thêm lô ở <a href="harvest-batches.html">Quản lý lô thu hoạch</a> (chọn đúng sản phẩm và mùa vụ của chiến dịch), rồi quay lại phân bổ.</p>';
   }
 
+  // The season's room for this campaign: when editing, the campaign's own current target is part of "other campaigns".
+  function seasonMax(season) {
+    const own = state.editing && state.editing.cropSeasonId === season.cropSeasonId ? Number(state.editing.targetQuantity || 0) : 0;
+    return Number(season.maxTarget) + own;
+  }
+
   // Step 3: suggest dates around the harvest for a new campaign (only fills empty fields).
   // BR-PRE-07: the delivery window is at most 3 days (both ends counted): Giao đến ≤ Giao từ + 2.
   const WINDOW_DAYS = 3;
@@ -174,6 +196,14 @@
     to.min = low;
     to.max = high;
     if (to.value && (to.value < low || to.value > high)) to.value = low <= high ? high : '';
+    // Reschedule: with this Giao từ no Giao đến fits (later than the old window and at most 3 days): say which Giao từ works.
+    const hint = form.querySelector('[data-error="deliveryTo"]');
+    if (hint && minTo) {
+      const earliestFrom = addDays(minTo, -(WINDOW_DAYS - 1));
+      hint.textContent = low > high
+        ? `Với Giao từ ${day(from)} không còn ngày Giao đến hợp lệ (phải sau ${day(addDays(minTo, -1))} và tối đa ${day(high)}). Hãy chọn Giao từ từ ngày ${day(earliestFrom > (form.deliveryFrom.min || '') ? earliestFrom : form.deliveryFrom.min)} trở đi.`
+        : '';
+    }
   }
   function windowError(from, to) {
     if (!from || !to) return null;
@@ -610,6 +640,9 @@
     if (!res.success) { Utils.showToast(clean(res.error), 'error'); return; }
     const c = res.data.campaign;
     const rows = res.data.preOrders || [];
+    // Number by payment time among paid pre-orders; the number stays after earlier ones are served.
+    const paidRank = new Map(rows.filter((r) => r.paidAt).slice()
+      .sort((a, b) => String(a.paidAt).localeCompare(String(b.paidAt))).map((r, i) => [r, i + 1]));
     document.getElementById('detail-title').textContent = c.campaignName;
     document.getElementById('detail-body').innerHTML = `
       <p style="margin-top:0;">${badge(c.status)} · ${esc(c.productName)} · ${esc(c.seasonName)}</p>
@@ -620,7 +653,7 @@
         : stockHint(c) ? '<p class="acc-hint">Hàng thu hoạch của mùa vụ đang được giữ cho đơn đặt trước (trên sàn hiển thị hết hàng) cho đến khi bạn bấm Mở bán thường.</p>' : ''}
       <h3 style="margin:18px 0 8px;">Đơn đặt trước (${rows.length})</h3>
       ${!rows.length ? '<p class="muted">Chưa có đơn đặt trước.</p>' : `<div class="table-wrap" style="min-height:0;"><table style="min-width:0;"><thead><tr><th>Thứ tự</th><th>Mã đơn</th><th>Khách hàng</th><th>Số lượng</th><th>Thành tiền</th><th>Thanh toán lúc</th><th>Trạng thái</th></tr></thead><tbody>
-        ${rows.map((r, i) => `<tr><td>${r.status === 'AwaitingHarvest' ? `#${rows.slice(0, i + 1).filter((x) => x.status === 'AwaitingHarvest').length}` : '—'}</td><td>${esc(r.orderCode)}</td><td>${esc(r.customerName)}</td><td>${qty(r.quantity)} ${esc(c.unit)}</td><td>${Utils.formatVND(r.amount)}</td>
+        ${rows.map((r) => `<tr><td>${paidRank.has(r) ? `#${paidRank.get(r)}` : '—'}</td><td>${esc(r.orderCode)}</td><td>${esc(r.customerName)}</td><td>${qty(r.quantity)} ${esc(c.unit)}</td><td>${Utils.formatVND(r.amount)}</td>
           <td>${r.paidAt ? esc(new Date(r.paidAt.endsWith('Z') ? r.paidAt : `${r.paidAt}Z`).toLocaleString('vi-VN')) : '—'}</td><td>${esc(ORDER_STATUS[r.status] || r.status)}</td></tr>`).join('')}
       </tbody></table></div>`}`;
     document.getElementById('detail-dialog').showModal();
@@ -632,6 +665,7 @@
       event.preventDefault();
       state.keyword = event.target.keyword.value.trim();
       state.status = event.target.status.value;
+      state.productId = event.target.productId.value;
       state.page = 1;
       load();
     };
