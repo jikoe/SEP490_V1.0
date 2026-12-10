@@ -61,7 +61,10 @@ public static class FarmManagementMessages
 
     public const string MSG137 = "Đã cấp QR cho lô thu hoạch; mã truy xuất được liên kết cố định với lô này.";
 
-    public const string MSG138 = "Đã ghi nhận vấn đề hoặc điều chỉnh có lý do và lưu lịch sử. Hàng nghi vấn không được phân bổ mới; chưa có quyết định phê duyệt thu hồi.";
+    public const string MSG138 = "Đã lưu điều chỉnh số lượng và cập nhật tồn khả dụng của lô.";
+    public const string BatchAdjustmentOnly = "Chỉ có thể điều chỉnh số lượng tồn của lô.";
+    public const string BatchAdjustmentQuantity = "Nhập số lượng điều chỉnh khác 0, tối đa 3 chữ số thập phân.";
+    public const string BatchAdjustmentBalance = "Không thể giảm quá số lượng tồn khả dụng của lô.";
 
     public const string MSG139 = "Lô hết hạn, bị thu hồi hoặc bị chặn không đủ điều kiện cấp/cung cấp nhãn QR hoặc phân bổ hàng mới.";
 

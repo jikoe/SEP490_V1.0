@@ -441,21 +441,24 @@ public sealed class FarmerOfftakeContractService(
                     .SingleOrDefault(x => x.ContractMilestoneId == input.MilestoneId);
                 if (context.Contract.Status != "Active")
                     return "MSG131";
-                if (
-                    milestone == null
-                    || input.Quantity <= 0
-                    || input.Quantity
-                        > (milestone.DeliveryQuantity ?? 0) - milestone.DeliveredQuantity
-                    || input.ProposedDate < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))
-                    || input.ProposedDate < context.Contract.ValidFrom
-                    || input.ProposedDate > context.Contract.ValidUntil
-                    || OfftakeScheduleService.ReadSchedule(context.History)
-                        .Any(x => x.MilestoneId == input.MilestoneId && x.Status == "Pending")
-                    || !OfftakeContractRules.Text(input.Reason)
-                )
+                if (!OfftakeContractRules.Feedback(input.Reason))
+                    return "MSG109";
+                if (milestone?.DeliveryQuantity is not > 0 || milestone.FulfillmentStatus == "Delivered")
                     return "MSG120";
-                if (input.Quantity != (milestone.DeliveryQuantity ?? 0) - milestone.DeliveredQuantity)
+                if (OfftakeScheduleService.ReadSchedule(context.History)
+                    .Any(x => x.MilestoneId == input.MilestoneId && x.Status == "Pending"))
+                    return "OfftakeRequestPending";
+
+                if (input.Kind == OfftakeScheduleService.Shortage)
+                    return OfftakeScheduleService.ValidShortage(milestone, input.Quantity)
+                        ? "MSG-OC-32" : "OfftakeShortageQuantity";
+                if (input.Kind is not (null or OfftakeScheduleService.Reschedule))
+                    return "MSG120";
+                if (input.Quantity <= 0 || input.Quantity != milestone.DeliveryQuantity.Value - milestone.DeliveredQuantity)
                     return "OfftakeWholeRemainder";
+                if (input.ProposedDate < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))
+                    || input.ProposedDate < context.Contract.ValidFrom || input.ProposedDate > context.Contract.ValidUntil)
+                    return "OfftakeRescheduleDate";
                 return "MSG145";
             },
             ct
@@ -632,7 +635,8 @@ public sealed class FarmerOfftakeContractService(
             ticket.DecisionAt = now;
             ticket.ResolutionNotes = OfftakeWorkflowMessages.DeliveryAgreement;
             OfftakeService.FinalizeInspection(milestone, disputed.Sum(i => i.AcceptedQuantity!.Value), now,
-                input.SettleWithinTolerance);
+                input.SettleWithinTolerance && !OfftakeScheduleService.HasNegotiatedShortage(context.History,
+                    milestone.ContractMilestoneId));
             return "MSG-OC-27";
         }, ct);
 
@@ -828,6 +832,7 @@ public sealed class FarmerOfftakeContractService(
                         "MSG105"
                         or "MSG107"
                         or "MSG145"
+                        or "MSG-OC-32"
                         or "MSG151"
                         or "MSG152"
                         or "MSG153"
@@ -848,7 +853,9 @@ public sealed class FarmerOfftakeContractService(
                         ("Confirm" or "Amend", "MSG-OC-12") => "depositAmount",
                         ("Confirm", "MSG-OC-26" or "OfftakeDepositWindow") => "depositRatePercent",
                         ("Confirm", "OfftakeDepositRevision") => "reason",
-                        ("Delay", "OfftakeWholeRemainder") => "quantity",
+                        ("Delay", "OfftakeWholeRemainder" or "OfftakeShortageQuantity") => "quantity",
+                        ("Delay", "OfftakeRescheduleDate") => "proposedDate",
+                        ("Delay", "MSG109") => "reason",
                         ("Confirm", "MSG-OC-11" or "MSG-OC-13" or "MSG02" or "MSG120")
                             => "cropSeasonId",
                         ("Reject" or "Amend", "MSG109") => "reason",
@@ -873,7 +880,17 @@ public sealed class FarmerOfftakeContractService(
                     OccurredAt = DateTime.UtcNow,
                 };
                 repository.Record(audit);
-                Queue(context, action, code, input.RequestKey, false, input.Reason);
+                var noticeDetail = input.Reason;
+                if (code == "MSG-OC-32" && input is ContractDelayRequest proposal)
+                {
+                    var milestone = OfftakeContractRules.Milestones(context)
+                        .Single(x => x.ContractMilestoneId == proposal.MilestoneId);
+                    var unit = OfftakeContractRules.Lines(context)
+                        .FirstOrDefault(x => x.ContractLineId == milestone.ContractLineId)?.UnitSnapshot;
+                    noticeDetail = OfftakeWorkflowMessages.ProposalQuantity(proposal.Quantity, unit)
+                        + $" Lý do: {input.Reason?.Trim()}";
+                }
+                Queue(context, action, code, input.RequestKey, false, noticeDetail);
                 return Task.FromResult(
                     FeatureResult<ContractActionResult>.Ok(
                         new(
@@ -995,6 +1012,7 @@ public sealed class FarmerOfftakeContractService(
             depositAmount = version.FarmerProposedDeposit
                 ?? (version.VersionStatus == "Signed" ? contract.DepositAmount : (decimal?)null),
             depositWindowDays = OfftakeService.ReadSnapshot(version)?.DepositDays ?? 3,
+            deliveryRequests = OfftakeScheduleService.ReadSchedule(context.History),
             depositDueAtUtc = Utc(contract.DepositDueAtUtc),
             responseDueAtUtc = Utc(version.ResponseDueAtUtc),
             contract.CancellationReason,

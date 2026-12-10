@@ -13,6 +13,8 @@ public interface IOfftakeRepository
     Task<Shipment?> FindShipmentForInspectionAsync(long buyerId, long contractId, long shipmentId, CancellationToken ct);
     Task<ContractMilestone?> FindMilestoneForSettlementAsync(long buyerId, long contractId, long milestoneId, CancellationToken ct) =>
         Task.FromResult<ContractMilestone?>(null);
+    Task<IReadOnlyList<AuditLog>> DeliveryProposalHistoryAsync(long contractId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AuditLog>>([]);
     void AddAudit(AuditLog log) { }
     Task<DisputeEvidence?> FindContractEvidenceAsync(long buyerUserId, long contractId, long evidenceId, CancellationToken ct);
     Task<ContractTerminationRequest?> FindTerminationRequestAsync(long buyerUserId, long contractId, CancellationToken ct) =>

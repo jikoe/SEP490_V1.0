@@ -2,7 +2,7 @@
 const FarmerBusinessMessages = {
   required: "Vui lòng nhập đầy đủ thông tin bắt buộc, không chỉ chứa khoảng trắng.",
   invalid: "Thông tin không hợp lệ. Vui lòng kiểm tra lại.",
-  reason: "Lý do từ chối hoặc sửa đổi phải có từ 20–500 ký tự sau khi bỏ khoảng trắng đầu và cuối.",
+  reason: "Vui lòng nhập lý do có nội dung sau khi bỏ khoảng trắng đầu và cuối, tối đa 500 ký tự.",
   loadFailed: SharedFeatureMessageText.loadFailed,
   saveFailed: "Không thể lưu dữ liệu. Vui lòng thử lại.",
   conflict: "Dữ liệu đã thay đổi. Vui lòng tải lại; không thực hiện thao tác trùng.",

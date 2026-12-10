@@ -21,6 +21,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     $(id).textContent = content ?? "";
   };
   const money = (value) => ui.money(value);
+  const requestKind = $("#deliveryRequestKind");
+  for (const [kind, label] of Object.entries(workflow.deliveryRequestType))
+    requestKind.add(new Option(label, kind));
+  for (const id of ["#contractFeedback", "#deposit-change-reason", "#delayReason", "#terminationReason"])
+    $(id).placeholder = workflow.enterReason;
+  const requestIsShortage = () => requestKind.value === "Shortage";
+  const requestMilestone = () => current?.milestones.find(item => item.id === Number(value("#delayMilestone")));
+  const reasonError = reason => !reason || reason.length > 500 ? ui.m.reason : "";
   const vietnamDateTime = new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short",
   });
@@ -275,12 +283,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         `${item.milestoneTitle} · ${ui.date(item.dueDate)} · còn có thể giao ${ui.number(item.dispatchableQuantity)} ${milestoneUnit(item, row.lines)}`,
       "Chọn đợt giao",
     );
-    ui.options(
-      "#delayMilestone",
-      row.milestones.filter((item) => item.deliveryQuantity > item.deliveredQuantity),
-      (item) => item.milestoneTitle,
-      "Chọn đợt giao",
-    );
+    renderRequestMilestones();
     $("#milestoneRows").innerHTML = row.milestones.filter(item => item.deliveryQuantity > 0)
       .map(
         (item) =>
@@ -397,7 +400,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         .join("") || `<li>${ui.escape(ui.m.noRecords)}</li>`;
     syncButtons();
     batches();
-    delayUnit();
+    renderDeliveryRequestHistory(row);
     if (row.notificationFailed) ui.notice(ui.m.noticeFailed, true);
   }
 
@@ -434,12 +437,54 @@ document.addEventListener("DOMContentLoaded", async () => {
     quantityLimits();
   }
 
+  function renderRequestMilestones() {
+    const shortage = requestIsShortage();
+    const pending = new Set((current.deliveryRequests || []).filter(item => item.status === "Pending")
+      .map(item => item.milestoneId));
+    const milestones = current.milestones.filter(item => item.deliveryQuantity > 0 &&
+      item.fulfillmentStatus !== "Delivered" && !pending.has(item.id) &&
+      (shortage ? item.acceptedQuantity < item.deliveryQuantity : item.deliveredQuantity < item.deliveryQuantity));
+    const previous = value("#delayMilestone");
+    ui.options("#delayMilestone", milestones, item => item.milestoneTitle, workflow.selectDeliveryMilestone);
+    if (milestones.some(item => String(item.id) === previous)) $("#delayMilestone").value = previous;
+    $("#rescheduleQuantityField").hidden = shortage;
+    $("#rescheduleDateField").hidden = shortage;
+    $("#shortageQuantityField").hidden = !shortage;
+    $("#delayDate").disabled = shortage;
+    $("#shortageQuantity").disabled = !shortage;
+    $("#delayDate").min = current.today ?? "";
+    $("#delayDate").max = current.validUntil ?? "";
+    $("#delayButton").textContent = shortage ? workflow.sendShortage : workflow.sendReschedule;
+    $("#delayButton").disabled = busy || current.status !== "Active" || !milestones.length;
+    delayUnit();
+  }
+
   function delayUnit() {
-    const milestone = current?.milestones.find(
-      (item) => item.id === Number(value("#delayMilestone")),
-    );
-    $("#delayQuantity").value = milestone ? milestone.deliveryQuantity - milestone.deliveredQuantity : "";
-    $("label[for=delayQuantity]").textContent = workflow.remainingDelivery;
+    const milestone = requestMilestone();
+    const unit = milestoneUnit(milestone ?? {});
+    $("#delayQuantity").value = milestone
+      ? ui.number(milestone.deliveryQuantity - milestone.deliveredQuantity) + " " + unit : "";
+    text("#shortageCommittedQuantity", milestone ? [
+      workflow.deliveryCommitment + " " + ui.number(milestone.deliveryQuantity) + " " + unit,
+      workflow.accepted + " " + ui.number(milestone.acceptedQuantity) + " " + unit,
+    ].join(" · ") : "");
+  }
+
+  function renderDeliveryRequestHistory(row) {
+    const items = row.deliveryRequests || [];
+    $("#scheduleProposals").innerHTML = items.length ? "<ul>" + items.map(item => {
+      const milestone = row.milestones.find(m => m.id === item.milestoneId);
+      const details = [
+        workflow.deliveryRequestType[item.kind], workflow.scheduleStatus[item.status],
+        ui.number(item.quantity) + " " + milestoneUnit(milestone ?? {}),
+        item.date ? ui.date(item.date) : "",
+        item.reason ? workflow.reasonLabel + " · " + item.reason : "",
+        item.decision ? workflow.decideDeliveryReason + " · " + item.decision.reason : "",
+        item.decision && item.kind === "Reschedule"
+          ? workflow.deliveryEffectiveDate + " · " + ui.date(item.decision.effectiveDate) : "",
+      ];
+      return "<li>" + esc(details.filter(Boolean).join(" · ")) + "</li>";
+    }).join("") + "</ul>" : "";
   }
 
   function quantityLimits() {
@@ -491,7 +536,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       busy ||
       current?.status !== "Active" ||
       !current.milestones.some((item) => item.dispatchableQuantity > 0);
-    $("#delayButton").disabled = busy || current?.status !== "Active";
+    $("#delayButton").disabled = busy || current?.status !== "Active" || $("#delayMilestone").options.length < 2;
     const termination = current?.termination;
     const canTerminate = current?.status === "Active";
     $("#terminationButton").disabled = busy || !canTerminate ||
@@ -517,16 +562,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (row.termination?.requestKind === "Violation") {
       void showCaseEvidence($("#terminationCaseEvidence"), row.termination.id, base + "/evidence");
     }
-    $("#scheduleProposals").replaceChildren();
-    void ui.request(`${base}/${id}/schedule-proposals`).then(items => {
-      if (current !== row || !items.length) return;
-      $("#scheduleProposals").innerHTML = "<ul>" + items.map(item => "<li>"
-        + esc(ui.date(item.date)) + " · " + esc(workflow.scheduleStatus[item.status])
-        + (item.decision ? " · " + esc(item.decision.reason)
-          + " · " + esc(ui.date(item.decision.effectiveDate)) : "") + "</li>").join("") + "</ul>";
-    }).catch(() => {
-      if (current === row) text("#scheduleProposals", workflow.unavailable);
-    });
+
     ui.go(screen);
   }
 
@@ -578,7 +614,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         },
         delay: {
           milestoneid: "#delayMilestone",
-          quantity: "#delayQuantity",
+          quantity: requestIsShortage() ? "#shortageQuantity" : "#delayMilestone",
           proposeddate: "#delayDate",
           reason: "#delayReason",
         },
@@ -704,7 +740,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (ui.fields.show([
       [$("#contractSeason"), season?.value && !season.disabled ? "" : ui.m.seasonRequired],
       [$("#farmerDeposit"), !Number.isInteger(rate) || rate < 10 || rate > 80 ? workflow.invalidDepositRate : ""],
-      [$("#deposit-change-reason"), current.depositReturnReason && (reason.length < 20 || reason.length > 500) ? workflow.invalidDepositRevision : ""],
+      [$("#deposit-change-reason"), current.depositReturnReason ? reasonError(reason) : ""],
     ])) return;
     command("confirm", {versionNo: current.currentVersionNo, cropSeasonId: Number(value("#contractSeason")),
       depositRatePercent: rate, reason: reason || null});
@@ -712,7 +748,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#rejectContract").onclick = () => {
     if (!canRespondToTerms(current)) return;
     const reason = value("#contractFeedback");
-    if (reason.length < 20 || reason.length > 500) {
+    if (reasonError(reason)) {
       ui.notice("");
       ui.fields.show([[$("#contractFeedback"), ui.m.reason]]);
       return;
@@ -724,7 +760,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const reason = value("#contractFeedback");
     if (
       ui.fields.show([
-        [$("#contractFeedback"), reason.length < 20 || reason.length > 500 ? ui.m.reason : ""],
+        [$("#contractFeedback"), reasonError(reason)],
         [
           $("#amendmentChanges"),
           !value("#amendmentChanges") ? ui.m.amendmentRequired : "",
@@ -748,8 +784,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#shipmentMilestone").onchange = batches;
   $("#shipmentBatch").onchange = quantityLimits;
   $("#delayMilestone").onchange = delayUnit;
+  requestKind.onchange = () => {
+    for (const id of ["#delayDate", "#shortageQuantity", "#delayMilestone"])
+      ui.fields.clear($(id));
+    if (current) renderRequestMilestones();
+  };
+  $("#delayForm").addEventListener("reset", () => queueMicrotask(() => {
+    if (current) renderRequestMilestones();
+  }));
   function contractFieldMessage(control) {
     const label = (control.labels?.[0]?.textContent || "").replace(/\s*\*\s*$/, "").trim();
+    if (["delayReason", "terminationReason"].includes(control.id))
+      return reasonError(control.value.trim());
     if (control.validity.badInput) return ui.m.validInput;
     if (control.required && !control.value.trim()) return ui.m.requiredField(label);
     if (
@@ -767,23 +813,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (control.validity.rangeUnderflow) return ui.m.minField(control.min);
     if (control.validity.stepMismatch)
       return ui.m.quantityPrecision;
-    if (
-      control.id === "delayDate" &&
-      control.value <
-        new Date().toLocaleDateString("sv-SE", {
-          timeZone: "Asia/Ho_Chi_Minh",
-        })
-    )
-      return ui.m.futureDeliveryDate;
-    if (control.id === "delayQuantity") {
-      const milestone = current?.milestones.find(
-        (item) => item.id === Number(value("#delayMilestone")),
-      );
-      if (
-        milestone &&
-        Number(control.value) > milestone.deliveryQuantity - milestone.deliveredQuantity
-      )
-        return ui.m.delayLimit;
+    if (control.id === "delayDate" && !control.validity.valid)
+      return workflow.invalidRescheduleDate;
+    if (control.id === "shortageQuantity") {
+      const milestone = requestMilestone();
+      const quantity = control.valueAsNumber;
+      if (!milestone || !Number.isFinite(quantity) || quantity >= milestone.deliveryQuantity ||
+          quantity < milestone.acceptedQuantity)
+        return workflow.invalidShortageQuantity;
     }
     if (!control.validity.valid) return ui.m.validInput;
     return "";
@@ -809,16 +846,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
   $("#delayForm").onsubmit = (event) => {
     event.preventDefault();
-    command(
-      "delay",
-      {
-        milestoneId: Number(value("#delayMilestone")),
-        quantity: Number(value("#delayQuantity")),
-        proposedDate: value("#delayDate"),
-        reason: value("#delayReason"),
-      },
-      event.currentTarget,
-    );
+    if ($("#delayButton").disabled) return;
+    const milestone = requestMilestone();
+    const shortage = requestIsShortage();
+    command("delay", {
+      kind: requestKind.value,
+      milestoneId: Number(value("#delayMilestone")),
+      quantity: shortage ? Number(value("#shortageQuantity"))
+        : milestone ? milestone.deliveryQuantity - milestone.deliveredQuantity : 0,
+      ...(shortage ? {} : { proposedDate: value("#delayDate") }),
+      reason: value("#delayReason"),
+    }, event.currentTarget);
   };
   text("#case-evidence-requests-title", workflow.caseRequests);
   text("#case-decision-title", workflow.caseDecision);
