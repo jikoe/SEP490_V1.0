@@ -54,6 +54,19 @@
   min-height: 38px; border: 1px solid #d2e1e4; border-radius: 7px; color: #153a42; background: white;
 }
 .offtake label input[readonly] { background: #f5f7f7; }
+.offtake-product-fields > label {
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+#proposal-form .offtake-field-error {
+  margin: 5px 0 9px; color: #962b32; font-weight: 500;
+}
+#proposal-form [aria-invalid="true"] { border-color: #b84048; }
+#proposal-quantity-range { margin: 0 0 9px; }
+.offtake-proposal-terms-toolbar { display: flex; justify-content: flex-end; margin: 0 0 12px; }
+.offtake-custom-terms { min-width: 0; margin: 0; padding: 0; border: 0; }
+#proposal-template-terms > .offtake-terms {
+  background: #f8fbfa; border: 1px solid #d7e8e7; border-radius: 8px; padding: 10px 14px;
+}
 .offtake-tracking label input[type="checkbox"] {
   display: inline-block; width: auto; min-height: 0; margin: 0 4px 0 0; vertical-align: middle;
 }
@@ -156,7 +169,7 @@
 @media (max-width: 1130px) {
   .offtake .offtake-main { padding: 18px; }
   .offtake-wizard { grid-template-columns: minmax(145px, .55fr) minmax(0, 2fr); }
-  .offtake-summary { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .offtake-summary { grid-column: 2; }
   .offtake-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {

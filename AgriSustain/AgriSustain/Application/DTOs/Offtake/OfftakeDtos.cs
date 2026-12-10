@@ -289,7 +289,8 @@ public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, Dat
     bool SettleWithinTolerance = true);
 
 /// <summary>UC-WB-07: buyer confirms settling an under-delivered milestone at its actual accepted quantity.</summary>
-public sealed record OfftakeShortageSettlementRequest(string? Reason);
+public sealed record OfftakeShortageSettlementRequest(
+    string? Reason, long? ProposalId = null, bool OutsideSettlementConfirmed = false);
 
 public sealed record OfftakeTerminationRequest(
     long Id,
@@ -352,6 +353,7 @@ public sealed record OfftakeDelivery(
     public long Id { get; init; }
     public bool CanSettleShortage { get; init; }
     public bool ShortageSettled { get; init; }
+    public long? ShortageProposalId { get; init; }
 }
 
 public sealed record OfftakeShipment(

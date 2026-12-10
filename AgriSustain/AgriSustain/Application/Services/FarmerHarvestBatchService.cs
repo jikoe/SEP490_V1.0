@@ -95,7 +95,7 @@ public sealed class FarmerHarvestBatchService(
                     input.ActualHarvestDate!.Value,
                     input.ActualYield,
                     input.ExpirationDate!.Value,
-                    input.QualityNotes?.Trim(),
+                    null,
                     now
                 );
                 rules.ReconcileStock(batch);
@@ -157,7 +157,6 @@ public sealed class FarmerHarvestBatchService(
                 FarmState.Text(input.Unit, 50, "unit");
                 FarmState.Require(b.StockEnteredAt.HasValue, FarmManagementMessages.MSG131);
                 FarmState.Text(input.Reason, 500, "reason");
-                FarmState.Text(input.QualityNotes, 500, "qualityNotes", false);
                 FarmState.Require(
                     b.BatchCode == input.BatchCode.Trim()
                         && b.ProductId == input.ProductId
@@ -173,7 +172,7 @@ public sealed class FarmerHarvestBatchService(
                     "expirationDate"
                 );
                 rules.ProtectCommitments(before.Commitments, input.ExpirationDate!.Value);
-                b.UpdateDetails(input.ExpirationDate.Value, input.QualityNotes?.Trim());
+                b.UpdateDetails(input.ExpirationDate.Value, b.QualityNotes);
                 repo.Audit(
                     actor,
                     "HarvestBatch",
@@ -215,55 +214,37 @@ public sealed class FarmerHarvestBatchService(
                     FarmManagementMessages.MSG120
                 );
                 FarmState.Require(
-                    input.IssueType is "quality" or "adjustment",
-                    FarmManagementMessages.MSG120,
+                    input.IssueType == "adjustment",
+                    FarmManagementMessages.BatchAdjustmentOnly,
                     "issueType"
                 );
-                if (input.IssueType == "quality")
-                {
-                    FarmState.Amount(
-                        input.Quantity,
-                        "quantity",
-                        message: FarmManagementMessages.MSG103
-                    );
-                    FarmState.Require(
-                        input.Quantity
-                            <= b.HarvestYield + before.AdjustmentQuantity - before.ShippedQuantity,
-                        FarmManagementMessages.MSG103,
-                        "quantity"
-                    );
-                    b.BlockSuspectGoods();
-                }
-                else
-                {
-                    FarmState.Require(
-                        input.Quantity != 0
-                            && Math.Abs(input.Quantity) <= 999999999999999m
-                            && decimal.Round(input.Quantity, 3) == input.Quantity,
-                        FarmManagementMessages.MSG103,
-                        "quantity"
-                    );
-                    rules.ReconcileStock(b, input.Quantity);
-                    b.ApplyJustifiedAdjustment(input.Quantity, rules.Balance(b));
-                    repo.AddMovement(
-                        new InventoryMovement
-                        {
-                            HarvestBatchId = id,
-                            RecordedByUserId = actor,
-                            MovementType = "Adjustment",
-                            QuantityChange = input.Quantity,
-                            Reason = input.Reason.Trim(),
-                            OccurredAt = clock.GetUtcNow().UtcDateTime,
-                            RequestKey = "farm-adjust:" + input.RequestKey,
-                        }
-                    );
-                }
+                FarmState.Require(
+                    input.Quantity != 0
+                        && Math.Abs(input.Quantity) <= 999999999999999m
+                        && decimal.Round(input.Quantity, 3) == input.Quantity,
+                    FarmManagementMessages.BatchAdjustmentQuantity,
+                    "quantity"
+                );
+                rules.ReconcileStock(b, input.Quantity);
+                b.ApplyJustifiedAdjustment(input.Quantity, rules.Balance(b));
+                repo.AddMovement(
+                    new InventoryMovement
+                    {
+                        HarvestBatchId = id,
+                        RecordedByUserId = actor,
+                        MovementType = "Adjustment",
+                        QuantityChange = input.Quantity,
+                        Reason = input.Reason.Trim(),
+                        OccurredAt = clock.GetUtcNow().UtcDateTime,
+                        RequestKey = "farm-adjust:" + input.RequestKey,
+                    }
+                );
 
                 repo.Audit(
                     actor,
                     "HarvestBatch",
                     id,
-                    input.IssueType == "quality" ? "QualityIssue" : "QuantityAdjustment",
+                    "QuantityAdjustment",
                     input,
                     before,
                     input,

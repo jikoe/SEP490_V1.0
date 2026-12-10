@@ -311,7 +311,7 @@ public sealed class FarmerBuyerContractFlowTests
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
             var request = new OfftakeProposalRequest(Guid.NewGuid(), 1, 2, 10, 10000,
-                today, today.AddDays(10), today.AddDays(3),
+                today, today.AddDays(21), today.AddDays(3),
                 string.Join("\n\n", new[] { 1, 2, 3, 4, 6, 7, 8 }
                     .Select(n => $"Điều {n}: Điều khoản\nNội dung đã thống nhất.")),
                 "Thanh toán sau kiểm nhận.");
