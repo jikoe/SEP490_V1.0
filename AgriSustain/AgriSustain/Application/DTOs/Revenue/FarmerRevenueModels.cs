@@ -6,6 +6,7 @@ public sealed class RevenueFilterRequest
     public DateOnly? To { get; set; }
     public string DateBasis { get; set; } = "EventDate";
     public long? Season { get; set; }
+    public bool UnlinkedSeason { get; set; }
     public string? Channel { get; set; }
     public string? PaymentStage { get; set; }
     public string? SettlementState { get; set; }

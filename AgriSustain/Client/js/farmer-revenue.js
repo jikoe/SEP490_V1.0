@@ -24,10 +24,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
   function applied() {
+    const season = $("#revenueSeason").value;
     return {
       from: $("#revenueFrom").value,
       to: $("#revenueTo").value,
-      season: $("#revenueSeason").value,
+      season: season === "unlinked" ? "" : season,
+      unlinkedSeason: season === "unlinked" ? "true" : "",
       channel: $("#revenueChannel").value,
       paymentStage: $("#revenueStage").value,
       settlementState: $("#revenueStatus").value,
@@ -108,6 +110,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       report = data;
       const selectedSeason = $("#revenueSeason").value;
       ui.options("#revenueSeason", data.seasons, (row) => row.name, "Tất cả mùa vụ");
+      $("#revenueSeason").add(new Option(SharedFeatureMessageText.unlinkedSeason, "unlinked"));
       $("#revenueSeason").value = selectedSeason;
       syncFilters();
       metrics(data.totals);

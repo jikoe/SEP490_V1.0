@@ -65,6 +65,7 @@ public sealed class FinanceRejectedOrderRefundService(
             return Fail<object>(RejectedOrderRefundMessages.Missing, "NOT_FOUND");
         var r = context.Refund;
         var o = context.Order;
+        var balance = RejectedOrderRefundRules.SellerBalance(context);
         var attempt = Attempt(context);
         return FeatureResult<object>.Ok(
             new
@@ -84,11 +85,11 @@ public sealed class FinanceRejectedOrderRefundService(
                 amount = r.Amount,
                 paymentCode = r.PaymentTransaction.TransactionCode,
                 verifiedPayment = r.PaymentTransaction.Amount,
-                otherReserved = r
-                    .PaymentTransaction.RefundTransactions.Where(x =>
-                        x.RefundTransactionId != id && x.ReservesPayment
-                    )
-                    .Sum(x => x.Amount),
+                verifiedSellerShare = balance.PaidShare,
+                otherReserved = balance.CommittedShare,
+                remainingRefundable = RejectedOrderRefundRules.Succeeded(r)
+                    ? Math.Max(0, balance.AvailableForRequest - r.Amount)
+                    : balance.AvailableForRequest,
                 recipient = new
                 {
                     bankCode = r.ReceiverBankCode,

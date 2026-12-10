@@ -44,7 +44,7 @@ public sealed class FarmerHarvestBatchIntegrationTests
     {
         await using var f = await FarmerDatabase.Create();
         var detail = await f.Get<BatchResponse>($"api/farmer/harvest-batches/{f.BatchId}");
-        await FarmerDatabase.Error(await f.Farmer().PostAsJsonAsync($"api/farmer/harvest-batches/{f.BatchId}/harvest", f.Harvest() with { Version = detail.Version }), HttpStatusCode.Conflict, FarmManagementMessages.MSG122);
+        await FarmerDatabase.Error(await f.Farmer().PostAsJsonAsync("api/farmer/harvest-batches/harvest", f.Harvest() with { BatchCode = detail.BatchCode }), HttpStatusCode.BadRequest, FarmManagementMessages.MSG101);
         await using var db = f.Open();
         Assert.Equal(25, (await db.HarvestBatches.FindAsync(f.BatchId))!.HarvestYield);
         Assert.Empty(await db.InventoryMovements.ToListAsync());
@@ -78,7 +78,7 @@ public sealed class FarmerHarvestBatchIntegrationTests
     {
         await using var f = await FarmerDatabase.Create();
         var detail = await f.Get<BatchResponse>($"api/farmer/harvest-batches/{f.BatchId}");
-        await FarmerDatabase.Error(await f.Farmer().PostAsJsonAsync($"api/farmer/harvest-batches/{f.BatchId}/issues", new BatchIssueRequest { IssueType = "adjustment", Quantity = -21, Reason = "Count correction", EvidenceUrls = [await f.FarmEvidence()], Version = detail.Version, RequestKey = Guid.NewGuid().ToString("D") }), HttpStatusCode.BadRequest, FarmManagementMessages.MSG103);
+        await FarmerDatabase.Error(await f.Farmer().PostAsJsonAsync($"api/farmer/harvest-batches/{f.BatchId}/issues", new BatchIssueRequest { IssueType = "adjustment", Quantity = -21, Reason = "Count correction", EvidenceUrls = [await f.FarmEvidence()], Version = detail.Version, RequestKey = Guid.NewGuid().ToString("D") }), HttpStatusCode.BadRequest, FarmManagementMessages.BatchAdjustmentBalance);
         await using var db = f.Open();
         Assert.Empty(await db.InventoryMovements.ToListAsync());
         Assert.Equal(20, (await db.HarvestBatches.FindAsync(f.BatchId))!.AvailableQuantity);
@@ -105,8 +105,15 @@ public sealed class FarmerHarvestBatchIntegrationTests
         var detail = await f.Get<BatchResponse>($"api/farmer/harvest-batches/{f.BatchId}");
         await f.Post<FarmLabelResponse>($"api/farmer/harvest-batches/{f.BatchId}/qr", new FarmCommand { Version = detail.Version, RequestKey = Guid.NewGuid().ToString("D") });
         detail = await f.Get<BatchResponse>($"api/farmer/harvest-batches/{f.BatchId}");
-        var blocked = await f.Post<BatchResponse>($"api/farmer/harvest-batches/{f.BatchId}/issues", new BatchIssueRequest { IssueType = "quality", Quantity = 1, Reason = "Suspected contamination", EvidenceUrls = [await f.FarmEvidence()], Version = detail.Version, RequestKey = Guid.NewGuid().ToString("D") });
-        Assert.False(blocked.QrEligible);
+        // Non-adjustment issue type is rejected per current UC-FAR-04 AF4
+        var nonAdj = await f.Farmer().PostAsJsonAsync($"api/farmer/harvest-batches/{f.BatchId}/issues", new BatchIssueRequest { IssueType = "quality", Quantity = 1, Reason = "Suspected contamination", EvidenceUrls = [await f.FarmEvidence()], Version = detail.Version, RequestKey = Guid.NewGuid().ToString("D") });
+        Assert.Equal(HttpStatusCode.BadRequest, nonAdj.StatusCode);
+        // Blocked batch / revoked QR blocks label download with MSG139
+        await f.Edit(async db =>
+        {
+            (await db.HarvestBatches.FindAsync(f.BatchId))!.Status = "Blocked";
+            (await db.TraceabilityQrcodes.SingleAsync()).IsRevoked = true;
+        });
         await FarmerDatabase.Error(await f.Farmer().GetAsync($"api/farmer/harvest-batches/{f.BatchId}/label"), HttpStatusCode.BadRequest, FarmManagementMessages.MSG139);
         await using var db = f.Open();
         Assert.True((await db.TraceabilityQrcodes.SingleAsync()).IsRevoked);

@@ -227,9 +227,11 @@ public sealed class FarmerRevenueRepository(
             var seller = item.SellerOrder;
             bool isContract = FarmerPayoutRules.IsContractProceeds(line, seller);
             string channel = RevenueAggregationRules.ClassifyChannel(seller.Order.OrderType, isContract);
+            bool compensation = FarmerPayoutRules.IsPreOrderCompensation(line);
             string stage = isContract ? "Milestone" : "Goods";
             string reference = line.Invoice.InvoiceNumber;
-            output.Add(
+            if (!compensation)
+                output.Add(
                 new(
                     "invoice:" + line.InvoiceLineId,
                     line.Invoice.IssuedAt,
@@ -267,7 +269,7 @@ public sealed class FarmerRevenueRepository(
                     && x.FarmerPayout.PayoutStatus is not ("Cancelled" or "Failed" or "Rejected")
                 )
                 .Sum(x => x.SourceAmountSettled > 0 ? x.SourceAmountSettled : x.GrossAmount);
-            decimal refunds = line.Invoice.PaymentInvoiceAllocations.Sum(allocation =>
+            decimal refunds = compensation ? 0 : line.Invoice.PaymentInvoiceAllocations.Sum(allocation =>
                 payments
                     .Where(p => p.PaymentTransactionId == allocation.PaymentTransactionId)
                     .SelectMany(p => p.RefundTransactions)
@@ -361,18 +363,20 @@ public sealed class FarmerRevenueRepository(
                 accruedCommission = source.Commission + reserved.Sum(x => x.CommissionAmount);
                 reason = source.Eligible ? null : source.HoldReason;
             }
-            if (remaining > 0)
+            if (remaining > 0 || compensation)
                 output.Add(
                     new(
                         "balance:" + line.InvoiceLineId,
                         line.Invoice.IssuedAt,
                         reference,
-                        "Proceeds",
+                        compensation ? "PreOrderCompensation" : "Proceeds",
                         channel,
                         season?.CropSeasonId,
                         season?.SeasonName ?? "Chưa liên kết mùa vụ",
                         "Settlement",
-                        held > 0 ? "Held" : "Eligible",
+                        compensation && settled >= line.LineAmount ? "Processed"
+                            : held > 0 || (compensation && eligible == 0) ? "Held" : "Eligible",
+                        EventAmount: compensation ? line.LineAmount : null,
                         Commission: accruedCommission,
                         Eligible: eligible,
                         Held: held,
@@ -563,6 +567,12 @@ public sealed class FarmerRevenueRepository(
                 decimal goodsReceipt = isPreOrder
                     ? Math.Min(amount, ownedOrders.Sum(seller => seller.Subtotal))
                     : amount;
+                if (isPreOrder && payment.Order?.OrderStatus == "Cancelled")
+                    goodsReceipt = Math.Min(goodsReceipt, Math.Max(0, amount
+                        - payment.RefundTransactions.Where(refund =>
+                            (refund.ProcessedAt == null || refund.ProcessedAt <= asOf)
+                            && (refund.ReservesPayment || FarmerPayoutRules.Refunded(refund)))
+                            .Sum(refund => refund.Amount)));
                 decimal unallocated = Math.Max(0, goodsReceipt - allocatedOwned);
                 if (unallocated > 0)
                     output.Add(

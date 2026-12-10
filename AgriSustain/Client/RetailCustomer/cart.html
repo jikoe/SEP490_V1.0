@@ -779,7 +779,7 @@
               if (res.data.messages && res.data.messages.length > 0) {
                 showNotice(res.data.messages.join(" "));
               } else {
-                showError("Chưa thể tiến hành thanh toán. Vui lòng kiểm tra lại giỏ hàng.");
+                showError(CART_MESSAGES.reviewRequired);
               }
               renderCart();
             }

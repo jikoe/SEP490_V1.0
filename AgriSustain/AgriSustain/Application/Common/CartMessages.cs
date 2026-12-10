@@ -10,6 +10,7 @@ public static class CartMessages
     public const string RetailRestored = "Đã áp dụng đơn giá bán lẻ vì số lượng sản phẩm thấp hơn ngưỡng bán sỉ tối thiểu.";
     public const string NoSelection = "Vui lòng chọn ít nhất một sản phẩm trong giỏ hàng để tiến hành thanh toán.";
     public const string PriceChanged = "Giá bán hoặc chính sách giá của một hoặc nhiều sản phẩm đã thay đổi. Vui lòng kiểm tra giá và tổng tiền đã cập nhật, sau đó tiếp tục thanh toán.";
+    public const string LineLimit = "Giỏ hàng tối đa 100 dòng sản phẩm.";
     public const string Empty = "Giỏ hàng của bạn đang trống. Tiếp tục mua sắm để thêm sản phẩm.";
 
     public static string Removed(int count) =>

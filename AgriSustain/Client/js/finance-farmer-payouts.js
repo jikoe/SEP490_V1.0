@@ -76,6 +76,8 @@ document.addEventListener("DOMContentLoaded", async () => {
               ${ui.escape(row.reference || row.id)}<small
                 >${ui.escape(row.channel ? ui.label(row.channel) : "")}</small
               >
+              ${row.isPreOrderCompensation
+                ? `<small>${ui.escape(SharedFeatureMessageText.preOrderCompensation)}</small>` : ""}
               ${row.contractCode
                 ? `<small>${ui.escape(ui.m.contractSource(
                     row.contractCode,

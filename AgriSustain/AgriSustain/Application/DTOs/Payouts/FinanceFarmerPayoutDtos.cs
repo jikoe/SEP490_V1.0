@@ -62,6 +62,7 @@ public sealed record PayoutSource(
     [System.Text.Json.Serialization.JsonIgnore]
     public string? HoldCode { get; init; }
 
+    public bool IsPreOrderCompensation { get; init; }
     public string? ContractCode { get; init; }
     public string? ContractStatus { get; init; }
 }

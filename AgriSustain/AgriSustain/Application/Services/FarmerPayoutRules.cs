@@ -4,12 +4,30 @@ using System.Text.Json;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Payouts;
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Services;
 
 public sealed class FarmerPayoutRules(IConfiguration configuration)
 {
+    internal const string PreOrderCompensationPrefix = "PRE-COMP-";
+
+    internal static bool IsPreOrderCompensation(InvoiceLine line) =>
+        line.Invoice.InvoiceNumber.StartsWith(PreOrderCompensationPrefix, StringComparison.Ordinal);
+
+    internal static bool IsPreOrderCancellationRefund(RefundTransaction refund, long orderId) =>
+        refund.RequestKey == $"preorder-cancel:{orderId}:{refund.PaymentTransactionId}"
+        || refund.RequestKey == $"preorder-cancel-request:{orderId}:{refund.PaymentTransactionId}";
+
+    internal static decimal AvailableCompensationFunding(
+        PaymentTransaction payment, IEnumerable<RefundTransaction> refunds, long? excludingInvoiceId = null
+    ) => Math.Max(0, payment.Amount
+        - payment.PaymentInvoiceAllocations.Where(allocation => allocation.InvoiceId != excludingInvoiceId)
+            .Sum(allocation => allocation.Amount)
+        - refunds.Where(refund => refund.PaymentTransactionId == payment.PaymentTransactionId
+            && (refund.ReservesPayment || Refunded(refund))).Sum(refund => refund.Amount));
+
     public static bool Paid(FarmerPayout payout) =>
         payout.PayoutStatus is "Processed" or "Paid" or "Succeeded" or "Completed"
         && payout.ProcessedAt != null
@@ -28,6 +46,9 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
 
     public static string BankKey(string? value) =>
         new((value ?? "").Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+
+    internal static bool SupportsOutgoingWebhook(string bank) =>
+        BankKey(bank) is "TPB" or "TPBANK" or "STB" or "SACOMBANK" or "ICB" or "CTG" or "VIETINBANK";
 
     public static bool SameBank(string actual, string expected)
     {
@@ -103,6 +124,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
             var seller = item.SellerOrder;
             if (seller.FarmerProfileId != context.Farmer.FarmerProfileId)
                 continue;
+            bool compensation = IsPreOrderCompensation(line);
             decimal invoiceTotal = context.InvoiceTotals.GetValueOrDefault(line.InvoiceId);
             decimal ratio = invoiceTotal > 0 ? line.LineAmount / invoiceTotal : 0;
             var allocations = line
@@ -112,7 +134,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
             // The platform-funded voucher is never deducted from a Farmer's agreed invoice price.
             var order = seller.Order;
             if (
-                order != null
+                !compensation && order != null
                 && order.PaymentTransactions.Where(Captured).Sum(x => x.Amount) >= order.FinalAmount
                 && order.TotalAmount > 0
                 && order.VoucherDiscount > 0
@@ -135,7 +157,8 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                 .Sum(x => x.GrossAmount);
             var refunds = context
                 .Refunds.Where(x =>
-                    (
+                    (compensation && x.PaymentTransaction.OrderId == seller.OrderId)
+                    || (
                         x.PaymentInvoiceAllocationId.HasValue
                         && line.Invoice.PaymentInvoiceAllocations.Any(a =>
                             a.PaymentInvoiceAllocationId == x.PaymentInvoiceAllocationId
@@ -160,7 +183,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                     == seller.SellerOrderId
                 )
                 .Sum(x => x.LineAmount);
-            decimal refunded = refunds
+            decimal refunded = compensation ? 0 : refunds
                 .Where(Refunded)
                 .Sum(refund =>
                 {
@@ -202,22 +225,39 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                 )
             )
                 blocked ??= "DISPUTE_HOLD";
-            if (line.ShipmentItem is { } shipped)
+            DateTime? acceptedAt;
+            if (compensation)
             {
-                if (
-                    shipped.AcceptedQuantity == null
-                    || shipped.ReceivedQuantity == null
-                    || shipped.AcceptedQuantity > shipped.ReceivedQuantity
-                    || shipped.ReceivedQuantity > shipped.ShippedQuantity
-                    || line.Quantity > shipped.AcceptedQuantity
-                    || shipped.ReconciliationStatus
-                        is not ("Reconciled" or "Accepted" or "Resolved")
-                )
+                acceptedAt = line.Invoice.IssuedAt;
+                var cancellationRefunds = refunds.Where(refund =>
+                    IsPreOrderCancellationRefund(refund, seller.OrderId)).ToList();
+                var (expectedRefund, expectedCompensation) = PreOrderRules.RefundAmounts(seller.Order, 90);
+                if (seller.Status != "Cancelled" || seller.Order.OrderStatus != "Cancelled"
+                    || cancellationRefunds.Any(refund => !Refunded(refund))
+                    || cancellationRefunds.Sum(refund => refund.Amount) != expectedRefund
+                    || line.LineAmount != expectedCompensation
+                    || allocations.Sum(allocation => Math.Min(allocation.Amount,
+                        AvailableCompensationFunding(allocation.PaymentTransaction, refunds, line.InvoiceId))) < line.LineAmount)
+                    blocked ??= "PREORDER_COMPENSATION_HOLD";
+            }
+            else
+            {
+                acceptedAt = line.ShipmentItem?.Shipment.ReceivedAt ?? seller.ReceivedAt;
+                if (line.ShipmentItem is { } shipped)
+                {
+                    if (shipped.AcceptedQuantity == null
+                        || shipped.ReceivedQuantity == null
+                        || shipped.AcceptedQuantity > shipped.ReceivedQuantity
+                        || shipped.ReceivedQuantity > shipped.ShippedQuantity
+                        || line.Quantity > shipped.AcceptedQuantity
+                        || shipped.ReconciliationStatus is not ("Reconciled" or "Accepted" or "Resolved"))
+                    {
+                        blocked ??= "ACCEPTANCE_HOLD";
+                    }
+                }
+                else if (seller.ReceivedAt == null || seller.Status is not ("Completed" or "Received"))
                     blocked ??= "ACCEPTANCE_HOLD";
             }
-            else if (seller.ReceivedAt == null || seller.Status is not ("Completed" or "Received"))
-                blocked ??= "ACCEPTANCE_HOLD";
-            DateTime? acceptedAt = line.ShipmentItem?.Shipment.ReceivedAt ?? seller.ReceivedAt;
             if (acceptedAt == null || acceptedAt.Value.AddHours(delay) > now)
                 blocked ??= "WAITING_PERIOD";
             if (collected <= 0)
@@ -229,7 +269,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                 rate = 0;
             long? policyId = null;
             decimal fraction = line.LineAmount > 0 ? gross / line.LineAmount : 0;
-            if (item.Fees.Count > 0)
+            if (!compensation && item.Fees.Count > 0)
             {
                 decimal itemFraction = item.SubTotal > 0 ? line.LineAmount / item.SubTotal : 0;
                 commission = decimal.Round(
@@ -252,7 +292,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                 if (item.Fees.Any(x => x.ReversedAmount < 0 || x.ReversedAmount > x.Amount))
                     blocked ??= "FEE_INVALID";
             }
-            else
+            else if (!compensation)
             {
                 // Legacy sources keep the historical commission policy instead of applying today's fee schedule.
                 var policy = context
@@ -308,6 +348,7 @@ public sealed class FarmerPayoutRules(IConfiguration configuration)
                 )
                 {
                     HoldCode = blocked,
+                    IsPreOrderCompensation = compensation,
                     ContractCode = contract?.ContractNumber,
                     ContractStatus = contract?.Status,
                 }

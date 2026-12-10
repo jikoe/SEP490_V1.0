@@ -74,6 +74,12 @@ document.addEventListener("DOMContentLoaded", () => {
     issue.querySelector("[type=submit]").disabled = saving || ui.busy || !current;
   }
 
+  function batchStatus(batch) {
+    return batch.status === "Allocated" && batch.preOrderHeldQuantity > 0
+      ? ui.m.batchHeldForPreOrders
+      : ui.m.batch[batch.status] || batch.status;
+  }
+
   function open(record) {
     current = record;
     labelData = null;
@@ -102,7 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ui.m.qrContext(
             ui.date(record.actualHarvestDate),
             record.logCount,
-            ui.m.batch[record.status] || record.status,
+            batchStatus(record),
             record.qrIdentity ? ui.m.qrPresent : ui.m.qrAbsent,
           ),
         ) +
@@ -152,9 +158,12 @@ document.addEventListener("DOMContentLoaded", () => {
                   ${ui.escape(ui.m.harvestedQuantity)} ${ui.number(b.harvestYield)} ${ui.escape(b.unit)}<br />
                   Điều chỉnh ${ui.number(b.adjustmentQuantity)} · Giữ
                   ${ui.number(b.reservedQuantity)} · Đã xuất ${ui.number(b.shippedQuantity)}<br />
+                  ${b.preOrderHeldQuantity > 0
+                    ? `${ui.escape(ui.m.preOrderHeldStock)}: ${ui.number(b.preOrderHeldQuantity)} ${ui.escape(b.unit)}<br />`
+                    : ""}
                   <strong>${ui.escape(ui.m.availableHarvestStock)}: ${ui.number(b.availableQuantity)} ${ui.escape(b.unit)}</strong>
                 </td>
-                <td><span class="pill">${ui.escape(ui.m.batch[b.status] || b.status)}</span></td>
+                <td><span class="pill">${ui.escape(batchStatus(b))}</span></td>
                 <td>
                   <button class="btn" type="button" data-open="${b.harvestBatchId}">
                     ${ui.escape(ui.m.openHarvestDetails)}

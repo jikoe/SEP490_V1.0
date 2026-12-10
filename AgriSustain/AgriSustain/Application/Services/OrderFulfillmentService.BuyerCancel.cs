@@ -310,8 +310,7 @@ public sealed partial class OrderFulfillmentService
             order.CancelRequestStatus = SellerOrder.CancelDeclined;
             order.CancelRespondedAt = now;
             repository.Notify(order.Order.BuyerUserId, "Yêu cầu hủy không thực hiện được",
-                $"Đơn {order.SellerOrderCode} đã được giao cho đơn vị vận chuyển nên không thể hủy. "
-                + "Bạn có thể khiếu nại sau khi nhận hàng.", order.SellerOrderId);
+                FarmerOrderMessages.CancelRequestAfterDispatch(order.SellerOrderCode), order.SellerOrderId);
         }
     }
 

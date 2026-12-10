@@ -122,12 +122,16 @@ public sealed class FinanceFarmerPayoutService(
             recipient = new
             {
                 bankCode = payout.RecipientBankCode,
-                accountNumber = payout.RecipientAccountNumber,
+                accountNumber = RefundTransaction.Mask(payout.RecipientAccountNumber),
                 accountHolder = payout.RecipientAccountHolder,
                 verificationStatus = context.Bank?.VerificationStatus,
                 payoutHoldUntil = context.Bank?.PayoutHoldUntil,
             },
-            plan,
+            plan = plan is null ? null : plan with
+            {
+                SourceAccountNumber = RefundTransaction.Mask(plan.SourceAccountNumber)!,
+                RecipientAccountNumber = RefundTransaction.Mask(plan.RecipientAccountNumber)!,
+            },
             payout.BankTransferRef,
             payout.ProcessedAt,
             payout.ApprovedAt,
@@ -141,6 +145,7 @@ public sealed class FinanceFarmerPayoutService(
                     .Lines.FirstOrDefault(x => x.InvoiceLineId == item.InvoiceLineId)
                     ?.Invoice.InvoiceNumber,
                 channel = conditions.GetValueOrDefault(item.InvoiceLineId)?.Channel,
+                isPreOrderCompensation = conditions.GetValueOrDefault(item.InvoiceLineId)?.IsPreOrderCompensation ?? false,
                 contractCode = conditions.GetValueOrDefault(item.InvoiceLineId)?.ContractCode,
                 contractStatus = conditions.GetValueOrDefault(item.InvoiceLineId)?.ContractStatus,
                 holdReason = conditions.GetValueOrDefault(item.InvoiceLineId)?.HoldReason,
@@ -198,8 +203,8 @@ public sealed class FinanceFarmerPayoutService(
         var preview = gateway.CreateQr(context.Payout);
         if (preview == null)
             return Fail<object>("SOURCE_CONFIG");
-        var access = await gateway.GetTransferStatusAsync(preview, ct);
-        if (!access.LookupAvailable)
+        if (!FarmerPayoutRules.SupportsOutgoingWebhook(preview.SourceBankCode)
+            && !(await gateway.GetTransferStatusAsync(preview, ct)).LookupAvailable)
             return Fail<object>("SOURCE_CONFIG");
         return FeatureResult<object>.Ok(Details(context));
     }
@@ -223,9 +228,9 @@ public sealed class FinanceFarmerPayoutService(
             var ready = gateway.CreateQr(before.Payout);
             if (ready == null)
                 return Fail<PayoutActionResult>("SOURCE_CONFIG");
-            if (FarmerPayoutRules.BankKey(ready.SourceBankCode) is "MB" or "MBBANK")
+            if (!FarmerPayoutRules.SupportsOutgoingWebhook(ready.SourceBankCode))
             {
-                // Verify the read API can be reached before exposing a payable QR for MB.
+                // Read-only sources need a working outgoing lookup before exposing a payable QR.
                 var probe = await gateway.GetTransferStatusAsync(ready, ct);
                 if (!probe.LookupAvailable)
                     return Fail<PayoutActionResult>("SOURCE_CONFIG");
