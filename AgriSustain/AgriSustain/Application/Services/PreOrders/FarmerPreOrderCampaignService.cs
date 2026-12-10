@@ -118,10 +118,14 @@ public sealed class FarmerPreOrderCampaignService(
         }
         // Earliest payment first (the order allocation serves them in), unpaid pre-orders after them by order time.
         rows = rows.OrderBy(x => x.PaidAt is null).ThenBy(x => x.PaidAt ?? x.OrderDate).ThenBy(x => x.OrderId).ToList();
-        var positions = rows.Where(x => x.Group == "AwaitingHarvest").GroupBy(x => x.CampaignId)
+        // Position by payment time among all paid pre-orders of the campaign, kept after earlier ones are served.
+        var positions = rows.Where(x => x.PaidAt is not null).GroupBy(x => x.CampaignId)
             .SelectMany(g => g.Select((row, index) => (row.OrderId, Position: index + 1)))
             .ToDictionary(x => x.OrderId, x => x.Position);
-        rows = rows.Select(x => x with { QueuePosition = positions.TryGetValue(x.OrderId, out var p) ? p : null })
+        rows = rows.Select(x => x with
+            {
+                QueuePosition = x.Group == "AwaitingHarvest" && positions.TryGetValue(x.OrderId, out var p) ? p : null
+            })
             .ToList();
         var keyword = query.Keyword?.Trim();
         var scoped = rows.Where(x => query.CampaignId is null || x.CampaignId == query.CampaignId)
@@ -241,7 +245,7 @@ public sealed class FarmerPreOrderCampaignService(
         if (!selling && PreOrderRules.PriceAboveRetail(request.PreOrderPrice, product.BaseRetailPrice))
         {
             return Field<PreOrderActionResult>("preOrderPrice",
-                $"MSG212: Giá đặt trước không được cao hơn giá bán lẻ hiện tại ({product.BaseRetailPrice:N0} đ/{product.Unit}).");
+                $"MSG212: Giá đặt trước không được cao hơn giá bán lẻ hiện tại ({PreOrderRules.Vnd(product.BaseRetailPrice)}/{product.Unit}).");
         }
         if (await repository.ProductHasOpenCampaignAsync(product.ProductId, campaign?.PreOrderCampaignId,
                 cancellationToken)
@@ -375,11 +379,13 @@ public sealed class FarmerPreOrderCampaignService(
             var notified = 0;
             foreach (var order in orders.Where(x => x.OrderStatus is PreOrderRules.AwaitingHarvest or "PendingPayment"))
             {
+                // Order detail (UC-RC-04) shows the expected delivery date: keep it on the new window.
+                order.ExpectedDeliveryDate = PreOrderRules.AsDateTime(request.DeliveryTo);
                 notified++;
                 var content = $"Đơn đặt trước {order.OrderCode} được dời lịch giao sang {request.DeliveryFrom:dd/MM/yyyy} - "
                     + $"{request.DeliveryTo:dd/MM/yyyy}. Lý do: {reason}. Bạn có thể tiếp tục chờ hoặc hủy đơn để được hoàn 100%.";
                 foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước được dời lịch giao",
-                             content, "Order", order.OrderId, now,
+                             content, "PreOrder", order.OrderId, now,
                              $"preorder-reschedule:{campaign.PreOrderCampaignId}:{order.OrderId}"))
                 {
                     repository.AddNotification(notice);
@@ -435,9 +441,9 @@ public sealed class FarmerPreOrderCampaignService(
                 }
                 cancelled++;
                 var content = $"Đơn đặt trước {order.OrderCode} đã bị hủy vì nông trại hủy chiến dịch. Lý do: {reason}. "
-                    + $"Yêu cầu hoàn {order.FinalAmount:N0} đ (100%) đã được gửi tới bộ phận tài chính.";
+                    + $"Yêu cầu hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%) đã được gửi tới bộ phận tài chính.";
                 foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã bị hủy", content,
-                             "Order", order.OrderId, now, $"preorder-campaign-cancel:{order.OrderId}"))
+                             "PreOrder", order.OrderId, now, $"preorder-campaign-cancel:{order.OrderId}"))
                 {
                     repository.AddNotification(notice);
                 }
@@ -466,7 +472,9 @@ public sealed class FarmerPreOrderCampaignService(
         }
         var today = PreOrderRules.VietnamToday(clock.GetUtcNow());
         var batches = await FreshBatchesAsync(campaign, today, today, cancellationToken);
-        var queue = PreOrderAllocation.Queue(await repository.CampaignOrdersAsync(id, cancellationToken));
+        var campaignOrders = await repository.CampaignOrdersAsync(id, cancellationToken);
+        var queue = PreOrderAllocation.Queue(campaignOrders);
+        var ranks = PreOrderAllocation.PaymentRanks(campaignOrders);
         var available = batches.Sum(x => PreOrderAllocation.Usable(x, id));
         var plan = PreOrderAllocation.Plan(queue, available, false)
             .Where(x => x.Outcome == PreOrderAllocation.Outcome.Full).ToList();
@@ -480,7 +488,8 @@ public sealed class FarmerPreOrderCampaignService(
             queue.Select((x, index) => new PreOrderQueueRow(x.Order.OrderId, x.Order.OrderCode,
                 x.Order.BuyerUser?.FullName ?? "", x.Item.Quantity,
                 x.Order.PaymentTransactions.Where(FinancePaymentRules.IsCaptured).Select(p => p.PaidAt).Min(),
-                index + 1, PreOrderAllocation.Allocated(x.Item), PreOrderAllocation.Need(x.Item),
+                ranks.TryGetValue(x.Order.OrderId, out var rank) ? rank : index + 1,
+                PreOrderAllocation.Allocated(x.Item), PreOrderAllocation.Need(x.Item),
                 x.Item.PreOrderReservation!.ProposalDecision, x.Item.PreOrderReservation.ProposedDeliveryDate,
                 x.Item.PreOrderReservation.ProposedAt is null ? null
                     : DateTime.SpecifyKind(PreOrderProposal.ReplyBy(x.Item.PreOrderReservation), DateTimeKind.Utc),
@@ -553,8 +562,9 @@ public sealed class FarmerPreOrderCampaignService(
                     served += allocated;
                     content = outcome == PreOrderAllocation.Outcome.Full
                         ? $"Đơn đặt trước {order.OrderCode} đã có hàng thu hoạch và đang được chuẩn bị giao."
-                        : $"Đơn đặt trước {order.OrderCode} chỉ có {allocated:0.###} {item.UnitSnapshot} do thu hoạch thiếu. "
-                          + $"Phần thiếu {shortfall:0.###} {item.UnitSnapshot} được hoàn {refund:N0} đ (100%).";
+                        : $"Rất xin lỗi bạn: đây là lô thu hoạch cuối của mùa vụ nên đơn đặt trước {order.OrderCode} chỉ có "
+                          + $"{allocated:0.###}/{allocated + shortfall:0.###} {item.UnitSnapshot}. Phần thiếu {shortfall:0.###} {item.UnitSnapshot} "
+                          + $"được hoàn {PreOrderRules.Vnd(refund)} (100%). Đơn đang được chuẩn bị giao. Cảm ơn bạn đã thông cảm.";
                 }
                 else if (outcome == PreOrderAllocation.Outcome.Cancelled)
                 {
@@ -563,14 +573,15 @@ public sealed class FarmerPreOrderCampaignService(
                         "preorder-shortfall", actor.UserId, account, now);
                     await ReverseFeesAsync(order, cancellationToken);
                     cancelled++;
-                    content = $"Rất tiếc, mùa vụ thu hoạch không đủ cho đơn đặt trước {order.OrderCode}. "
-                        + $"Đơn đã được hủy và hoàn {order.FinalAmount:N0} đ (100%, gồm phí giao).";
+                    content = $"Rất xin lỗi bạn: mùa vụ đã thu hoạch lô cuối nhưng không đủ hàng cho đơn đặt trước {order.OrderCode}. "
+                        + $"Đơn đã được hủy và hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%, gồm phí giao). Cảm ơn bạn đã thông cảm.";
                 }
                 if (content is not null)
                 {
                     foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId,
                                  outcome == PreOrderAllocation.Outcome.Cancelled ? "Đơn đặt trước đã hủy do thu hoạch thiếu"
-                                     : "Đơn đặt trước đã có hàng", content, "Order", order.OrderId, now,
+                                     : outcome == PreOrderAllocation.Outcome.Full ? "Đơn đặt trước đã có hàng"
+                                     : "Đơn đặt trước giao thiếu do lô cuối", content, "PreOrder", order.OrderId, now,
                                  $"preorder-allocate:{order.OrderId}"))
                     {
                         repository.AddNotification(notice);
@@ -847,11 +858,11 @@ public sealed class FarmerPreOrderCampaignService(
         var content = shortfall > 0
             ? $"Rất xin lỗi bạn: đây là lô thu hoạch cuối của mùa vụ nên đơn đặt trước {order.OrderCode} chỉ có "
               + $"{total:0.###}/{total + shortfall:0.###} {item.UnitSnapshot}. Phần thiếu {shortfall:0.###} {item.UnitSnapshot} "
-              + $"được hoàn {refund:N0} đ (100%). Đơn đang được chuẩn bị giao. Cảm ơn bạn đã thông cảm."
+              + $"được hoàn {PreOrderRules.Vnd(refund)} (100%). Đơn đang được chuẩn bị giao. Cảm ơn bạn đã thông cảm."
             : $"Đơn đặt trước {order.OrderCode} đã có đủ hàng thu hoạch ({total:0.###} {item.UnitSnapshot}) và đang được chuẩn bị giao.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId,
                      shortfall > 0 ? "Đơn đặt trước giao thiếu do lô cuối" : "Đơn đặt trước đã có hàng", content,
-                     "Order", order.OrderId, now, $"preorder-allocate:{order.OrderId}"))
+                     "PreOrder", order.OrderId, now, $"preorder-allocate:{order.OrderId}"))
         {
             repository.AddNotification(notice);
         }
@@ -866,9 +877,9 @@ public sealed class FarmerPreOrderCampaignService(
             "preorder-shortfall", actor.UserId, account, now);
         await ReverseFeesAsync(order, cancellationToken);
         var content = $"Rất xin lỗi bạn: mùa vụ đã thu hoạch lô cuối nhưng không đủ hàng cho đơn đặt trước {order.OrderCode}. "
-            + $"Đơn đã được hủy và hoàn {order.FinalAmount:N0} đ (100%, gồm phí giao). Cảm ơn bạn đã thông cảm.";
+            + $"Đơn đã được hủy và hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%, gồm phí giao). Cảm ơn bạn đã thông cảm.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã hủy do thu hoạch thiếu",
-                     content, "Order", order.OrderId, now, $"preorder-allocate:{order.OrderId}"))
+                     content, "PreOrder", order.OrderId, now, $"preorder-allocate:{order.OrderId}"))
         {
             repository.AddNotification(notice);
         }

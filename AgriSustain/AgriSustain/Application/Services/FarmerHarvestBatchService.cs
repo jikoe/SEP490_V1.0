@@ -102,7 +102,10 @@ public sealed class FarmerHarvestBatchService(
                 var balance = rules.Balance(batch);
                 batch.CalculateAvailable(balance.Adjustment, balance.Held, balance.Shipped);
                 // UC-FAR-05: a season with a pre-order campaign keeps its harvest for the pre-orders first.
-                var preOrderCampaign = preOrderHold is null ? null : await preOrderHold.HoldAsync(batch, ct);
+                var today = FarmState.Today(clock);
+                var (preOrderCampaign, preOrderHeld) = preOrderHold is null
+                    ? (null, false)
+                    : await preOrderHold.TryHoldAsync(batch, today, ct);
                 repo.Add(batch);
                 // Flush obtains the identity; the outer write transaction still owns the complete operation.
                 await repo.SaveBatchAsync(Unit, ct);
@@ -131,8 +134,12 @@ public sealed class FarmerHarvestBatchService(
                 return (await Map(batch, ct)) with
                 {
                     Message = FarmManagementMessages.MSG135 + (preOrderCampaign is null ? ""
-                        : $" Lô được giữ cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
-                          + "và chưa bán trên sàn cho đến khi bạn mở bán thường."),
+                        : preOrderHeld
+                            ? $" Lô được giữ cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
+                              + "và chưa bán trên sàn cho đến khi bạn mở bán thường."
+                            : $" Lô không đủ hạn sử dụng để giao cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
+                              + $"(cần còn hạn đến ít nhất {today.AddDays(AgriSustain.Application.Services.PreOrders.PreOrderRules.ShippingDays + AgriSustain.Application.Services.PreOrders.PreOrderRules.MinShelfDaysOnArrival):dd/MM/yyyy}) "
+                              + "nên được bán thường trên sàn."),
                 };
             },
             ct
