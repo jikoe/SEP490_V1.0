@@ -388,7 +388,7 @@ public sealed class OrderRepository(
             order.Status,
             order.Order.OrderStatus,
             order.Order.RecipientNameSnapshot,
-            order.Order.RecipientPhoneSnapshot,
+            FulfillmentRules.MaskPhone(order.Order.RecipientPhoneSnapshot),
             order.Order.ShippingAddress,
             order.Order.OrderNotes,
             order.Subtotal,
@@ -436,7 +436,7 @@ public sealed class OrderRepository(
                 .ToList(),
             order
                 .OrderStatusHistories.OrderBy(x => x.OccurredAt)
-                .Select(x => new TimelineResponse(x.OldStatus, x.NewStatus, x.OccurredAt, x.Reason))
+                .Select(x => new TimelineResponse(x.OldStatus, x.NewStatus, x.OccurredAt, FulfillmentRules.HistoryReason(x.Reason)))
                 .ToList(),
             order
                 .DisputeTickets.Select(x => new ComplaintResponse(

@@ -16,5 +16,5 @@ public static class SystemMessages
 
     /// <summary>MSG181 – Complaint not available for this order (UC-RC-04, UC-RC-06).</summary>
     public const string Msg181ComplaintNotEligible =
-        "Chỉ có thể gửi khiếu nại cho đơn hàng đã hoàn thành trong vòng 48 giờ kể từ khi giao.";
+        "Chỉ có thể gửi khiếu nại cho đơn hàng đã hoàn thành trong vòng 48 giờ kể từ khi nhận hàng.";
 }

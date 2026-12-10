@@ -102,8 +102,6 @@ public partial class AgriSustainContext : DbContext
 
     public virtual DbSet<RefundTransaction> RefundTransactions { get; set; }
 
-    public virtual DbSet<RegionalPriceBenchmark> RegionalPriceBenchmarks { get; set; }
-
     public virtual DbSet<RetailCheckoutQuote> RetailCheckoutQuotes { get; set; }
 
     public virtual DbSet<RewardPointEntry> RewardPointEntries { get; set; }
@@ -1564,25 +1562,6 @@ public partial class AgriSustainContext : DbContext
                 .HasPrincipalKey(p => new { p.PaymentInvoiceAllocationId, p.PaymentTransactionId })
                 .HasForeignKey(d => new { d.PaymentInvoiceAllocationId, d.PaymentTransactionId })
                 .HasConstraintName("FK_Refund_AllocatedPayment");
-        });
-
-        modelBuilder.Entity<RegionalPriceBenchmark>(entity =>
-        {
-            entity.HasKey(e => e.BenchmarkId).HasName("PK__Regional__2CE9029CE70A5E0A");
-
-            entity.ToTable("RegionalPriceBenchmark", tb => tb.HasTrigger("TR_RegionalPriceBenchmark_Validate"));
-
-            entity.Property(e => e.AveragePrice).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.CommodityName).HasMaxLength(150);
-            entity.Property(e => e.MaxPrice).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.MinPrice).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.ProvinceName).HasMaxLength(100);
-            entity.Property(e => e.RegionName).HasMaxLength(100);
-
-            entity.HasOne(d => d.Category).WithMany(p => p.RegionalPriceBenchmarks)
-                .HasForeignKey(d => d.CategoryId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_RegionalPriceBenchmark_Category");
         });
 
         modelBuilder.Entity<RetailCheckoutQuote>(entity =>

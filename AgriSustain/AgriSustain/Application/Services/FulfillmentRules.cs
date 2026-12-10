@@ -210,6 +210,33 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
                 );
     }
 
+    /// <summary>
+    /// UC-FAR-06 3.1.1 (3): the Farmer sees the recipient's telephone masked, keeping the first 3 and last 3 digits.
+    /// </summary>
+    public static string MaskPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return string.Empty;
+        string value = phone.Trim();
+        if (value.Length <= 6)
+            return new string('*', value.Length);
+        return value[..3] + new string('*', value.Length - 6) + value[^3..];
+    }
+
+    /// <summary>
+    /// Readable history line for a farm action recorded without a reason. Older rows hold the raw action code
+    /// (confirm, ready, dispatch, delivery-report), so the order timelines translate those as well.
+    /// </summary>
+    public static string? HistoryReason(string? reason) =>
+        reason switch
+        {
+            "confirm" => "Nông trại xác nhận đơn hàng",
+            "ready" => "Nông trại đánh dấu sẵn sàng giao",
+            "dispatch" => "Nông trại bắt đầu giao hàng mô phỏng",
+            "delivery-report" => "Nông trại báo giao hàng không thành công",
+            _ => reason,
+        };
+
     public static string Version(SellerOrder seller)
     {
         string Canonical(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
@@ -234,6 +261,11 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     }
 
+    /// <summary>
+    /// Derives the parent order's status from its farms' seller orders. GBR-33 has no Delivered status: when every
+    /// farm's part that was not cancelled has been received, the parent order is Completed (so Review is offered),
+    /// the same result as a confirmed receipt or the auto-complete job.
+    /// </summary>
     public static void Aggregate(Order parent)
     {
         var statuses = parent.SellerOrders.Select(x => x.Status).ToArray();
@@ -247,7 +279,8 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
             )
         )
         {
-            parent.OrderStatus = "Delivered";
+            parent.OrderStatus = "Completed";
+            parent.CompletedAt ??= parent.SellerOrders.Max(x => x.ReceivedAt);
         }
         else if (statuses.Any(x => x is "DeliveryFailed" or "Returned"))
         {

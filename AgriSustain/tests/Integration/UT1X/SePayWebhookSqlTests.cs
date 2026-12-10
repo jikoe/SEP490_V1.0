@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AgriSustain.Application.DTOs.Orders;
 using AgriSustain.Domain.Entities;
+using AgriSustain.Infrastructure.Payments;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace AgriSustain.IntegrationTests.UT1X;
@@ -15,9 +17,10 @@ public sealed class SePayWebhookSqlTests
     private const string ApiKey = "sepay-test-key";
     private static readonly Dictionary<string, string?> Settings = new() { ["Payment:SePay:WebhookApiKey"] = ApiKey };
 
-    private static async Task<(CommerceDatabase Db, string OrderCode)> Arrange(decimal finalAmount = 175700)
+    private static async Task<(CommerceDatabase Db, string OrderCode)> Arrange(decimal finalAmount = 175700,
+        AgriSustain.Application.Interfaces.IPayoutGateway? payoutGateway = null)
     {
-        var f = await CommerceDatabase.Create(Settings);
+        var f = await CommerceDatabase.Create(Settings, payoutGateway: payoutGateway);
         var code = $"RC-{Guid.NewGuid():N}";
         await f.Edit(async db =>
         {
@@ -80,8 +83,9 @@ public sealed class SePayWebhookSqlTests
         await using var db = f.Open();
         var order = await db.Orders.Include(x => x.SellerOrders).Include(x => x.PaymentTransactions)
             .SingleAsync(x => x.OrderCode == code);
-        Assert.Equal("Confirmed", order.OrderStatus);
-        Assert.All(order.SellerOrders, x => Assert.Equal("Confirmed", x.Status));
+        // UC-RC-03 step 10: a paid order and its seller orders wait as Pending for each farm to confirm (UC-FAR-06).
+        Assert.Equal("Pending", order.OrderStatus);
+        Assert.All(order.SellerOrders, x => Assert.Equal("Pending", x.Status));
         var payment = Assert.Single(order.PaymentTransactions);
         Assert.Equal(("SEPAY-92704", "Success", 175700m, "SePay"),
             (payment.TransactionCode, payment.PaymentStatus, payment.Amount, payment.GatewayProvider));
@@ -154,7 +158,7 @@ public sealed class SePayWebhookSqlTests
 
         await using var db = f.Open();
         var order = await db.Orders.SingleAsync(x => x.OrderCode == code);
-        Assert.Equal(("Confirmed", 10_000m, 175700m), (order.OrderStatus, order.DiscountAmount, order.FinalAmount));
+        Assert.Equal(("Pending", 10_000m, 175700m), (order.OrderStatus, order.DiscountAmount, order.FinalAmount));
         var saved = await db.Vouchers.Include(x => x.VoucherRedemptions).SingleAsync(x => x.VoucherCode == voucherCode);
         Assert.Equal(VoucherRedemptionStatus.Applied, Assert.Single(saved.VoucherRedemptions).Status);
         Assert.Equal(1, saved.UsedCount);
@@ -219,7 +223,9 @@ public sealed class SePayWebhookSqlTests
     [CommerceSqlFact, Trait("UseCase", "UC-RC-03")]
     public async Task OutgoingTransfer_IsAcknowledgedWithoutTouchingTheOrder()
     {
-        var (f, code) = await Arrange();
+        // Outgoing transfers go to the payout reconciliation (UC-FIN-04), which checks the same webhook key.
+        var (f, code) = await Arrange(payoutGateway: new SePayPayoutGateway(new HttpClient(),
+            new ConfigurationBuilder().AddInMemoryCollection(Settings).Build()));
         await using var _ = f;
 
         await AssertAcknowledged(await Send(f.Client, Webhook(code, 175700, 92706, "out")));

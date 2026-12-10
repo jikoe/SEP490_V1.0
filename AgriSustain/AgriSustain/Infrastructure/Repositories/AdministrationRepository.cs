@@ -270,8 +270,6 @@ public sealed class AdministrationRepository(AgriSustainContext context) : IAdmi
                 cancellationToken)
             || await context.FeePolicyCategories.AnyAsync(x => x.CategoryId == categoryId, cancellationToken)
             || await context.CommissionPolicies.AnyAsync(x => x.CategoryId == categoryId,
-                cancellationToken)
-            || await context.RegionalPriceBenchmarks.AnyAsync(x => x.CategoryId == categoryId,
                 cancellationToken);
     }
 

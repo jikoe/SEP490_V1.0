@@ -278,12 +278,12 @@
 
     function renderDetail(d) {
       const actions = d.allowedActions || [];
-      const windowMessage = 'Bạn có thể gửi khiếu nại cho sản phẩm đủ điều kiện trong vòng 48 giờ kể từ lúc giao hàng.';
+      const windowMessage = 'Bạn có thể gửi khiếu nại cho sản phẩm đủ điều kiện trong vòng 48 giờ kể từ lúc nhận hàng.';
       let complaintHint = windowMessage;
       if (d.orderStatus === 'PendingPayment') {
         complaintHint = Date.parse(d.reservationExpiresAt) <= Date.now()
           ? 'Đơn đã hết hạn thanh toán và chưa được giao.'
-          : 'Đơn đang chờ thanh toán. Bạn có thể gửi khiếu nại trong 48 giờ kể từ lúc đơn được giao.';
+          : 'Đơn đang chờ thanh toán. Bạn có thể gửi khiếu nại trong 48 giờ kể từ lúc nhận hàng.';
       } else if (d.orderStatus === 'Cancelled') {
         complaintHint = 'Đơn đã hủy. Bạn có thể khiếu nại sản phẩm trong đơn đã giao.';
       }
@@ -367,7 +367,7 @@
           <div style="display:grid; grid-template-columns:1fr auto; gap:4px; font-size:13px;">
             <span class="muted">Tạm tính</span><span>${Utils.formatVND(d.totalAmount)}</span>
             <span class="muted">Phí giao hàng</span><span>${Utils.formatVND(d.deliveryFee)}</span>
-            <span class="muted">Giảm giá</span><span>-${Utils.formatVND(d.discountAmount)}</span>
+            <span class="muted">Giảm giá</span><span>${Number(d.discountAmount) > 0 ? "−" : ""}${Utils.formatVND(d.discountAmount)}</span>
             <strong>Tổng thanh toán</strong><strong style="color:#1e6546;">${Utils.formatVND(d.finalAmount)}</strong>
           </div>
         </section>
@@ -416,7 +416,7 @@
         const label = so.cancelMode === 'Cancel'
           ? (single ? 'Hủy đơn hàng' : `Hủy phần của ${so.farmName}`)
           : (single ? 'Yêu cầu hủy đơn' : `Yêu cầu hủy phần của ${so.farmName}`);
-        return `<button type="button" ${red} onclick="openCancel(${Number(so.sellerOrderId)}, '${so.cancelMode}', '${esc(single ? d.orderCode : so.sellerOrderCode)}')">✕ ${esc(label)}</button>`;
+        return `<button type="button" ${red} onclick="openCancel(${Number(so.sellerOrderId)}, '${so.cancelMode}', '${esc(single ? d.orderCode : so.sellerOrderCode)}')">${esc(label)}</button>`;
       }).join('');
     }
 
