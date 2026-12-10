@@ -153,7 +153,10 @@ public sealed class OfftakeProposalTests
         var service = store.Service();
         var proposal = Proposal();
         var start = proposal.ValidFrom.AddDays(startOffset);
-        var edited = proposal with { ValidFrom = start, DeliveryDate = start.AddDays(leadTime) };
+        var edited = proposal with
+        {
+            ValidFrom = start, DeliveryDate = start.AddDays(leadTime), ReplyDays = 1, DepositDays = 1
+        };
 
         Assert.Equal(accepted, (await service.ProposeAsync(edited, default)).Success);
 
@@ -360,8 +363,9 @@ public sealed class OfftakeProposalTests
     }
 
     [Fact]
-    [Trait("UseCase", "UC-WB-06")]
-    public async Task BuyerViolationRequiresOwnedEvidenceAndQueuesReviewWithoutTerminatingContract()
+    [Trait("UseCase", "UC-WB-07")]
+    [Trait("UseCase", "UC-FIN-10")]
+    public async Task BuyerTerminationQueuesOnlyTheAvailableVerifiedDepositForTheFarmer()
     {
         var store = new OfftakeTestStore();
         var service = store.Service();
@@ -369,21 +373,36 @@ public sealed class OfftakeProposalTests
         var contract = Assert.IsType<B2bcontract>(store.Contract);
         contract.Status = "Active";
         contract.FarmerProfile = new FarmerProfile { UserId = 7 };
-        var input = new OfftakeBuyerTerminationRequest("Violation", "Không giao đúng hàng đã cam kết", null, null,
-            ["other-user.pdf"]);
-
-        Assert.False((await service.RequestTerminationAsync(contract.B2bcontractId, input, store, default)).Success);
+        var receipt = new PaymentTransaction
+        {
+            PaymentTransactionId = 1, PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded", Amount = 50000,
+            PaidAt = new DateTime(2026, 11, 9, 0, 0, 0, DateTimeKind.Utc),
+            ContractDepositAllocations = [new() { Amount = 50000, PaymentInvoiceAllocations = [new() { Amount = 10000 }] }],
+            RefundTransactions = [new() { Amount = 5000, RefundStatus = RefundTransaction.StatusPending }]
+        };
+        contract.PaymentTransactions.Add(receipt);
+        contract.PaymentTransactions.Add(new PaymentTransaction
+        {
+            PaymentTransactionId = 2, PaymentPurpose = "ContractDeposit", PaymentStatus = "Pending", Amount = 20000
+        });
+        var input = new OfftakeBuyerTerminationRequest("Immediate", " ", null, null, null);
+        Assert.Equal(400, (await service.RequestTerminationAsync(contract.B2bcontractId, input, store, default)).StatusCode);
         Assert.Empty(contract.TerminationRequests);
-        var valid = input with { Evidence = ["buyer-evidence.pdf"] };
-        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
-        Assert.Equal(409, (await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).StatusCode);
 
-        var review = Assert.Single(contract.TerminationRequests);
-        Assert.Equal("PendingReview", review.RequestStatus);
-        Assert.Equal("buyer-evidence.pdf", review.EvidenceUrl);
-        Assert.Equal("Active", contract.Status);
-        Assert.Equal(new[] { "Email", "InApp" }, store.Notices.Where(n => n.UserId == 11)
-            .Select(n => n.DeliveryChannel).Order().ToArray());
+        var valid = input with { Reason = "Đổi kế hoạch thu mua." };
+        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
+        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
+
+        Assert.Equal("Terminated", contract.Status);
+        var termination = Assert.Single(contract.TerminationRequests);
+        Assert.Equal("Unilateral", termination.RequestKind);
+        Assert.Equal("Approved", termination.RequestStatus);
+        Assert.Equal(35000m, termination.SettlementAmount);
+        var payout = Assert.Single(termination.RefundTransactions);
+        Assert.Same(receipt, payout.PaymentTransaction);
+        Assert.Equal(35000m, payout.Amount);
+        Assert.Equal(RefundTransaction.StatusPending, payout.RefundStatus);
+        Assert.True(payout.PaysFarmer);
     }
 
     [Fact]
