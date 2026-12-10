@@ -27,6 +27,31 @@ public sealed class PreOrderStockHold(IPreOrderRepository repository)
         return campaign;
     }
 
+    /// <summary>
+    /// Like <see cref="HoldAsync"/>, but a batch that would not arrive with enough shelf life even if shipped today
+    /// (BR-PRE-09) is not kept: it stays on ordinary sale. Returns the campaign of the season and whether it was kept.
+    /// </summary>
+    public async Task<(PreOrderCampaign? Campaign, bool Held)> TryHoldAsync(HarvestBatch batch, DateOnly today,
+        CancellationToken cancellationToken)
+    {
+        if (batch.AvailableQuantity <= 0)
+        {
+            return (null, false);
+        }
+        var campaign = await repository.StockHoldCampaignAsync(batch.ProductId, batch.CropSeasonId,
+            cancellationToken);
+        if (campaign is null || !PreOrderRules.HoldsStock(campaign))
+        {
+            return (null, false);
+        }
+        if (!PreOrderRules.FreshEnough(batch, today))
+        {
+            return (campaign, false);
+        }
+        batch.HoldForPreOrder(campaign.PreOrderCampaignId);
+        return (campaign, true);
+    }
+
     /// <summary>Opens every quantity still kept for the campaign and marks it released. Returns that quantity.</summary>
     public static async Task<decimal> ReleaseAsync(IPreOrderRepository repository, PreOrderCampaign campaign,
         DateTime nowUtc, CancellationToken cancellationToken)

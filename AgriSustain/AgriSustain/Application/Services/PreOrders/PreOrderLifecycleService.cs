@@ -187,7 +187,7 @@ public sealed class PreOrderLifecycleService(IPreOrderRepository repository, IUs
                 $"Đơn đặt trước trễ ({why}): giao phần đã có, hoàn tiền phần thiếu");
             reservation.ProposalDecision = PreOrderRules.ProposalPartial;
             content = $"Rất xin lỗi bạn: đơn đặt trước {order.OrderCode} {why}, nên đơn được giao {kept:0.###}/{ordered:0.###} {unit} "
-                + $"đã có và hoàn {refund:N0} đ phần thiếu (100%).";
+                + $"đã có và hoàn {PreOrderRules.Vnd(refund)} phần thiếu (100%).";
         }
         else
         {
@@ -202,7 +202,7 @@ public sealed class PreOrderLifecycleService(IPreOrderRepository repository, IUs
             }
             reservation.ProposalDecision = PreOrderRules.ProposalCancel;
             content = $"Rất xin lỗi bạn: đơn đặt trước {order.OrderCode} {why} mà nông trại chưa có hàng, "
-                + $"nên đơn đã được hủy và hoàn {order.FinalAmount:N0} đ (100%, gồm phí giao).";
+                + $"nên đơn đã được hủy và hoàn {PreOrderRules.Vnd(order.FinalAmount)} (100%, gồm phí giao).";
         }
         reservation.ProposalDecidedAt = now;
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã được xử lý do giao trễ",

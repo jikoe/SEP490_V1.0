@@ -347,7 +347,7 @@
             <span class="muted">Trạng thái</span><span>${badge(d.orderStatus)}</span>
             <span class="muted">Thanh toán</span><span>${esc(d.paymentMethod || '—')} · ${d.paymentStatus === 'Paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}</span>
             <span class="muted">Mã vận đơn</span><span>${esc(d.trackingNumber || '—')}</span>
-            ${d.expectedDeliveryDate ? `<span class="muted">Dự kiến giao</span><span>${esc(Utils.formatDateTime(d.expectedDeliveryDate))}</span>` : ''}
+            ${d.expectedDeliveryDate ? `<span class="muted">Dự kiến giao</span><span>${esc(Utils.formatDate(d.expectedDeliveryDate))}</span>` : ''}
           </div>
         </section>
         ${transferRefunds}
