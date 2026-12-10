@@ -8,6 +8,11 @@ namespace AgriSustain.Application.Services.PreOrders;
 /// </summary>
 public static class PreOrderRules
 {
+    private static readonly System.Globalization.CultureInfo Vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+    /// <summary>Money in Vietnamese format for notices and messages: 16.900 đ.</summary>
+    public static string Vnd(decimal amount) => amount.ToString("#,0", Vi) + " đ";
+
     public const string Draft = "Draft";
     public const string Upcoming = "Upcoming";
     public const string Active = "Active";

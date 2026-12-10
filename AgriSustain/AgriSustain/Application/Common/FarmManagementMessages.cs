@@ -55,13 +55,24 @@ public static class FarmManagementMessages
 
     public const string MSG133 = "Giai đoạn này chưa cho phép ghi nhật ký mới. Có thể đính chính hoạt động đã lưu.";
 
+    public static string MSG203(string campaignName) =>
+        $"Đã lưu lô. Lô được giữ cho đơn đặt trước của chiến dịch \"{campaignName}\" "
+        + "và chưa bán trên sàn cho đến khi bạn mở bán thường.";
+
+    public static string BatchNotHeldForPreOrder(string campaignName, DateOnly minimumExpiry) =>
+        $" Lô không đủ hạn sử dụng để giao cho đơn đặt trước của chiến dịch \"{campaignName}\" "
+        + $"(cần còn hạn đến ít nhất {minimumExpiry:dd/MM/yyyy}) nên được bán thường trên sàn.";
+
     public const string MSG135 = "Đã ghi nhận lô thu hoạch, cập nhật sản lượng thực tế và tính lại tồn khả dụng.";
 
     public const string MSG136 = "Chưa thể cấp QR: cần ngày thu hoạch hợp lệ và ít nhất một nhật ký của mùa vụ hoặc kỳ theo dõi năm.";
 
     public const string MSG137 = "Đã cấp QR cho lô thu hoạch; mã truy xuất được liên kết cố định với lô này.";
 
-    public const string MSG138 = "Đã ghi nhận vấn đề hoặc điều chỉnh có lý do và lưu lịch sử. Hàng nghi vấn không được phân bổ mới; chưa có quyết định phê duyệt thu hồi.";
+    public const string MSG138 = "Đã lưu điều chỉnh số lượng và cập nhật tồn khả dụng của lô.";
+    public const string BatchAdjustmentOnly = "Chỉ có thể điều chỉnh số lượng tồn của lô.";
+    public const string BatchAdjustmentQuantity = "Nhập số lượng điều chỉnh khác 0, tối đa 3 chữ số thập phân.";
+    public const string BatchAdjustmentBalance = "Không thể giảm quá số lượng tồn khả dụng của lô.";
 
     public const string MSG139 = "Lô hết hạn, bị thu hồi hoặc bị chặn không đủ điều kiện cấp/cung cấp nhãn QR hoặc phân bổ hàng mới.";
 
@@ -108,7 +119,7 @@ public static class FarmManagementMessages
 
     public const string CycleStart = "Ngày bắt đầu chăm sóc phải thuộc năm theo dõi.";
 
-    public const string OrchardSelection = "Hãy chọn một vườn có sẵn hoặc nhập tên vườn mới.";
+    public const string OrchardSelection = "Vui lòng chọn vườn có sẵn của nông trại cho cây lâu năm.";
 
     public const string OrchardProduct = "Sản phẩm phải khớp với vườn đã chọn.";
 

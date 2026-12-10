@@ -82,6 +82,7 @@ const DefaultCartMessages = {
   noSelection: 'Vui lòng chọn ít nhất một sản phẩm trong giỏ hàng để tiến hành thanh toán.',
   empty: 'Giỏ hàng của bạn đang trống. Tiếp tục mua sắm để thêm sản phẩm.',
   confirmRemoval: count => `Xóa ${count} sản phẩm đã chọn khỏi giỏ hàng của bạn?`,
+  reviewRequired: "Giỏ hàng đã được cập nhật. Vui lòng kiểm tra lại sản phẩm đã chọn trước khi tiếp tục.",
   invalidQuantity: unit => `Nhập số lượng lớn hơn 0 theo bước bán cho phép của đơn vị ${unit}. Số lượng hợp lệ trước đó đã được giữ lại.`,
   pricePolicyChanged: 'Giá bán hoặc chính sách giá của một hoặc nhiều sản phẩm đã thay đổi. Vui lòng kiểm tra giá và tổng tiền đã cập nhật rồi tiếp tục.',
   quantityUpdated: 'Đã cập nhật số lượng.',

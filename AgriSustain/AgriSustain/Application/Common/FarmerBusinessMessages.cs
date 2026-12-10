@@ -13,8 +13,7 @@ public static class FarmerBusinessMessages
             "Hợp đồng có cập nhật về đề nghị chấm dứt. Mở hồ sơ để xem bước xử lý tiếp theo.",
         ["MSG107"] =
             "Đã lưu đề nghị hoặc phản hồi chấm dứt hợp đồng.",
-        ["MSG109"] =
-            "Lý do từ chối hoặc đề nghị sửa đổi phải có từ 20–500 ký tự sau khi bỏ khoảng trắng đầu và cuối.",
+        ["MSG109"] = OfftakeWorkflowMessages.RequiredReason,
         ["MSG110"] = "Không có dữ liệu doanh thu phù hợp với tiêu chí đã chọn.",
         ["MSG111"] = SharedFeatureMessages.InvalidDateRange,
         ["MSG120"] = "Thông tin không hợp lệ. Vui lòng kiểm tra lại.",
@@ -69,6 +68,11 @@ public static class FarmerBusinessMessages
         ["OfftakeDepositRevision"] = OfftakeWorkflowMessages.InvalidDepositRevision,
         ["OfftakeTerminationReason"] = OfftakeWorkflowMessages.TerminationReason,
         ["OfftakeTerminationActiveOnly"] = OfftakeWorkflowMessages.TerminationActiveOnly,
+        ["MSG-OC-32"] = OfftakeWorkflowMessages.ShortageSubmitted,
+        ["MSG-OC-33"] = OfftakeWorkflowMessages.ShortageDecision,
+        ["OfftakeShortageQuantity"] = OfftakeWorkflowMessages.InvalidShortageQuantity,
+        ["OfftakeRescheduleDate"] = OfftakeWorkflowMessages.InvalidRescheduleDate,
+        ["OfftakeRequestPending"] = OfftakeWorkflowMessages.RequestAlreadyPending,
         ["OfftakeWholeRemainder"] = OfftakeWorkflowMessages.ChangeEntireRemainder,
         ["MSG-OC-12"] = "Tiền cọc phải là số nguyên từ 0 đồng đến giá trị hàng hóa của đề xuất.",
         ["MSG-OC-13"] = "Lịch hợp đồng không hợp lệ. Kiểm tra ngày thu hoạch, hiệu lực tối đa 12 tháng và giới hạn 60 ngày sau thu hoạch dự kiến.",

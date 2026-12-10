@@ -2,6 +2,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!Auth.requireAuth("Farmer")) return;
   const ui = new FarmerBusinessUI();
   const $ = ui.$;
+  ui.$$('[id$="Channel"] option[value="PreOrder"]').forEach((option) => {
+    option.textContent = ui.label(option.value);
+  });
   const payments = new FarmerPaymentRequestsUI(ui, load);
   const backFromPaymentRequests = $("#backFromPaymentRequests");
   let report = null;
@@ -21,10 +24,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
   function applied() {
+    const season = $("#revenueSeason").value;
     return {
       from: $("#revenueFrom").value,
       to: $("#revenueTo").value,
-      season: $("#revenueSeason").value,
+      season: season === "unlinked" ? "" : season,
+      unlinkedSeason: season === "unlinked" ? "true" : "",
       channel: $("#revenueChannel").value,
       paymentStage: $("#revenueStage").value,
       settlementState: $("#revenueStatus").value,
@@ -52,7 +57,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
   }
   function chart(rows) {
-    const channels = ["Retail", "Wholesale", "Contract"];
+    const channels = ["Retail", "Wholesale", "PreOrder", "Contract"];
     const plotStart = 75;
     const plotEnd = 950;
     const groupWidth = (plotEnd - plotStart) / channels.length;
@@ -105,6 +110,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       report = data;
       const selectedSeason = $("#revenueSeason").value;
       ui.options("#revenueSeason", data.seasons, (row) => row.name, "Tất cả mùa vụ");
+      $("#revenueSeason").add(new Option(SharedFeatureMessageText.unlinkedSeason, "unlinked"));
       $("#revenueSeason").value = selectedSeason;
       syncFilters();
       metrics(data.totals);

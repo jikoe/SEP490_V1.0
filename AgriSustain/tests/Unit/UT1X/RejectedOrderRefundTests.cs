@@ -222,13 +222,26 @@ public sealed class RejectedOrderRefundTests
     }
 
     [Fact, Trait("CaseId", "UT-FIN-09-016")]
-    public async Task Preview_MultiFarmOrderWithoutAllocation_ReturnsConflict()
+    public async Task Preview_MultiFarmOrderWithoutAllocation_RequiresFarmAmountSplit()
     {
         var f = new RejectedOrderRefundFixture();
-        f.Order.SellerOrders.Add(new SellerOrder { SellerOrderId = 502, OrderId = 10, Status = "Confirmed" });
-        var result = await f.Service.PreviewAsync(301, 801, default);
-        Assert.False(result.IsSuccess);
-        Assert.Equal("CONFLICT", result.Error!.Code);
+        // Multi-farm Retail order splits by farm FinalAmount under BR-CN-03 -> eligible within farm's FinalAmount
+        f.Order.SellerOrders.Add(new SellerOrder { SellerOrderId = 502, OrderId = 10, Status = "Confirmed", FinalAmount = 100000m });
+        f.Order.FinalAmount = 260000m;
+        f.Payment.Amount = 260000m;
+        Assert.True((await f.Service.PreviewAsync(301, 801, default)).IsSuccess);
+
+        // Exceeding that farm's own FinalAmount (or non-splittable B2B order without allocation) -> CONFLICT
+        f.Refund.Amount = f.SellerOrder.FinalAmount + 1m;
+        var excess = await f.Service.PreviewAsync(301, 801, default);
+        Assert.False(excess.IsSuccess);
+        Assert.Equal("CONFLICT", excess.Error!.Code);
+
+        f.Refund.Amount = f.SellerOrder.FinalAmount;
+        f.SellerOrder.B2bcontractId = 99;
+        var b2b = await f.Service.PreviewAsync(301, 801, default);
+        Assert.False(b2b.IsSuccess);
+        Assert.Equal("CONFLICT", b2b.Error!.Code);
     }
 
     [Fact, Trait("CaseId", "UT-FIN-09-017")]
