@@ -159,6 +159,22 @@
 .mkt-farm-heading p svg { width: 15px; height: 15px; }
 .mkt-farm-card > button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .mkt-farm-extra { margin-top: 14px; font-size: 13px; }
+/* UC-MKT-02: wholesale link, B2B capacity link and pre-order box (were inline styles in product-detail.js). */
+.mkt-wholesale-order { margin-top: 10px; }
+.marketplace .mkt-wholesale-link { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 11px 16px; background: #064e3b; color: #ffffff; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(6, 78, 59, 0.18); transition: background 0.2s; }
+.marketplace .mkt-wholesale-link:hover, .marketplace .mkt-wholesale-link:focus-visible { background: #047857; text-decoration: none; }
+.mkt-capacity { margin-top: 8px; border-top: 1px dashed #e2e8f0; padding-top: 8px; }
+.marketplace .mkt-capacity-link { color: #15803d; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.mkt-preorder { margin-top: 12px; border: 1px solid #f1c27d; background: #fff8ec; border-radius: 10px; padding: 14px; }
+.mkt-preorder.is-error { border-color: #f5b5a8; background: #fff4f2; }
+.mkt-preorder.is-error p { margin: 0 0 10px; color: #9a3412; }
+.mkt-preorder-badge { color: #9a5b00; }
+.mkt-preorder-price { margin: 6px 0 0; }
+.mkt-preorder-season { margin: 4px 0 0; }
+.mkt-preorder-message { margin: 8px 0 0; color: #9a3412; }
+.mkt-preorder-note { margin: 8px 0 0; }
+.marketplace .mkt-preorder-action { display: flex; width: 100%; min-height: 44px; margin-top: 12px; padding: 10px 16px; border-radius: 7px; font-size: 15px; text-decoration: none; }
+.marketplace .mkt-capacity-link:hover, .marketplace .mkt-preorder-action:hover { text-decoration: none; }
 .mkt-service-card { margin-top: 14px; padding: 4px 18px; }
 .mkt-service-card > div { display: flex; align-items: start; gap: 14px; padding: 16px 0; }
 .mkt-service-card > div + div { border-top: 1px solid var(--mkt-line); }
@@ -491,3 +507,47 @@ fieldset.co-card > legend + * { clear: both; }
 .marketplace #detail-buy-fields { grid-template-columns: 158px auto minmax(0, 1fr); }
 .marketplace #detail-quantity { width: 68px; }
 @media (max-width: 460px) { .marketplace #detail-buy-fields { grid-template-columns: 158px auto; } .marketplace #detail-add-cart { grid-column: 1 / -1; } }
+
+/* UC-RC-01 cart page (RetailCustomer/cart.html): replaces the old inline styles; values unchanged. */
+.cart-page { padding: 24px 20px; min-height: 80vh; }
+.cart-page [hidden], .cart-dialog [hidden] { display: none !important; }
+.commerce .cart-title { margin: 4px 0 6px; font-size: 26px; color: #103e2d; }
+.commerce .commerce-top .muted { margin: 0; }
+.commerce .cart-reload { margin-bottom: 16px; }
+.commerce .cart-btn, .cart-dialog .cart-btn { padding: 8px 16px; border: 1px solid #c7d8cc; border-radius: 6px; background: #fff; cursor: pointer; }
+.commerce .cart-loading { text-align: center; padding: 60px 0; }
+.commerce .cart-loading .muted { margin-top: 12px; }
+.commerce .cart-empty-section { text-align: center; padding: 50px 20px; }
+.commerce .cart-empty-title { margin: 14px 0 6px; color: #103e2d; }
+.commerce .cart-empty-text { margin-bottom: 20px; }
+.commerce .cart-shop-link { display: inline-block; padding: 11px 24px; border: 1px solid #1e6546; border-radius: 8px; background: #1e6546; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+.commerce .cart-shop-link:hover { background: #164c35; }
+.commerce .cart-back { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.commerce .cart-back .cart-back-link { display: inline-block; padding: 9px 16px; border-radius: 8px; color: #1a5639; font-weight: 600; text-decoration: none; }
+.commerce .cart-actions { margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding: 16px 20px; }
+.commerce .cart-check-all { font-weight: 500; color: #23372d; }
+.commerce .cart-actions .cart-danger { padding: 7px 15px; border-color: #dce5dd; color: #a0362c; font-size: 13px; font-weight: 600; }
+.commerce .cart-farm-check { font-weight: 600; color: #103e2d; }
+.commerce .cart-farm-note { color: #687e71; }
+.commerce .cart-line-price { font-weight: 600; color: #19603f; margin: 3px 0; }
+.commerce .cart-line-wholesale { display: block; color: #7a6523; }
+.commerce .cart-line-discount { display: block; color: #1e6546; }
+.commerce .cart-line-discount del { color: #88998f; }
+.commerce .cart-line-stock { display: block; color: #607368; }
+.commerce .cart-line-unavailable { margin-top: 6px; padding: 6px 10px; font-size: 12px; }
+.commerce .commerce-line-price .cart-line-remove { margin-top: 7px; padding: 4px 10px; border-color: #dce5dd; border-radius: 5px; color: #a0362c; font-size: 12px; }
+.commerce .cart-summary-title { margin-top: 0; font-size: 19px; color: #103e2d; border-bottom: 1px solid #edf1ed; padding-bottom: 12px; }
+.commerce .cart-summary-count { font-weight: 700; color: #23372d; }
+.commerce .cart-summary-note { font-size: 12px; margin: 0 0 14px; }
+.commerce .cart-divider { border: 0; border-top: 1px solid #edf1ed; margin: 12px 0; }
+.commerce .cart-summary-hint { font-size: 12px; color: #5a6e62; line-height: 1.5; margin-bottom: 18px; }
+.commerce .commerce-summary > .cart-proceed { width: 100%; padding: 13px; border-radius: 8px; font-size: 15px; font-weight: 700; }
+.commerce .cart-proceed-note { display: block; text-align: center; color: #88998f; font-size: 11px; margin-top: 10px; }
+.cart-dialog { border: 1px solid #dce5da; border-radius: 12px; padding: 24px; width: 440px; max-width: calc(100vw - 32px); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18); }
+.cart-dialog .cart-dialog-heading { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #edf1ed; padding-bottom: 12px; }
+.cart-dialog .cart-dialog-heading h3 { margin: 0; color: #103e2d; font-size: 18px; }
+.cart-dialog .cart-dialog-close { border: 0; background: transparent; font-size: 22px; cursor: pointer; color: #6b7c72; }
+.cart-dialog .cart-dialog-text { margin: 18px 0 24px; font-size: 14px; color: #3f5846; line-height: 1.5; }
+.cart-dialog .cart-dialog-actions { display: flex; justify-content: flex-end; gap: 12px; }
+.cart-dialog .cart-dialog-actions .cart-btn { padding: 9px 18px; border-color: #cddbd5; border-radius: 7px; font-weight: 500; }
+.cart-dialog .cart-confirm-delete, .cart-dialog .cart-confirm-delete:hover:not(:disabled) { background: #a0362c; border-color: #a0362c; color: white; padding: 9px 20px; border-radius: 7px; font-weight: 600; cursor: pointer; }

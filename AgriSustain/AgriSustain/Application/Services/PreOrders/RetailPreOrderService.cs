@@ -11,9 +11,9 @@ using AgriSustain.Domain.Entities;
 namespace AgriSustain.Application.Services.PreOrders;
 
 /// <summary>
-/// UC-RC-09 Place and Manage Pre-Order: show a product's campaign (MSG205 / MSG207), quote a pre-order with the Goship
-/// delivery fee, place it as a separate PreOrder order paid in full through SePay (BR-PRE-06), list the customer's
-/// pre-orders and cancel one under BR-PRE-05.
+/// UC-RC-09 Place and Manage Pre-Order: show a product's campaign (MSG205 / MSG207), quote a
+/// pre-order with the Goship delivery fee, place it as a separate PreOrder order paid in full
+/// through SePay (BR-PRE-06), list the customer's pre-orders and cancel one under BR-PRE-05.
 /// </summary>
 public sealed class RetailPreOrderService(
     IPreOrderRepository repository,
@@ -23,31 +23,37 @@ public sealed class RetailPreOrderService(
     CheckoutPolicy policy,
     IAddressCatalog addressCatalog,
     IShippingRateProvider shippingRates,
-    IOrderFeeService? fees = null)
+    IOrderFeeService? fees = null) : IRetailPreOrderService
 {
     public const string QuoteKind = "PreOrder";
 
     private const string CancellationPolicy =
-        "Hoàn 100% nếu hủy trước hết ngày chốt đặt; hoàn 90% tiền hàng nếu hủy sau ngày chốt (10% bồi hoàn cho nông trại); "
-        + "hoàn 100% nếu nông trại dời lịch giao hoặc đơn đã trễ khung giao. "
-        + "Khi đơn đã có hàng và đang chờ giao, bạn chỉ gửi được yêu cầu hủy: nông trại đồng ý thì hoàn 90% tiền hàng "
-        + "và toàn bộ phí giao (100% nếu đơn đã trễ hoặc bị dời lịch). Đơn đã giao cho đơn vị vận chuyển thì không hủy được. "
+        "Hoàn 100% nếu hủy trước hết ngày chốt đặt; "
+        + "hoàn 90% nếu hủy sau ngày chốt (10% bồi hoàn cho nông trại); "
+        + "hoàn 100% nếu nông trại dời lịch giao hoặc đơn đã trễ khung giao; "
+        + "không hủy được sau khi đơn đã được phân bổ hàng thu hoạch. "
         + "Phí giao hàng luôn được hoàn đủ khi hàng chưa gửi đi.";
 
     /// <summary>
-    /// UC-MKT-02 Step 7 / UC-RC-09 Step 2: the product's current campaign, whether it can be pre-ordered now and the
-    /// MSG205 badge; null when the product has no Upcoming, Active or Closed campaign.
+    /// UC-MKT-02 Step 7 / UC-RC-09 Step 2: the product's current campaign, whether it can be
+    /// pre-ordered now and the MSG205 badge; null when the product has no Upcoming, Active or
+    /// Closed campaign.
     /// </summary>
-    public async Task<UseCaseResult<PublicPreOrderCampaign?>> ForProductAsync(long productId,
+    public async Task<UseCaseResult<PublicPreOrderCampaign?>> ForProductAsync(
+        long productId,
         CancellationToken cancellationToken)
     {
         var campaign = await repository.LatestCampaignForProductAsync(productId, cancellationToken);
-        if (campaign is null || !Sellable(campaign.Product)
-            || await repository.IsCategoryArchivedAsync(campaign.Product.CategoryId, cancellationToken))
+        if (campaign is null
+            || !MarketplaceRules.IsPublicProduct(campaign.Product)
+            || await repository.IsCategoryArchivedAsync(
+                campaign.Product.CategoryId,
+                cancellationToken))
         {
             return UseCaseResult<PublicPreOrderCampaign?>.Success(null);
         }
-        return UseCaseResult<PublicPreOrderCampaign?>.Success(await ViewAsync(campaign, cancellationToken));
+        var view = await ViewAsync(campaign, cancellationToken);
+        return UseCaseResult<PublicPreOrderCampaign?>.Success(view);
     }
 
     /// <summary>The pre-order screen: same view, looked up by campaign; 404 when it is not shown to customers.</summary>
@@ -55,7 +61,7 @@ public sealed class RetailPreOrderService(
         CancellationToken cancellationToken)
     {
         var campaign = await repository.CampaignForSaleAsync(campaignId, cancellationToken);
-        if (campaign is null || campaign.Status is PreOrderRules.Draft || !Sellable(campaign.Product))
+        if (campaign is null || campaign.Status is PreOrderRules.Draft || !MarketplaceRules.IsPublicProduct(campaign.Product))
         {
             return UseCaseResult<PublicPreOrderCampaign>.Failure("NOT_FOUND",
                 "Không tìm thấy chiến dịch đặt trước.", "NotFound");
@@ -428,7 +434,7 @@ public sealed class RetailPreOrderService(
         var now = clock.GetUtcNow();
         var today = PreOrderRules.VietnamToday(now);
         var product = campaign.Product;
-        if (PreOrderRules.EffectiveStatus(campaign, today) != PreOrderRules.Active || !Sellable(product)
+        if (PreOrderRules.EffectiveStatus(campaign, today) != PreOrderRules.Active || !MarketplaceRules.IsPublicProduct(product)
             || await repository.IsCategoryArchivedAsync(product.CategoryId, cancellationToken))
         {
             return Msg207<PreOrderQuoteDto>();
@@ -572,31 +578,60 @@ public sealed class RetailPreOrderService(
 
     // ---------- mapping ----------
 
-    private async Task<PublicPreOrderCampaign> ViewAsync(PreOrderCampaign campaign, CancellationToken cancellationToken)
+    private async Task<PublicPreOrderCampaign> ViewAsync(
+        PreOrderCampaign campaign,
+        CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var today = PreOrderRules.VietnamToday(now);
         var status = PreOrderRules.EffectiveStatus(campaign, today);
         var remaining = PreOrderRules.Remaining(campaign, now.UtcDateTime);
-        var inStock = await repository.AvailableStockAsync(campaign.ProductId, today, cancellationToken) > 0;
+        var stock = await repository.AvailableStockAsync(
+            campaign.ProductId,
+            today,
+            cancellationToken);
+        var inStock = stock > 0;
         var canPreOrder = status == PreOrderRules.Active && remaining > 0 && !inStock;
-        var badge = $"MSG205: Đặt trước · Dự kiến giao {campaign.DeliveryFrom:dd/MM/yyyy} - {campaign.DeliveryTo:dd/MM/yyyy}"
-            + $" · Đặt trước hạn {PreOrderRules.CutOffDay(campaign):dd/MM/yyyy}";
+        var cutOffDay = PreOrderRules.CutOffDay(campaign);
+        var badge = "MSG205: Đặt trước"
+            + $" · Dự kiến giao {campaign.DeliveryFrom:dd/MM/yyyy}"
+            + $" - {campaign.DeliveryTo:dd/MM/yyyy}"
+            + $" · Đặt trước hạn {cutOffDay:dd/MM/yyyy}";
         string? message = status switch
         {
-            PreOrderRules.Upcoming => $"Chiến dịch mở nhận đặt trước từ {PreOrderRules.StartDay(campaign):dd/MM/yyyy}.",
+            PreOrderRules.Upcoming =>
+                $"Chiến dịch mở nhận đặt trước từ {PreOrderRules.StartDay(campaign):dd/MM/yyyy}.",
             PreOrderRules.Active when remaining <= 0 =>
                 "MSG207: Chiến dịch đã đủ số lượng, tạm ngừng nhận đặt trước mới.",
             PreOrderRules.Active => null,
-            _ => "MSG207: Chiến dịch đã đóng nhận đặt trước mới. Các đơn đặt trước hiện có được giữ nguyên."
+            _ => "MSG207: Chiến dịch đã đóng nhận đặt trước mới. "
+                + "Các đơn đặt trước hiện có được giữ nguyên."
         };
         var product = campaign.Product;
-        return new PublicPreOrderCampaign(campaign.PreOrderCampaignId, campaign.CampaignName, campaign.ProductId,
-            product.ProductName, product.Unit, product.FarmerProfile.FarmName,
-            product.ProductImages.OrderByDescending(x => x.IsPrimary).FirstOrDefault()?.ImageUrl,
-            campaign.CropSeason.SeasonName, status, canPreOrder, inStock, campaign.PreOrderPrice, remaining,
-            campaign.MaxPerCustomer, PreOrderRules.CutOffDay(campaign), campaign.DeliveryFrom, campaign.DeliveryTo,
-            campaign.RescheduledAt.HasValue, badge, message);
+        var imageUrl = product.ProductImages
+            .OrderByDescending(x => x.IsPrimary)
+            .FirstOrDefault()?.ImageUrl;
+        return new PublicPreOrderCampaign(
+            campaign.PreOrderCampaignId,
+            campaign.CampaignName,
+            campaign.ProductId,
+            product.ProductName,
+            product.Unit,
+            product.FarmerProfile.FarmName,
+            imageUrl,
+            campaign.CropSeason.SeasonName,
+            status,
+            canPreOrder,
+            inStock,
+            campaign.PreOrderPrice,
+            remaining,
+            campaign.MaxPerCustomer,
+            cutOffDay,
+            campaign.DeliveryFrom,
+            campaign.DeliveryTo,
+            campaign.RescheduledAt.HasValue,
+            badge,
+            message);
     }
 
     private MyPreOrderDto ToMine(Order order)
@@ -656,10 +691,6 @@ public sealed class RetailPreOrderService(
             return null;
         }
     }
-
-    private static bool Sellable(Product product) =>
-        product.ApprovalStatus == "Approved" && product.IsPublished && product.Category.IsActive
-        && product.FarmerProfile.User.Status == "Active" && product.FarmerProfile.VerificationStatus == "Approved";
 
     private async Task<bool> IsRetailCustomerAsync(CancellationToken cancellationToken)
     {

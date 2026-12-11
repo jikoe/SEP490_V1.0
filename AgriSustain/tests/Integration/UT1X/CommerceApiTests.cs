@@ -37,7 +37,7 @@ public sealed partial class CommerceApiTests
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
             builder.WebHost.UseTestServer(); builder.Logging.ClearProviders();
             builder.Services.AddSingleton(f.Data.FarmerProductService);
-            builder.Services.AddSingleton(f.Data.RetailCartService);
+            builder.Services.AddSingleton<IRetailCartService>(f.Data.RetailCartService);
             builder.Services.AddSingleton(f.Data.OrderService);
             builder.Services.AddSingleton(new AgriSustain.Application.Services.FarmerOrderService(f.Data.Orders, f.Data.OrderService));
             builder.Services.AddHttpContextAccessor();

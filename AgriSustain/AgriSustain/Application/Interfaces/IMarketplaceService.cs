@@ -7,8 +7,8 @@ public interface IMarketplaceService
 {
     Task<Result<MarketplacePageResponse>> BrowseAsync(
         BrowseMarketplaceRequest request, CancellationToken cancellationToken);
-    Task<Result<MarketplaceFiltersResponse>> GetFiltersAsync(CancellationToken cancellationToken,
-        long? categoryId = null, long? supplierId = null);
+    Task<Result<MarketplaceFiltersResponse>> GetFiltersAsync(
+        long? categoryId, long? supplierId, CancellationToken cancellationToken);
     Task<Result<ProductDetailResponse>> GetDetailAsync(
         long productId, CancellationToken cancellationToken);
 }
