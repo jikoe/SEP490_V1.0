@@ -76,6 +76,14 @@ document.addEventListener("DOMContentLoaded", async () => {
               ${ui.escape(row.reference || row.id)}<small
                 >${ui.escape(row.channel ? ui.label(row.channel) : "")}</small
               >
+              ${row.isPreOrderCompensation
+                ? `<small>${ui.escape(SharedFeatureMessageText.preOrderCompensation)}</small>` : ""}
+              ${row.contractCode
+                ? `<small>${ui.escape(ui.m.contractSource(
+                    row.contractCode,
+                    ui.m.contractStatus[row.contractStatus] || ui.m.incompleteContract,
+                  ))}</small>`
+                : ""}
             </td>
             <td>
               ${ui.escape(
@@ -83,7 +91,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                   ? ui.m.sourceSettled
                   : data.status === "Rejected"
                     ? ui.m.sourceReleased
-                    : row.holdReason || ui.m.sourceReserved,
+                    : (!data.plan && row.holdReason) || ui.m.sourceReserved,
               )}
             </td>
             <td class="amount">${ui.money(row.gross)}</td>

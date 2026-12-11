@@ -16,6 +16,10 @@ window.RejectedOrderRefundMessages = {
   requestCount: (total) => `${total} yêu cầu · 10 bản ghi/trang`,
   confirm: (code, amount, bank, account, name) =>
     `Mở QR cho yêu cầu ${code}, số tiền ${amount}, ngân hàng ${bank}, tài khoản ${account}, chủ tài khoản ${name}? Thao tác này chưa chuyển tiền.`,
+  verifiedSourcePayment: "Thanh toán nguồn đã xác minh",
+  verifiedSellerShare: "Phần đã thanh toán của nông trại",
+  otherSellerRefunds: "Khoản hoàn khác của nông trại đã giữ hoặc đã hoàn",
+  remainingRefundable: "Số tiền còn có thể hoàn",
   status: {
     Pending: "Chờ xử lý",
     Processing: "Đang chờ đối soát",

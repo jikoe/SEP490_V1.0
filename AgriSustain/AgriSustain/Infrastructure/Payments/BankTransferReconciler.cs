@@ -429,7 +429,7 @@ public sealed class BankTransferReconciler(
         var campaign = reservations.Select(r => r.PreOrderCampaign).FirstOrDefault();
         var window = campaign?.DeliveryFrom is DateOnly from && campaign.DeliveryTo is DateOnly to
             ? $"{from:dd/MM/yyyy} - {to:dd/MM/yyyy}" : "theo chiến dịch";
-        var content = $"MSG208: Đơn đặt trước {order.OrderCode} đã được xác nhận ({transfer.Amount:N0} đ qua {transfer.Gateway}). "
+        var content = $"MSG208: Đơn đặt trước {order.OrderCode} đã được xác nhận ({PreOrderRules.Vnd(transfer.Amount)} qua {transfer.Gateway}). "
             + $"Dự kiến giao {window}.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đặt trước thành công", content,
                      "Order", order.OrderId, now, $"preorder-paid:{order.OrderId}"))

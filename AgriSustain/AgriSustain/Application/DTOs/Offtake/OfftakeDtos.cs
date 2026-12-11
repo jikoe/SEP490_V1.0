@@ -56,8 +56,12 @@ public sealed record OfftakeProduct(
     public decimal MinimumQuantity { get; init; }
     public decimal AvailableQuantity { get; init; }
     public DateOnly? LatestHarvest { get; init; }
+    [JsonIgnore]
+    public IReadOnlyList<OfftakeSeasonCapacity>? EligibleSeasons { get; init; }
     public IReadOnlyList<OfftakeQuantityUnit> QuantityUnits => [new(Unit, 1)];
 }
+
+public sealed record OfftakeSeasonCapacity(DateOnly Harvest, decimal AvailableQuantity);
 
 public sealed record OfftakeQuantityUnit(string Unit, decimal Factor)
 {
@@ -93,7 +97,10 @@ public sealed record OfftakeQuantityUnit(string Unit, decimal Factor)
     }
 }
 
-public sealed record OfftakeCatalog(IReadOnlyList<OfftakeProduct> Products, string? SupportEmail);
+public sealed record OfftakeCatalog(IReadOnlyList<OfftakeProduct> Products, string? SupportEmail, bool HasMore = false)
+{
+    public const int PageSize = 20;
+}
 
 public sealed record OfftakeTrackingQuery(
     string? Keyword = null,
@@ -156,6 +163,9 @@ public sealed record OfftakeTrackingDetail(
     public TerminationView? Termination { get; init; }
     public OfftakeDocumentDetails? Document { get; init; }
     public bool CanEditRevision { get; init; }
+    public int? RemainingResubmissions { get; init; }
+    public string? AwaitingTermsParty { get; init; }
+    public int? DepositWindowDays { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanWithdraw { get; init; }
     public bool DepositConfirmed { get; init; }
@@ -179,7 +189,11 @@ public sealed record OfftakeTrackingDetail(
     public IReadOnlyList<OfftakeDiscrepancy> Discrepancies { get; init; } = [];
 }
 
-public sealed record OfftakeVersionSummary(int Version, DateTime CreatedAt, string Status, string? Feedback);
+public sealed record OfftakeVersionSummary(int Version, DateTime CreatedAt, string Status, string? Feedback)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Deposit { get; init; }
+}
 
 public sealed record OfftakeSeasonProgress(
     string Product,
@@ -275,7 +289,8 @@ public sealed record OfftakeDiscrepancyDecision(bool Accept, string? Reason, Dat
     bool SettleWithinTolerance = true);
 
 /// <summary>UC-WB-07: buyer confirms settling an under-delivered milestone at its actual accepted quantity.</summary>
-public sealed record OfftakeShortageSettlementRequest(string? Reason);
+public sealed record OfftakeShortageSettlementRequest(
+    string? Reason, long? ProposalId = null, bool OutsideSettlementConfirmed = false);
 
 public sealed record OfftakeTerminationRequest(
     long Id,
@@ -338,6 +353,7 @@ public sealed record OfftakeDelivery(
     public long Id { get; init; }
     public bool CanSettleShortage { get; init; }
     public bool ShortageSettled { get; init; }
+    public long? ShortageProposalId { get; init; }
 }
 
 public sealed record OfftakeShipment(

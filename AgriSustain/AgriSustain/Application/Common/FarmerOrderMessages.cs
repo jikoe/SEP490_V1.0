@@ -24,6 +24,8 @@ public static class FarmerOrderMessages
     public const string NotConfirmed = "Đơn chưa được xác nhận.";
     public const string NotReady =
         "Không thể chuyển đơn hàng sang đang giao từ trạng thái hiện tại. Đơn phải sẵn sàng giao trước.";
+    public static string CancelRequestAfterDispatch(string code) =>
+        $"Đơn {code} đã bắt đầu giao hàng mô phỏng nên không thể hủy. Bạn có thể gửi khiếu nại sau khi nhận hàng.";
     public const string AlreadyDispatched = "Chỉ từ chối trước khi giao.";
     public const string ReportClosed = "Đơn chưa giao hoặc không còn nhận báo cáo.";
     public const string ReasonTooLong = SharedFeatureMessages.RejectionReasonTooLong;

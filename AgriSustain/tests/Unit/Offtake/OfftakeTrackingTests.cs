@@ -172,6 +172,99 @@ public sealed class OfftakeTrackingTests
         Assert.StartsWith("MSG54", result.Message);
     }
 
+    [Theory]
+    [InlineData(false, 8, false, false, true)]
+    [InlineData(true, 7, false, false, true)]
+    [InlineData(true, 8, true, false, true)]
+    [InlineData(true, 8, false, true, true)]
+    [InlineData(true, 8, false, false, false)]
+    public async Task ShortageSettlementRequiresCurrentApprovalAndCompletedInspection(
+        bool approved, int accepted, bool disputed, bool replaced, bool outsideConfirmed)
+    {
+        var store = ShortageStore(accepted, approved);
+        store.OpenDeliveryDispute = disputed;
+        if (replaced)
+            store.DeliveryProposalAudits.Add(ShortageProposal(21, 9));
+
+        var result = await store.Service().SettleShortageAsync(10, 8,
+            new("Đã thống nhất cách xử lý phần thiếu.", 20, outsideConfirmed), default);
+
+        Assert.False(result.Success);
+        Assert.Equal(0, store.Commits);
+        Assert.Empty(store.SettlementMilestone!.Invoices);
+        Assert.Equal("PartiallyShipped", store.SettlementMilestone.FulfillmentStatus);
+    }
+
+    [Fact]
+    public async Task ApprovedShortageSettlesAndInvoicesAcceptedQuantityOnce()
+    {
+        var store = ShortageStore(8, approved: true);
+        var service = store.Service();
+        var request = new OfftakeShortageSettlementRequest("Đã thống nhất cách xử lý phần thiếu.", 20, true);
+
+        Assert.True((await service.SettleShortageAsync(10, 8, request, default)).Success);
+        Assert.True((await service.SettleShortageAsync(10, 8, request, default)).Success);
+
+        var invoice = Assert.Single(store.SettlementMilestone!.Invoices);
+        Assert.Equal(8m, Assert.Single(invoice.InvoiceLines).Quantity);
+        Assert.Equal(80000m, invoice.TotalAmount);
+        Assert.Equal(10m, store.SettlementMilestone.DeliveryQuantity);
+        Assert.Equal(1, store.Commits);
+        Assert.Single(store.DeliveryProposalAudits.Where(x => x.Action == "ShortageSettled"));
+        Assert.Equal(4, store.Notices.Count);
+    }
+
+    private static OfftakeTestStore ShortageStore(decimal accepted, bool approved)
+    {
+        var now = new DateTime(2026, 11, 9, 0, 0, 0, DateTimeKind.Utc);
+        var contract = new B2bcontract
+        {
+            B2bcontractId = 10, ContractNumber = "OFTC-10", Status = "Active", CurrentVersionNo = 1,
+            FarmerProfile = new FarmerProfile { UserId = 7 }
+        };
+        var version = new ContractVersion { VersionNo = 1, B2bcontract = contract };
+        contract.ContractVersions.Add(version);
+        version.ContractLines.Add(new ContractLine { ContractLineId = 1, PriceType = "Fixed", AgreedPrice = 10000 });
+        var milestone = new ContractMilestone
+        {
+            ContractMilestoneId = 8, ContractVersion = version, ContractLineId = 1,
+            MilestoneType = "DeliveryAndPayment", DueDate = new DateOnly(2026, 11, 10),
+            DeliveryQuantity = 10, DeliveredQuantity = 8, AcceptedQuantity = accepted,
+            FulfillmentStatus = "PartiallyShipped", PaymentStatus = "Unpaid"
+        };
+        version.ContractMilestones.Add(milestone);
+        milestone.Shipments.Add(new Shipment
+        {
+            ShippedAt = now.AddDays(-1), ReceivedAt = now,
+            ShipmentItems =
+            [
+                new ShipmentItem
+                {
+                    ShipmentItemId = 1, AcceptedQuantity = accepted, ReconciliationStatus = "Accepted",
+                    OrderItemBatchAllocation = new OrderItemBatchAllocation
+                    {
+                        OrderItem = new OrderItem { ContractLineId = 1, UnitPriceSnapshot = 10000 }
+                    }
+                }
+            ]
+        });
+        var store = new OfftakeTestStore { SettlementMilestone = milestone };
+        store.Add(contract);
+        store.DeliveryProposalAudits.Add(ShortageProposal(20, 8));
+        store.DeliveryProposalAudits.Add(new AuditLog
+        {
+            AuditLogId = 30, Action = "ScheduleDecision",
+            NewValue = JsonSerializer.Serialize(new { RequestId = 20, Approve = approved, Reason = "Quyết định" })
+        });
+        return store;
+    }
+
+    private static AuditLog ShortageProposal(long id, decimal quantity) => new()
+    {
+        AuditLogId = id, Action = "ShortageProposal", Reason = "Thiếu sản lượng",
+        NewValue = JsonSerializer.Serialize(new { Input = new { MilestoneId = 8, Quantity = quantity } })
+    };
+
     [Fact(DisplayName = "[UC-WB-07 #013] CompletionBlocker allows short delivery only when ShortageSettled is recorded")]
     public void CompletionBlockerAllowsShortageSettledMilestone()
     {

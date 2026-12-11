@@ -33,14 +33,16 @@ public sealed class OfftakeProposalTests
         Assert.Equal(0m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
 
         store.Contract.DepositAmount = 15;
-        Assert.Equal(15m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
+        Assert.Equal(0m, (await service.DraftAsync(created.Data!.Id, default)).Data!.Proposal.DepositAmount);
 
         var updated = await service.UpdateDraftAsync(created.Data!.Id, 1,
             proposal with { UnitPrice = 105m, DepositAmount = 27 }, true, default);
         Assert.True(updated.Success, updated.Message);
-        Assert.Equal(15m, store.Contract.DepositAmount);
-        Assert.Equal(15m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
-            store.Contract.ContractVersions.Single().LineSnapshotJson!)!.DepositAmount);
+        Assert.Equal(0m, store.Contract.DepositAmount);
+        var current = store.Contract.ContractVersions.Single(v => v.VersionNo == store.Contract.CurrentVersionNo);
+        Assert.Equal(0m, System.Text.Json.JsonSerializer.Deserialize<OfftakeProposalRequest>(
+            current.LineSnapshotJson!)!.DepositAmount);
+        Assert.Equal(105m, Assert.Single(current.ContractMilestones).Amount);
     }
 
     [Fact(DisplayName = "[UC-WB-05 #002] Reject incomplete terms without creating a proposal")]
@@ -151,7 +153,10 @@ public sealed class OfftakeProposalTests
         var service = store.Service();
         var proposal = Proposal();
         var start = proposal.ValidFrom.AddDays(startOffset);
-        var edited = proposal with { ValidFrom = start, DeliveryDate = start.AddDays(leadTime) };
+        var edited = proposal with
+        {
+            ValidFrom = start, DeliveryDate = start.AddDays(leadTime), ReplyDays = 1, DepositDays = 1
+        };
 
         Assert.Equal(accepted, (await service.ProposeAsync(edited, default)).Success);
 
@@ -250,6 +255,52 @@ public sealed class OfftakeProposalTests
     }
 
     [Fact]
+    public async Task QuantityCannotCombineSeasonsAndMustFitDeliveryOnTheSameSeason()
+    {
+        var proposal = Proposal();
+        var store = new OfftakeTestStore
+        {
+            Seasons = [
+                new(proposal.DeliveryDate.AddDays(-2), 5),
+                new(proposal.DeliveryDate.AddDays(1), 5)
+            ]
+        };
+        var service = store.Service();
+
+        var overCapacity = await service.ProposeAsync(proposal with { Quantity = 8 }, default);
+        Assert.StartsWith("MSG-OC-11", overCapacity.Message);
+
+        store.Seasons = [new(proposal.DeliveryDate.AddDays(-2), 4), new(proposal.DeliveryDate.AddDays(1), 5)];
+        var incompatibleSchedule = await service.ProposeAsync(proposal with { Quantity = 5 }, default);
+        Assert.StartsWith("MSG-OC-13", incompatibleSchedule.Message);
+        Assert.Null(store.Contract);
+    }
+
+    [Theory]
+    [InlineData(6, 14, "Hạn trả lời")]
+    [InlineData(2, 13, "Hạn cọc")]
+    [InlineData(2, 14, null)]
+    public void ScheduleChecksReplyAndDepositAgainstContractEnd(int replyDays, int endDay, string? expectedError)
+    {
+        var today = new DateOnly(2026, 12, 9);
+        var end = new DateOnly(2026, 12, endDay);
+        var proposal = Proposal() with
+        {
+            ValidFrom = today,
+            ValidUntil = end,
+            DeliveryDate = end,
+            ReplyDays = replyDays,
+            DepositDays = 1
+        };
+
+        var error = OfftakeProposalValidator.ScheduleError(proposal, today);
+        if (expectedError is null)
+            Assert.Null(error);
+        else
+            Assert.StartsWith(expectedError, error);
+    }
+
+    [Fact]
     public void DepositDeadlineSkipsWeekendAndEndsBeforeDelivery()
     {
         var friday = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
@@ -312,8 +363,9 @@ public sealed class OfftakeProposalTests
     }
 
     [Fact]
-    [Trait("UseCase", "UC-WB-06")]
-    public async Task BuyerViolationRequiresOwnedEvidenceAndQueuesReviewWithoutTerminatingContract()
+    [Trait("UseCase", "UC-WB-07")]
+    [Trait("UseCase", "UC-FIN-10")]
+    public async Task BuyerTerminationQueuesOnlyTheAvailableVerifiedDepositForTheFarmer()
     {
         var store = new OfftakeTestStore();
         var service = store.Service();
@@ -321,21 +373,36 @@ public sealed class OfftakeProposalTests
         var contract = Assert.IsType<B2bcontract>(store.Contract);
         contract.Status = "Active";
         contract.FarmerProfile = new FarmerProfile { UserId = 7 };
-        var input = new OfftakeBuyerTerminationRequest("Violation", "Không giao đúng hàng đã cam kết", null, null,
-            ["other-user.pdf"]);
-
-        Assert.False((await service.RequestTerminationAsync(contract.B2bcontractId, input, store, default)).Success);
+        var receipt = new PaymentTransaction
+        {
+            PaymentTransactionId = 1, PaymentPurpose = "ContractDeposit", PaymentStatus = "Succeeded", Amount = 50000,
+            PaidAt = new DateTime(2026, 11, 9, 0, 0, 0, DateTimeKind.Utc),
+            ContractDepositAllocations = [new() { Amount = 50000, PaymentInvoiceAllocations = [new() { Amount = 10000 }] }],
+            RefundTransactions = [new() { Amount = 5000, RefundStatus = RefundTransaction.StatusPending }]
+        };
+        contract.PaymentTransactions.Add(receipt);
+        contract.PaymentTransactions.Add(new PaymentTransaction
+        {
+            PaymentTransactionId = 2, PaymentPurpose = "ContractDeposit", PaymentStatus = "Pending", Amount = 20000
+        });
+        var input = new OfftakeBuyerTerminationRequest("Immediate", " ", null, null, null);
+        Assert.Equal(400, (await service.RequestTerminationAsync(contract.B2bcontractId, input, store, default)).StatusCode);
         Assert.Empty(contract.TerminationRequests);
-        var valid = input with { Evidence = ["buyer-evidence.pdf"] };
-        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
-        Assert.Equal(409, (await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).StatusCode);
 
-        var review = Assert.Single(contract.TerminationRequests);
-        Assert.Equal("PendingReview", review.RequestStatus);
-        Assert.Equal("buyer-evidence.pdf", review.EvidenceUrl);
-        Assert.Equal("Active", contract.Status);
-        Assert.Equal(new[] { "Email", "InApp" }, store.Notices.Where(n => n.UserId == 11)
-            .Select(n => n.DeliveryChannel).Order().ToArray());
+        var valid = input with { Reason = "Đổi kế hoạch thu mua." };
+        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
+        Assert.True((await service.RequestTerminationAsync(contract.B2bcontractId, valid, store, default)).Success);
+
+        Assert.Equal("Terminated", contract.Status);
+        var termination = Assert.Single(contract.TerminationRequests);
+        Assert.Equal("Unilateral", termination.RequestKind);
+        Assert.Equal("Approved", termination.RequestStatus);
+        Assert.Equal(35000m, termination.SettlementAmount);
+        var payout = Assert.Single(termination.RefundTransactions);
+        Assert.Same(receipt, payout.PaymentTransaction);
+        Assert.Equal(35000m, payout.Amount);
+        Assert.Equal(RefundTransaction.StatusPending, payout.RefundStatus);
+        Assert.True(payout.PaysFarmer);
     }
 
     [Fact]
@@ -443,6 +510,9 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public OfftakeTrackingPage TrackingPage { get; init; } = new([], 0, 1, 10, []);
     public OfftakeTrackingDetail? TrackingDetail { get; init; }
     public Shipment? Shipment { get; set; }
+    public ContractMilestone? SettlementMilestone { get; set; }
+    public bool OpenDeliveryDispute { get; set; }
+    public List<AuditLog> DeliveryProposalAudits { get; } = [];
     public (long UserId, bool Orders, OfftakeTrackingQuery Query)? TrackCall { get; private set; }
     public (long UserId, bool Orders, long Id)? DetailCall { get; private set; }
 
@@ -453,9 +523,11 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public Task<long?> ApprovedBuyerAsync(long userId, CancellationToken ct) =>
         Task.FromResult(ApprovedBuyerId);
 
+    public IReadOnlyList<OfftakeSeasonCapacity>? Seasons { get; set; }
+
     public Task<OfftakeProduct?> FindProductAsync(long farmerId, long productId,
         CancellationToken ct) => Task.FromResult<OfftakeProduct?>(
-            ProductAvailable ? new(productId, farmerId, "Nhà cung cấp", "Gạo", "Ngũ cốc", "kg", null) { AvailableQuantity = 1500, MinimumQuantity = 1 } : null);
+            ProductAvailable ? new(productId, farmerId, "Nhà cung cấp", "Gạo", "Ngũ cốc", "kg", null) { AvailableQuantity = Seasons?.Max(s => s.AvailableQuantity) ?? 1500, MinimumQuantity = 1, EligibleSeasons = Seasons } : null);
 
     public Task<B2bcontract?> FindSubmissionAsync(long buyerId, string code,
         CancellationToken ct) => Task.FromResult(Contract?.ContractNumber == code ? Contract : null);
@@ -484,11 +556,23 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     public bool IsConflict(Exception exception) => ReferenceEquals(exception, SaveConflict);
 
-    public Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword,
+    public Task<IReadOnlyList<OfftakeProduct>> CatalogAsync(string? keyword, int page,
         CancellationToken ct) => throw new NotSupportedException();
 
     public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId,
         CancellationToken ct) => Task.FromResult(Contract?.B2bcontractId == contractId ? Contract : null);
+
+    public Task<ContractMilestone?> FindMilestoneForSettlementAsync(long buyerId, long contractId,
+        long milestoneId, CancellationToken ct) =>
+        Task.FromResult(SettlementMilestone?.ContractMilestoneId == milestoneId ? SettlementMilestone : null);
+
+    public Task<IReadOnlyList<AuditLog>> DeliveryProposalHistoryAsync(long contractId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AuditLog>>(DeliveryProposalAudits.ToList());
+
+    public Task<bool> HasOpenDeliveryDisputeAsync(long contractId, long? exceptTicketId, CancellationToken ct) =>
+        Task.FromResult(OpenDeliveryDispute);
+
+    public void AddAudit(AuditLog log) => DeliveryProposalAudits.Add(log);
 
     public Task<bool> HasCommitmentsAsync(long contractId, CancellationToken ct, bool editingRevision = false) =>
         Task.FromResult(false);

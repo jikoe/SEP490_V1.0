@@ -109,7 +109,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     public readonly TestErrorLog Errors = new();
     public readonly CommerceNotificationGateway NotificationGateway = new();
     private readonly string filesRoot = Path.Combine(AppContext.BaseDirectory, Prefix + Guid.NewGuid().ToString("N"));
-    public long FarmerId, BuyerId, OtherBuyerId, ProductId, BatchId, SellerId, CartItemId, CategoryId;
+    public long FarmerId, BuyerId, OtherBuyerId, ProductId, BatchId, SellerId, CartItemId, CategoryId, CertificateId;
     public WebApplication Host = null!;
     public HttpClient Client = null!;
     public DbContextOptions<AgriSustainContext> Options => new DbContextOptionsBuilder<AgriSustainContext>()
@@ -188,10 +188,26 @@ internal sealed class CommerceDatabase : IAsyncDisposable
             db.AddRange(farm, category);
             await db.SaveChangesAsync();
             CategoryId = category.CategoryId;
+            var cert = new FarmCertificate
+            {
+                FarmerProfileId = farm.FarmerProfileId,
+                CertificateType = "VietGAP",
+                CertificateNumber = "VG-TEST-2026",
+                IssuedBy = "Bo NNPTNT",
+                IssueDate = new(2026, 1, 1),
+                ExpiryDate = new(2027, 12, 31),
+                DocumentUrl = Image,
+                VerificationStatus = "Approved",
+                ReviewedAt = Clock.GetUtcNow().UtcDateTime
+            };
+            db.FarmCertificates.Add(cert);
+            await db.SaveChangesAsync();
+            CertificateId = cert.FarmCertificateId;
             var product = new Product
             {
                 FarmerProfileId = farm.FarmerProfileId,
                 CategoryId = CategoryId,
+                FarmCertificateId = CertificateId,
                 ProductName = "Tomato",
                 Description = "Fresh tomato",
                 Unit = "kg",
@@ -409,7 +425,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     }
     public string Image => $"/media/{FarmerId}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg";
     public ProductRequest ProductRequest(string? version = null) => new("Tomato", CategoryId, "kg", "Fresh tomato",
-        30000, 10, 25000, [new(Image, true, null)], version);
+        30000, 10, 25000, [new(Image, true, null)], version) { FarmCertificateId = CertificateId };
     public HttpClient As(long user, string role)
     {
         Client.DefaultRequestHeaders.Remove("X-Test-User");

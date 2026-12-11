@@ -100,6 +100,8 @@ public sealed class RetailCartService(
 
         decimal desired = (item?.Quantity ?? 0) + request.Quantity;
         decimal quantity = decimal.Min(desired, pricing.Availability.MaximumQuantity(batch));
+        if (!RetailPricing.IsSellingPriceValid(batch.Product, quantity))
+            return Fail("CONFLICT", CartMessages.Unavailable(batch.Product.ProductName));
         if (item is null)
         {
             item = new CartItem
@@ -194,13 +196,19 @@ public sealed class RetailCartService(
                 .Calculate(cart)
                 .Items.Single(x => x.CartItemId == id)
                 .UnitPrice;
-            item.ChangeQuantity(
-                pricing.Availability.NormalizeQuantity(
-                    quantity,
-                    item.Product.Unit,
-                    batch.AvailableQuantity
-                )
+            decimal accepted = pricing.Availability.NormalizeQuantity(
+                quantity, item.Product.Unit, batch.AvailableQuantity
             );
+            if (!RetailPricing.IsSellingPriceValid(item.Product, accepted))
+            {
+                item.DeselectUnavailable();
+                cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+                await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+                return FeatureResult<CartResponse>.Ok(
+                    pricing.Calculate(cart, [CartMessages.Unavailable(item.Product.ProductName)])
+                );
+            }
+            item.ChangeQuantity(accepted);
             if (quantity > item.Quantity)
             {
                 messages.Add(
@@ -265,6 +273,7 @@ public sealed class RetailCartService(
                 item.SetSelected(
                     request.IsSelected
                         && pricing.Availability.ValidateLine(item.Product, item.HarvestBatch)
+                        && RetailPricing.IsSellingPriceValid(item.Product, item.Quantity)
                 );
             }
         }

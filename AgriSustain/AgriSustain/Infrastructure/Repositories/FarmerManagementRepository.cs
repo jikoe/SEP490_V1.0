@@ -557,6 +557,7 @@ public sealed class FarmerHarvestBatchRepository(AgriSustainContext db, TimeProv
                     Available = x.Batch.HarvestYield
                         + x.Adjustment
                         - x.Held
+                        - x.Batch.PreOrderHeldQuantity
                         - (
                             x.AllocationShipped > x.MovementShipped
                                 ? x.AllocationShipped
@@ -566,7 +567,7 @@ public sealed class FarmerHarvestBatchRepository(AgriSustainContext db, TimeProv
             q = (
                 f.Status == "Actual"
                     ? balances.Where(x => x.Available > 0)
-                    : balances.Where(x => x.Available == 0)
+                    : balances.Where(x => x.Available <= 0)
             ).Select(x => x.Batch);
         }
         else if (f.Status == "Blocked")

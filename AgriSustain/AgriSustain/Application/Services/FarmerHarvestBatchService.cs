@@ -1,6 +1,7 @@
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.FarmManagement;
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Services;
@@ -95,14 +96,17 @@ public sealed class FarmerHarvestBatchService(
                     input.ActualHarvestDate!.Value,
                     input.ActualYield,
                     input.ExpirationDate!.Value,
-                    input.QualityNotes?.Trim(),
+                    null,
                     now
                 );
                 rules.ReconcileStock(batch);
                 var balance = rules.Balance(batch);
                 batch.CalculateAvailable(balance.Adjustment, balance.Held, balance.Shipped);
                 // UC-FAR-05: a season with a pre-order campaign keeps its harvest for the pre-orders first.
-                var preOrderCampaign = preOrderHold is null ? null : await preOrderHold.HoldAsync(batch, ct);
+                var today = FarmState.Today(clock);
+                var (preOrderCampaign, preOrderHeld) = preOrderHold is null
+                    ? (null, false)
+                    : await preOrderHold.TryHoldAsync(batch, today, ct);
                 repo.Add(batch);
                 // Flush obtains the identity; the outer write transaction still owns the complete operation.
                 await repo.SaveBatchAsync(Unit, ct);
@@ -130,9 +134,14 @@ public sealed class FarmerHarvestBatchService(
                 await Unit.FlushAsync(ct);
                 return (await Map(batch, ct)) with
                 {
-                    Message = FarmManagementMessages.MSG135 + (preOrderCampaign is null ? ""
-                        : $" Lô được giữ cho đơn đặt trước của chiến dịch \"{preOrderCampaign.CampaignName}\" "
-                          + "và chưa bán trên sàn cho đến khi bạn mở bán thường."),
+                    Message = preOrderHeld && preOrderCampaign is not null
+                        ? FarmManagementMessages.MSG203(preOrderCampaign.CampaignName)
+                        : FarmManagementMessages.MSG135 + (preOrderCampaign is null
+                            ? ""
+                            : FarmManagementMessages.BatchNotHeldForPreOrder(
+                                preOrderCampaign.CampaignName,
+                                today.AddDays(PreOrderRules.ShippingDays + PreOrderRules.MinShelfDaysOnArrival)
+                            )),
                 };
             },
             ct
@@ -157,7 +166,6 @@ public sealed class FarmerHarvestBatchService(
                 FarmState.Text(input.Unit, 50, "unit");
                 FarmState.Require(b.StockEnteredAt.HasValue, FarmManagementMessages.MSG131);
                 FarmState.Text(input.Reason, 500, "reason");
-                FarmState.Text(input.QualityNotes, 500, "qualityNotes", false);
                 FarmState.Require(
                     b.BatchCode == input.BatchCode.Trim()
                         && b.ProductId == input.ProductId
@@ -173,7 +181,7 @@ public sealed class FarmerHarvestBatchService(
                     "expirationDate"
                 );
                 rules.ProtectCommitments(before.Commitments, input.ExpirationDate!.Value);
-                b.UpdateDetails(input.ExpirationDate.Value, input.QualityNotes?.Trim());
+                b.UpdateDetails(input.ExpirationDate.Value, b.QualityNotes);
                 repo.Audit(
                     actor,
                     "HarvestBatch",
@@ -215,55 +223,37 @@ public sealed class FarmerHarvestBatchService(
                     FarmManagementMessages.MSG120
                 );
                 FarmState.Require(
-                    input.IssueType is "quality" or "adjustment",
-                    FarmManagementMessages.MSG120,
+                    input.IssueType == "adjustment",
+                    FarmManagementMessages.BatchAdjustmentOnly,
                     "issueType"
                 );
-                if (input.IssueType == "quality")
-                {
-                    FarmState.Amount(
-                        input.Quantity,
-                        "quantity",
-                        message: FarmManagementMessages.MSG103
-                    );
-                    FarmState.Require(
-                        input.Quantity
-                            <= b.HarvestYield + before.AdjustmentQuantity - before.ShippedQuantity,
-                        FarmManagementMessages.MSG103,
-                        "quantity"
-                    );
-                    b.BlockSuspectGoods();
-                }
-                else
-                {
-                    FarmState.Require(
-                        input.Quantity != 0
-                            && Math.Abs(input.Quantity) <= 999999999999999m
-                            && decimal.Round(input.Quantity, 3) == input.Quantity,
-                        FarmManagementMessages.MSG103,
-                        "quantity"
-                    );
-                    rules.ReconcileStock(b, input.Quantity);
-                    b.ApplyJustifiedAdjustment(input.Quantity, rules.Balance(b));
-                    repo.AddMovement(
-                        new InventoryMovement
-                        {
-                            HarvestBatchId = id,
-                            RecordedByUserId = actor,
-                            MovementType = "Adjustment",
-                            QuantityChange = input.Quantity,
-                            Reason = input.Reason.Trim(),
-                            OccurredAt = clock.GetUtcNow().UtcDateTime,
-                            RequestKey = "farm-adjust:" + input.RequestKey,
-                        }
-                    );
-                }
+                FarmState.Require(
+                    input.Quantity != 0
+                        && Math.Abs(input.Quantity) <= 999999999999999m
+                        && decimal.Round(input.Quantity, 3) == input.Quantity,
+                    FarmManagementMessages.BatchAdjustmentQuantity,
+                    "quantity"
+                );
+                rules.ReconcileStock(b, input.Quantity);
+                b.ApplyJustifiedAdjustment(input.Quantity, rules.Balance(b));
+                repo.AddMovement(
+                    new InventoryMovement
+                    {
+                        HarvestBatchId = id,
+                        RecordedByUserId = actor,
+                        MovementType = "Adjustment",
+                        QuantityChange = input.Quantity,
+                        Reason = input.Reason.Trim(),
+                        OccurredAt = clock.GetUtcNow().UtcDateTime,
+                        RequestKey = "farm-adjust:" + input.RequestKey,
+                    }
+                );
 
                 repo.Audit(
                     actor,
                     "HarvestBatch",
                     id,
-                    input.IssueType == "quality" ? "QualityIssue" : "QuantityAdjustment",
+                    "QuantityAdjustment",
                     input,
                     before,
                     input,
@@ -364,7 +354,8 @@ public sealed class FarmerHarvestBatchService(
         var history = await repo.HistoryAsync("HarvestBatch", batch.HarvestBatchId, ct);
         var balance = rules.Balance(batch);
         decimal available =
-            batch.HarvestYield + balance.Adjustment - balance.Held - balance.Shipped;
+            Math.Max(0, batch.HarvestYield + balance.Adjustment - balance.Held - balance.Shipped
+                - batch.PreOrderHeldQuantity);
         string status =
             batch.Status is "Blocked" or "Suspect" ? "Blocked"
             : batch.Status == "Recalled" ? "Recalled"
@@ -387,6 +378,7 @@ public sealed class FarmerHarvestBatchService(
                 batch.StockEnteredAt,
                 batch.AvailableQuantity,
                 batch.ReservedQuantity,
+                batch.PreOrderHeldQuantity,
                 Adjustment = balance.Adjustment,
                 Held = balance.Held,
                 Shipped = balance.Shipped,
@@ -419,6 +411,6 @@ public sealed class FarmerHarvestBatchService(
             await repo.CommitmentsAsync(batch.CropSeasonId, batch.HarvestBatchId, ct),
             FarmState.History(history),
             version
-        );
+        ) { PreOrderHeldQuantity = batch.PreOrderHeldQuantity };
     }
 }
