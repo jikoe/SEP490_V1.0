@@ -394,6 +394,11 @@ const API = {
     return this.request('/cart', options);
   },
 
+  // UC-RC-01 step 2: opening the cart refreshes prices and stock and saves the result.
+  async refreshCart(options = {}) {
+    return this.request('/cart/refresh', { method: 'POST', ...options });
+  },
+
   async addToCart(productId, quantity = 1, options = {}) {
     return this.request('/cart/items', {
       method: 'POST',

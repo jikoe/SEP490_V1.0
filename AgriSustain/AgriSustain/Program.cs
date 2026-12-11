@@ -163,7 +163,7 @@ builder.Services.Configure<AgriSustain.Infrastructure.Email.EmailSettings>(
 builder.Services.AddScoped<INotificationGateway, AgriSustain.Infrastructure.Email.NotificationGateway>();
 if (builder.Configuration.GetValue("ProductNotifications:EnableWorker", true))
     builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.ProductNotificationWorker>();
-builder.Services.AddScoped<RetailCartService>();
+builder.Services.AddScoped<IRetailCartService, RetailCartService>();
 builder.Services.AddScoped<CartPricingService>();
 builder.Services.AddScoped<FulfillmentRules>();
 builder.Services.AddScoped<OrderFulfillmentService>();

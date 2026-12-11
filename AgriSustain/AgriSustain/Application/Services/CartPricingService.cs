@@ -8,21 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace AgriSustain.Application.Services;
 
-public sealed class QuantityOptions
-{
-    public Dictionary<string, decimal> Steps { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["kg"] = 1m,
-            ["g"] = 1m,
-            ["hộp"] = 1m,
-            ["túi"] = 1m,
-            ["quả"] = 1m,
-            ["bó"] = 1m,
-            ["lít"] = 1m,
-        };
-}
-
 public sealed class CartPricingService(IOptions<QuantityOptions> options, TimeProvider clock)
 {
     public CartAvailabilityService Availability { get; } = new(options, clock);

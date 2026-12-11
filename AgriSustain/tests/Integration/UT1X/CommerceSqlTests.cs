@@ -295,6 +295,18 @@ public sealed partial class CommerceSqlTests
         Assert.False(result.CanProceedToCheckout); Assert.False(Assert.Single(result.Items).IsSelected); Assert.Equal(0, result.SelectedSubtotal);
         await using var db = f.Open(); Assert.False((await db.CartItems.SingleAsync()).IsSelected);
     }
+    [CommerceSqlFact, Trait("UseCase", "UC-RC-01"), Trait("CaseId", "IT-RC-01-R4-001")]
+    public async Task OpeningCart_SavesDeselection_WhileGetStaysReadOnly()
+    {
+        await using var f = await CommerceDatabase.Create();
+        await f.Edit(async db => (await db.HarvestBatches.SingleAsync()).AvailableQuantity = 0);
+        var read = (await f.Buyer().GetFromJsonAsync<CartResponse>("api/cart"))!;
+        Assert.False(Assert.Single(read.Items).IsSelected);
+        await using (var db = f.Open()) { Assert.True((await db.CartItems.SingleAsync()).IsSelected); }
+        var opened = await Ok<CartResponse>(await f.Buyer().PostAsync("api/cart/refresh", null));
+        Assert.False(Assert.Single(opened.Items).IsSelected);
+        await using (var db = f.Open()) { Assert.False((await db.CartItems.SingleAsync()).IsSelected); }
+    }
     [CommerceSqlFact, Trait("UseCase", "UC-RC-01"), Trait("CaseId", "IT-RC-01-R2-016")]
     public async Task CartOwnership_BlocksForeignItemAndLeavesBothCartsUntouched()
     {
