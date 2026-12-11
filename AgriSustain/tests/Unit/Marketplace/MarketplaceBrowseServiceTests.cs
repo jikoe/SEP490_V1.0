@@ -133,7 +133,7 @@ public sealed class MarketplaceBrowseServiceTests
     [Fact(DisplayName = "[UC-MKT-01 #019] Return the available filter options")]
     public async Task GetFiltersAsync_FilterOptions_ReturnsAvailableOptions()
     {
-        var result = await Service().GetFiltersAsync(default);
+        var result = await Service().GetFiltersAsync(null, null, default);
 
         Assert.Equal("Rice", Assert.Single(result.Data!.Categories).Name);
         Assert.Contains("VietGAP", result.Data.Certifications);
@@ -141,7 +141,7 @@ public sealed class MarketplaceBrowseServiceTests
     }
 
     [Fact(DisplayName = "[UC-MKT-01 #020] Reject invalid category identifiers")]
-    public async Task GetFiltersAsync_InvalidFilterIdentifier_RejectsInvalidCategory() => Assert.False((await Service().GetFiltersAsync(default, 0)).Success);
+    public async Task GetFiltersAsync_InvalidFilterIdentifier_RejectsInvalidCategory() => Assert.False((await Service().GetFiltersAsync(0, null, default)).Success);
 
     // ---------- UC-MKT-01: MarketplaceRules.PublicProduct ----------
 
@@ -198,8 +198,8 @@ public sealed class MarketplaceBrowseServiceTests
             LastQuery = query;
             return Task.FromResult(Page);
         }
-        public Task<MarketplaceFiltersResponse> GetFiltersAsync(CancellationToken ct,
-            long? categoryId = null, long? supplierId = null) =>
+        public Task<MarketplaceFiltersResponse> GetFiltersAsync(
+            long? categoryId, long? supplierId, CancellationToken ct) =>
             Task.FromResult(new MarketplaceFiltersResponse([new(1, "Rice", 2)], [], [], ["An Giang"], ["VietGAP"]));
         public Task<ProductDetailResponse?> GetDetailAsync(long productId, CancellationToken ct)
         {

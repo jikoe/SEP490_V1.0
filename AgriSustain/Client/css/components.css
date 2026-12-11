@@ -159,6 +159,22 @@
 .mkt-farm-heading p svg { width: 15px; height: 15px; }
 .mkt-farm-card > button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .mkt-farm-extra { margin-top: 14px; font-size: 13px; }
+/* UC-MKT-02: wholesale link, B2B capacity link and pre-order box (were inline styles in product-detail.js). */
+.mkt-wholesale-order { margin-top: 10px; }
+.marketplace .mkt-wholesale-link { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 11px 16px; background: #064e3b; color: #ffffff; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(6, 78, 59, 0.18); transition: background 0.2s; }
+.marketplace .mkt-wholesale-link:hover, .marketplace .mkt-wholesale-link:focus-visible { background: #047857; text-decoration: none; }
+.mkt-capacity { margin-top: 8px; border-top: 1px dashed #e2e8f0; padding-top: 8px; }
+.marketplace .mkt-capacity-link { color: #15803d; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.mkt-preorder { margin-top: 12px; border: 1px solid #f1c27d; background: #fff8ec; border-radius: 10px; padding: 14px; }
+.mkt-preorder.is-error { border-color: #f5b5a8; background: #fff4f2; }
+.mkt-preorder.is-error p { margin: 0 0 10px; color: #9a3412; }
+.mkt-preorder-badge { color: #9a5b00; }
+.mkt-preorder-price { margin: 6px 0 0; }
+.mkt-preorder-season { margin: 4px 0 0; }
+.mkt-preorder-message { margin: 8px 0 0; color: #9a3412; }
+.mkt-preorder-note { margin: 8px 0 0; }
+.marketplace .mkt-preorder-action { display: flex; width: 100%; min-height: 44px; margin-top: 12px; padding: 10px 16px; border-radius: 7px; font-size: 15px; text-decoration: none; }
+.marketplace .mkt-capacity-link:hover, .marketplace .mkt-preorder-action:hover { text-decoration: none; }
 .mkt-service-card { margin-top: 14px; padding: 4px 18px; }
 .mkt-service-card > div { display: flex; align-items: start; gap: 14px; padding: 16px 0; }
 .mkt-service-card > div + div { border-top: 1px solid var(--mkt-line); }

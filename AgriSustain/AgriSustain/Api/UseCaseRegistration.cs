@@ -84,7 +84,8 @@ public static class UseCaseRegistration
         services.AddScoped<AgriSustain.Application.Services.Orders.OrderAutoCompleteService>();
         // UC-FAR-05 / UC-RC-09 retail pre-order and JOB-14.
         services.AddScoped<AgriSustain.Application.Services.PreOrders.FarmerPreOrderCampaignService>();
-        services.AddScoped<AgriSustain.Application.Services.PreOrders.RetailPreOrderService>();
+        services.AddScoped<IRetailPreOrderService,
+            AgriSustain.Application.Services.PreOrders.RetailPreOrderService>();
         services.AddScoped<AgriSustain.Application.Services.PreOrders.PreOrderLifecycleService>();
         services.AddScoped<AgriSustain.Application.Services.PreOrders.PreOrderStockHold>();
         services.AddScoped<IAuthorizationHandler, ActiveAccountHandler>();

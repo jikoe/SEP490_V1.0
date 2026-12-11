@@ -199,8 +199,8 @@ public sealed class MarketplaceDetailServiceTests
             LastQuery = query;
             return Task.FromResult(Page);
         }
-        public Task<MarketplaceFiltersResponse> GetFiltersAsync(CancellationToken ct,
-            long? categoryId = null, long? supplierId = null) =>
+        public Task<MarketplaceFiltersResponse> GetFiltersAsync(
+            long? categoryId, long? supplierId, CancellationToken ct) =>
             Task.FromResult(new MarketplaceFiltersResponse([new(1, "Rice", 2)], [], [], ["An Giang"], ["VietGAP"]));
         public Task<ProductDetailResponse?> GetDetailAsync(long productId, CancellationToken ct)
         {
