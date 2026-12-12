@@ -20,6 +20,50 @@ public sealed class PaymentReconciliationServiceTests
     private FinanceService Service() => new(_store, new FinanceActor(), _store.Clock,
         NullLogger<FinanceService>.Instance);
 
+    [Fact(DisplayName = "[UC-FIN-02 #025] Delegate configured reconciliation once and return refreshed payment detail")]
+    public async Task ReconcileAsync_ConfiguredMatchingReceipt_DelegatesOnceAndRefreshesDetail()
+    {
+        _store.Payment = FinanceStore.OrderPayment();
+        _store.Payment.GatewayProvider = "SePay";
+        var reconciliation = new ReconciliationProbe();
+        var service = new FinanceService(_store, new FinanceActor(), _store.Clock,
+            NullLogger<FinanceService>.Instance, reconciliation);
+        var before = await service.DetailAsync(1, default);
+        Assert.True(before.Value!.CanReconcile);
+        var input = new ReconcilePaymentRequest(before.Value.Version, Guid.NewGuid().ToString("D"));
+
+        var result = await service.ReconcileAsync(1, input, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, reconciliation.Calls);
+        Assert.Same(_store.Payment, reconciliation.Payment);
+        Assert.Equal(90, reconciliation.StaffId);
+        Assert.Equal(input, reconciliation.Request);
+        Assert.Equal("Succeeded", result.Value!.Outcome);
+        Assert.Equal("Success", result.Value.Detail.Payment.Status);
+        Assert.Equal(0m, result.Value.Detail.Obligation!.Unpaid);
+        Assert.False(result.Value.Detail.CanReconcile);
+        Assert.NotEqual(before.Value.Version, result.Value.Detail.Version);
+    }
+
+    private sealed class ReconciliationProbe : IFinancePaymentReconciliation
+    {
+        public bool IsConfigured => true;
+        public int Calls;
+        public PaymentTransaction? Payment;
+        public long StaffId;
+        public ReconcilePaymentRequest? Request;
+        public Task<Result<FinanceReconciliationOutcome>> CheckAsync(PaymentTransaction payment,
+            long staffId, ReconcilePaymentRequest request, CancellationToken ct)
+        {
+            Calls++; Payment = payment; StaffId = staffId; Request = request;
+            payment.PaymentStatus = "Success";
+            payment.PaidAt = T0.UtcDateTime;
+            return Task.FromResult(Result<FinanceReconciliationOutcome>.SuccessResult(
+                new("Succeeded", "Đã xác minh giao dịch.")));
+        }
+    }
+
     // ---------- UC-FIN-02: FinanceService.SearchAsync ----------
 
     [Fact(DisplayName = "[UC-FIN-02 #001] Forward all validated search filters to repository")]

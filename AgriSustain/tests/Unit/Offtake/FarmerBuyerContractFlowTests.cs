@@ -10,7 +10,8 @@ using Xunit;
 namespace AgriSustain.UnitTests.Offtake;
 
 // Runs the real Buyer and Farmer services over the same isolated aggregate.
-// The fixture records delivery and verified payments in memory.
+// Receipt, bank verification and settlement are explicit external-system fixtures,
+// not evidence that a live transfer, email or database integration has succeeded.
 [Trait("UseCase", "UC-WB-05")]
 public sealed class FarmerBuyerContractFlowTests
 {

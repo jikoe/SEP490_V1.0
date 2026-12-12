@@ -13,6 +13,28 @@ namespace AgriSustain.UnitTests.Offtake;
 [Trait("UseCase", "UC-WB-05")]
 public sealed class OfftakeProposalTests
 {
+    [Fact]
+    public async Task ProposalEmailOutcomeFailureAndRetry_DoNotRepeatBusinessCommitOrInAppNotice()
+    {
+        var store=new OfftakeTestStore();
+        Assert.True((await store.Service().ProposeAsync(Proposal(),default)).Success);
+        var contract=Assert.IsType<B2bcontract>(store.Contract);
+        var version=Assert.Single(contract.ContractVersions);
+        var email=Assert.Single(store.Notices,n=>n.DeliveryChannel=="Email");
+        var inApp=Assert.Single(store.Notices,n=>n.DeliveryChannel=="InApp");
+        var delivery=new OrderNotificationService(new AgriSustain.UnitTests.UT1X.OrderDouble { Order=new SellerOrder() });
+        var at=new DateTime(2026,11,9,0,0,0,DateTimeKind.Utc);
+        delivery.RecordDeliveryResult(email,false,at);
+        Assert.Equal("Failed",email.DeliveryStatus);Assert.Equal(1,email.RetryCount);
+        Assert.Equal("Sent",inApp.DeliveryStatus);Assert.Equal("PendingApproval",contract.Status);
+        Assert.Single(version.ContractSignatures);Assert.Equal(1,store.Commits);
+        // SQL worker retry/claim selection is separately exercised by VerifyEmailRetryAsync.
+        delivery.RecordDeliveryResult(email,true,at.AddMinutes(1));
+        Assert.Equal("Sent",email.DeliveryStatus);Assert.Equal(1,email.RetryCount);
+        Assert.Equal(2,store.Notices.Count);Assert.Equal(1,store.Commits);Assert.Single(contract.ContractVersions);
+        Assert.Single(version.ContractSignatures);
+    }
+
     [Fact(DisplayName = "[UC-WB-05 #001] Accept complete proposal terms")]
     public void AcceptsCompleteProposal()
     {
@@ -403,6 +425,9 @@ public sealed class OfftakeProposalTests
         Assert.Equal(35000m, payout.Amount);
         Assert.Equal(RefundTransaction.StatusPending, payout.RefundStatus);
         Assert.True(payout.PaysFarmer);
+        foreach (var recipient in new[] { 7L, store.UserId })
+            Assert.Equal(new[] { "Email", "InApp" }, store.Notices.Where(n => n.UserId == recipient
+                && n.PayloadJson!.Contains("unilateral:")).Select(n => n.DeliveryChannel).Order().ToArray());
     }
 
     [Fact]
@@ -562,10 +587,6 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
     public Task<B2bcontract?> FindManagedAsync(long buyerId, long contractId,
         CancellationToken ct) => Task.FromResult(Contract?.B2bcontractId == contractId ? Contract : null);
 
-    public Task<ContractMilestone?> FindMilestoneForSettlementAsync(long buyerId, long contractId,
-        long milestoneId, CancellationToken ct) =>
-        Task.FromResult(SettlementMilestone?.ContractMilestoneId == milestoneId ? SettlementMilestone : null);
-
     public Task<IReadOnlyList<AuditLog>> DeliveryProposalHistoryAsync(long contractId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<AuditLog>>(DeliveryProposalAudits.ToList());
 
@@ -579,6 +600,10 @@ internal sealed class OfftakeTestStore : IOfftakeRepository, IUseCaseUnitOfWork,
 
     public Task<Shipment?> FindShipmentForInspectionAsync(long buyerId, long contractId, long shipmentId,
         CancellationToken ct) => Task.FromResult(Shipment?.ShipmentId == shipmentId ? Shipment : null);
+    public Task<ContractMilestone?> FindMilestoneForSettlementAsync(long buyerId, long contractId,
+        long milestoneId, CancellationToken ct) => Task.FromResult(
+            Contract?.B2bcontractId == contractId && SettlementMilestone?.ContractMilestoneId == milestoneId
+                ? SettlementMilestone : null);
     public Task<DisputeEvidence?> FindContractEvidenceAsync(long buyerUserId, long contractId, long evidenceId,
         CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<OfftakeDiscrepancyReply>> DiscrepancyRepliesAsync(long contractId, long ticketId,

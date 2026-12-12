@@ -106,6 +106,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     private bool created;
     public readonly TestClock Clock = new();
     public readonly FailNextSave Failure = new();
+    public readonly AgriSustain.IntegrationTests.UseCaseApi.ReportSqlFaults ReportFaults = new();
     public readonly TestErrorLog Errors = new();
     public readonly CommerceNotificationGateway NotificationGateway = new();
     private readonly string filesRoot = Path.Combine(AppContext.BaseDirectory, Prefix + Guid.NewGuid().ToString("N"));
@@ -113,7 +114,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     public WebApplication Host = null!;
     public HttpClient Client = null!;
     public DbContextOptions<AgriSustainContext> Options => new DbContextOptionsBuilder<AgriSustainContext>()
-        .UseSqlServer(Connection, sql => sql.CommandTimeout(30)).AddInterceptors(Failure).Options;
+        .UseSqlServer(Connection, sql => sql.CommandTimeout(30)).AddInterceptors(Failure, ReportFaults).Options;
     public AgriSustainContext Open() => new(Options);
 
     public static async Task<CommerceDatabase> Create(IDictionary<string, string?>? settings = null,
@@ -327,7 +328,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton(Failure);
         builder.Services.AddDbContext<AgriSustainContext>(options => options.UseSqlServer(Connection)
-            .AddInterceptors(Failure));
+            .AddInterceptors(Failure, ReportFaults));
         builder.Services.AddScoped<IFileStorageService, FileStorageService>();
         builder.Services.AddScoped<AgriSustain.Infrastructure.Payments.BankTransferReconciler>();
         if (financeGateway != null)
@@ -371,6 +372,8 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<ICurrentActor, CurrentActor>();
         builder.Services.AddScoped<IActorContext, CurrentActor>();
         builder.Services.AddScoped<IOfftakeRepository, OfftakeRepository>();
+        builder.Services.AddScoped<IMarketplaceRepository, MarketplaceRepository>();
+        builder.Services.AddScoped<IMarketplaceService, MarketplaceService>();
         builder.Services.AddScoped<IOfftakeTerminationRepository, OfftakeRepository>();
         builder.Services.AddScoped<AgriSustain.Application.Services.OfftakeTerminationService>();
         builder.Services.AddScoped<IOfftakeService, OfftakeService>();

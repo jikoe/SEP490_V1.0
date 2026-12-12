@@ -11,7 +11,7 @@ namespace AgriSustain.IntegrationTests.UT1X;
 
 [Trait("Layer", "SqlIntegration")]
 [Trait("UseCase", "UC-FIN-02")]
-public sealed class FinanceReconciliationSqlTests
+public sealed partial class FinanceReconciliationSqlTests
 {
     private static readonly Dictionary<string, string?> Settings = new()
     {
@@ -161,6 +161,7 @@ public sealed class FinanceReconciliationSqlTests
 
     private sealed class Statement : HttpMessageHandler
     {
+        public bool FailNext;
         public int Reads { get; private set; }
         public string Reference { get; set; } = "";
         public string AccountNumber { get; set; } = "0001234567";
@@ -171,6 +172,7 @@ public sealed class FinanceReconciliationSqlTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Reads++;
+            if (FailNext) { FailNext = false; throw new HttpRequestException("Test gateway unavailable"); }
             Assert.Equal("my.sepay.vn", request.RequestUri!.Host);
             Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
             Assert.Equal("test-token", request.Headers.Authorization.Parameter);

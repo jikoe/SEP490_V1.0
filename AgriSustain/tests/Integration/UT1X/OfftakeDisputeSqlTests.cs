@@ -14,7 +14,7 @@ using Xunit;
 namespace AgriSustain.IntegrationTests.UT1X;
 
 /// <summary>Contract cancellation, delivery disputes and Finance settlement for UC-WB-05, UC-WB-07 and UC-FIN-10.</summary>
-public sealed class OfftakeDisputeSqlTests
+public sealed partial class OfftakeDisputeSqlTests
 {
     [CommerceSqlFact]
     [Trait("UseCase", "UC-WB-07")]
@@ -396,11 +396,13 @@ public sealed class OfftakeDisputeSqlTests
         Assert.Contains("OR [r].[RequestKey] LIKE 'OFS:%'", sql);
     }
 
-    [CommerceSqlFact]
+    [CommerceSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
     [Trait("UseCase", "UC-FIN-10")]
-    public async Task FinanceCanReconcileShortageSurplusRefund()
+    public async Task FinanceCanReconcileShortageSurplusRefund(bool matchingDebit)
     {
-        await using var fixture = await CommerceDatabase.Create(payoutGateway: new ShortageRefundGateway());
+        await using var fixture = await CommerceDatabase.Create(payoutGateway: new ShortageRefundGateway(matchingDebit));
         var setup = await ArrangeShippedContract(fixture);
         var now = fixture.Clock.GetUtcNow().UtcDateTime;
         var finance = new User
@@ -448,17 +450,27 @@ public sealed class OfftakeDisputeSqlTests
         financeClient = fixture.As(finance.UserId, "FinanceStaff");
         using (var opened = await financeClient.PostAsync($"{detailUrl}/qr", null))
             Assert.True(opened.IsSuccessStatusCode, await opened.Content.ReadAsStringAsync());
+        var beforeCheck = Data(await financeClient.GetFromJsonAsync<JsonElement>(detailUrl));
         using (var checkedTransfer = await financeClient.PostAsync($"{detailUrl}/check", null))
             Assert.True(checkedTransfer.IsSuccessStatusCode, await checkedTransfer.Content.ReadAsStringAsync());
 
         await using var saved = fixture.Open();
         var processed = await saved.RefundTransactions.SingleAsync(r => r.RefundTransactionId == refund.RefundTransactionId);
-        Assert.Equal(RefundTransaction.StatusCompleted, processed.RefundStatus);
-        Assert.Equal("OFS-BANK-REF", processed.GatewayReference);
+        Assert.Equal(matchingDebit ? RefundTransaction.StatusCompleted : RefundTransaction.StatusNeedsReconciliation,
+            processed.RefundStatus);
+        if (matchingDebit) Assert.Equal("OFS-BANK-REF", processed.GatewayReference);
+        else
+        {
+            Assert.Null(processed.GatewayReference);
+            var reopened = Data(await financeClient.GetFromJsonAsync<JsonElement>(detailUrl));
+            Assert.Equal(beforeCheck.GetProperty("transfer").GetRawText(), reopened.GetProperty("transfer").GetRawText());
+            Assert.Equal(1, await saved.AuditLogs.CountAsync(a => a.EntityType == "OfftakeDepositRefund"
+                && a.EntityId == refund.RefundTransactionId && a.Action == "OpenRefundQr"));
+        }
         Assert.Null(await new RefundRepository(saved).GetForProcessingAsync(refund.RefundTransactionId, default));
     }
 
-    private sealed class ShortageRefundGateway : IPayoutGateway
+    private sealed class ShortageRefundGateway(bool matchingDebit) : IPayoutGateway
     {
         public PayoutTransferPlan CreateQr(FarmerPayout payout) =>
             new(payout.PayoutCode, "VCB", "Vietcombank", "1234567890", payout.RecipientBankCode!,
@@ -467,9 +479,9 @@ public sealed class OfftakeDisputeSqlTests
         public bool AuthenticateWebhook(string authorization, string alternateKey) => false;
 
         public Task<PayoutGatewayLookup> GetTransferStatusAsync(PayoutTransferPlan plan, CancellationToken ct) =>
-            Task.FromResult(new PayoutGatewayLookup(
-                [new("ofs-transfer", plan.SourceBankCode, plan.SourceAccountNumber, plan.Amount,
-                    plan.OpenedAt, plan.OperationKey, "OFS-BANK-REF", "{}")], true, null));
+            Task.FromResult(new PayoutGatewayLookup(matchingDebit
+                ? [new("ofs-transfer", plan.SourceBankCode, plan.SourceAccountNumber, plan.Amount,
+                    plan.OpenedAt, plan.OperationKey, "OFS-BANK-REF", "{}")] : [], true, null));
     }
 
     [CommerceSqlFact]
@@ -539,7 +551,8 @@ public sealed class OfftakeDisputeSqlTests
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Data!;
     }
 
-    private static JsonElement Data(JsonElement root) => root.TryGetProperty("data", out var data) ? data : root;
+    private static JsonElement Data(JsonElement root) => root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty("data", out var data) ? data : root;
 
     private static async Task<string> Upload(HttpClient client, string endpoint)
     {

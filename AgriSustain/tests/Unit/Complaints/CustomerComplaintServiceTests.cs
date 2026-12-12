@@ -131,6 +131,48 @@ public sealed class CustomerComplaintServiceTests
             Guid.NewGuid().ToString("D"), detail.Value!.Version);
     }
 
+    [Theory]
+    [InlineData(15, 1, 0, true)]
+    [InlineData(2000, 4, 1, true)]
+    [InlineData(2001, 1, 0, false)]
+    [InlineData(20, 0, 0, false)]
+    [InlineData(20, 1, 2, false)]
+    public async Task ResponseBoundaries_ValidateExplanationAndAttachments(
+        int length, int images, int videos, bool accepted)
+    {
+        var urls = Enumerable.Range(0, images).Select(i => $"/api/files/evidence/10/image{i}.png")
+            .Concat(Enumerable.Range(0, videos).Select(i => $"/api/files/evidence/10/video{i}.mp4")).ToArray();
+        _store.OwnedUrls.UnionWith(urls);
+        var input = (await InputAsync()) with { Explanation = new string('x', length), EvidenceUrls = urls };
+
+        var result = await _service.RespondAsync(Buyer, TicketId, input, default);
+
+        Assert.Equal(accepted, result.IsSuccess);
+        Assert.Equal(accepted ? 1 : 0, _store.Commits);
+        Assert.Equal(accepted ? 1 : 0, _store.Audits.Count);
+        if (accepted) Assert.Equal(urls.Length, _store.Ticket.DisputeEvidences.Count);
+        else Assert.Equal("MSG183", result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task ResponseAtExactDeadline_IsAccepted()
+    {
+        _store.Request.DueAt = Now.UtcDateTime;
+        var result = await _service.RespondAsync(Buyer, TicketId, await InputAsync(), default);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _store.Commits);
+    }
+
+    [Fact]
+    public async Task SaveFailure_ReturnsMsg123WithoutCommitOrEmail()
+    {
+        _store.FailSave = true;
+        var result = await _service.RespondAsync(Buyer, TicketId, await InputAsync(), default);
+        Assert.Equal("MSG123", result.Error?.Code);
+        Assert.Equal(0, _store.Commits);
+        Assert.Equal(0, _store.EmailAttempts);
+    }
+
     private sealed class Store : ICustomerComplaintRepository, IFarmerComplaintFiles,
         IComplaintEmailDelivery, IUseCaseUnitOfWork, IPersistenceErrorClassifier, ITransaction
     {
@@ -151,6 +193,8 @@ public sealed class CustomerComplaintServiceTests
         public List<AuditLog> Audits { get; } = [];
         public int Commits { get; private set; }
         public int EmailAttempts { get; private set; }
+        public bool FailSave { get; set; }
+        public HashSet<string> OwnedUrls { get; } = [Url];
 
         public Store() => Ticket.DisputeEvidenceRequests.Add(Request);
 
@@ -177,7 +221,7 @@ public sealed class CustomerComplaintServiceTests
         public Task<string> SaveAsync(long actor, IFormFile file, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<bool> IsValidOwnedAsync(long actor, string url, CancellationToken ct) =>
-            Task.FromResult(actor == Buyer && url == Url);
+            Task.FromResult(actor == Buyer && OwnedUrls.Contains(url));
         public string? Resolve(long actor, string url) => throw new NotSupportedException();
         public Task DeliverAsync(long notificationId, CancellationToken ct)
         {
@@ -186,7 +230,8 @@ public sealed class CustomerComplaintServiceTests
             throw new IOException("Email transport unavailable");
         }
         public Task<ITransaction> BeginAsync(CancellationToken ct) => Task.FromResult<ITransaction>(this);
-        public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task SaveChangesAsync(CancellationToken ct) => FailSave
+            ? Task.FromException(new IOException("Injected persistence failure")) : Task.CompletedTask;
         public Task CommitAsync(CancellationToken ct)
         {
             Commits++;

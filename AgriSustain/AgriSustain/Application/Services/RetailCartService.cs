@@ -203,7 +203,7 @@ public sealed class RetailCartService(
             {
                 item.DeselectUnavailable();
                 cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-                await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+                await unitOfWork.CommitAsync(cancellationToken);
                 return FeatureResult<CartResponse>.Ok(
                     pricing.Calculate(cart, [CartMessages.Unavailable(item.Product.ProductName)])
                 );

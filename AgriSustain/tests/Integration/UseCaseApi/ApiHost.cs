@@ -38,6 +38,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 using MailProbe = AgriSustain.UT2X.Infrastructure.MailProbe;
 using TeamUnitOfWork = AgriSustain.Application.Interfaces.UnitOfWork.IUnitOfWork;
 
@@ -65,6 +68,9 @@ internal sealed class ApiHost : IAsyncDisposable
     public SequenceOtp Otp { get; } = new();
     public TestShipping Shipping { get; } = new();
     public LogSink Logs { get; } = new();
+    public ReportSqlFaults Faults { get; } = new();
+    public int EvidenceFileCount => Directory.Exists(Path.Combine(_contentRoot,"private-files"))
+        ? Directory.EnumerateFiles(Path.Combine(_contentRoot,"private-files"),"*",SearchOption.AllDirectories).Count() : 0;
     public HttpClient Client { get; private set; } = null!;
     public long AdminId, BuyerId, OtherBuyerId, FarmerUserId, OfficerId, SupportId, FinanceId, PromotionId, ResetUserId;
     public long CategoryId, SpinachId, BatchId, CartItemId, SellerOrderId, SpinachItemId, TicketId, FarmBId;
@@ -85,7 +91,7 @@ internal sealed class ApiHost : IAsyncDisposable
     }
 
     public AgriSustainContext Open() => new(new DbContextOptionsBuilder<AgriSustainContext>()
-        .UseSqlServer(_connection).Options);
+        .UseSqlServer(_connection).AddInterceptors(Faults).Options);
 
     public T Service<T>(Func<IServiceProvider, T> resolve, out IServiceScope scope)
     {
@@ -206,6 +212,9 @@ internal sealed class ApiHost : IAsyncDisposable
     {
         var services = builder.Services;
         services.AddThreeUseCases(builder.Configuration);
+        services.RemoveAll<AgriSustainContext>();
+        services.RemoveAll<DbContextOptions<AgriSustainContext>>();
+        services.AddDbContext<AgriSustainContext>(options => options.UseSqlServer(_connection).AddInterceptors(Faults));
         services.AddSingleton<RevokedTokenStore>();
         services.AddControllers().AddJsonOptions(options =>
             options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter()))
@@ -234,6 +243,15 @@ internal sealed class ApiHost : IAsyncDisposable
         services.AddScoped<IOrderFeedbackStorage, OrderFeedbackStorage>();
         services.AddScoped<IMarketplaceService, MarketplaceService>();
         services.AddScoped<IMarketplaceRepository, MarketplaceRepository>();
+        services.AddScoped<ICartRepository, CartRepository>();
+        services.AddScoped<IRetailCartRepository>(sp => sp.GetRequiredService<ICartRepository>());
+        services.Configure<QuantityOptions>(_ => { });
+        services.AddScoped<CartPricingService>();
+        services.AddScoped<RetailCartService>();
+        services.AddScoped<IRetailCartService>(sp => sp.GetRequiredService<RetailCartService>());
+        services.AddScoped<AgriSustain.Application.Services.Traceability.ITraceabilityRepository, TraceabilityRepository>();
+        services.AddScoped<AgriSustain.Application.Services.Traceability.ITraceabilityService,
+            AgriSustain.Application.Services.Traceability.TraceabilityService>();
         services.AddScoped<IRefundRepository, RefundRepository>();
         services.AddScoped<IRefundProcessingService, RefundProcessingService>();
         services.AddScoped<IFinanceRepository, FinanceRepository>();

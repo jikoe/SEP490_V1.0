@@ -139,12 +139,14 @@ public sealed class OfftakeTrackingTests
         Assert.Null(result.Data);
     }
 
-    [Fact(DisplayName = "[UC-WB-07 #010] Return 404 for an invalid ID without reading")]
-    public async Task NonPositiveIdDoesNotQueryRepository()
+    [Theory(DisplayName = "[UC-WB-07 #010] Return 404 for an invalid ID without reading")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NonPositiveIdDoesNotQueryRepository(bool orders)
     {
         var store = new OfftakeTestStore();
 
-        var result = await store.Service().DetailAsync(true, 0, default);
+        var result = await store.Service().DetailAsync(orders, 0, default);
 
         Assert.Equal(404, result.StatusCode);
         Assert.Null(store.DetailCall);
