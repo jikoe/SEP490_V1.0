@@ -14,4 +14,6 @@ public interface IFinanceService
     Task<Result<FinancePaymentDetail>> DetailAsync(long id, CancellationToken cancellationToken);
     Task<Result<ReconcilePaymentResponse>> ReconcileAsync(
         long id, ReconcilePaymentRequest request, CancellationToken cancellationToken);
+    Task<Result<FinanceReportExportResult>> ExportReportAsync(
+        FinanceReportExportQuery query, CancellationToken cancellationToken);
 }

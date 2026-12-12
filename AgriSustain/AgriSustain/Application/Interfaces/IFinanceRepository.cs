@@ -15,4 +15,5 @@ public interface IFinanceRepository
     Task<IReadOnlyList<AuditLog>> HistoryAsync(long id, CancellationToken ct);
     Task<IReadOnlyList<Invoice>> InvoicesAsync(
         PaymentTransaction payment, CancellationToken ct);
+    Task AddAuditLogAsync(AuditLog log, CancellationToken ct) => Task.CompletedTask;
 }

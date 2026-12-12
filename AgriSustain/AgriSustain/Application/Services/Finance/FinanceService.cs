@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,8 @@ public sealed class FinanceService(
     TimeProvider clock, ILogger<FinanceService> logger, IFinancePaymentReconciliation? reconciliation = null)
     : IFinanceService
 {
+    public const string ExportReportAuditAction = "ExportFinancialReport";
+
     private static readonly Error Denied = new("FINANCE_ACCESS_DENIED",
         "Vui lòng đăng nhập bằng tài khoản nhân viên tài chính đang hoạt động.", "Forbidden");
     private static readonly Error Missing = new("PAYMENT_NOT_FOUND",
@@ -139,6 +142,81 @@ public sealed class FinanceService(
                 result.Value.Message, result.Value.AlreadyApplied, detail.Value!))
             : Fail<ReconcilePaymentResponse>(detail.Error!);
     }
+
+    public async Task<Result<FinanceReportExportResult>> ExportReportAsync(
+        FinanceReportExportQuery query, CancellationToken ct)
+    {
+        if (!await repository.CanAccessAsync(actor.UserId, ct))
+        {
+            return Fail<FinanceReportExportResult>(Denied);
+        }
+
+        var period = FinanceQueryValidator.Period(new(query.Period, query.Date), Now());
+        if (period == null || !FinanceQueryValidator.Metrics.Contains(query.Metric))
+        {
+            return Invalid<FinanceReportExportResult>("Kỳ báo cáo hoặc bộ lọc không hợp lệ.");
+        }
+
+        if (!string.Equals(query.Format, "CSV", StringComparison.OrdinalIgnoreCase))
+        {
+            return Invalid<FinanceReportExportResult>("Định dạng xuất báo cáo không được hỗ trợ.");
+        }
+
+        var records = await repository.RecordsAsync(query.Metric, period, 1, 1000, ct);
+        var csv = BuildCsv(records.Items);
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        var preamble = encoding.GetPreamble();
+        var body = encoding.GetBytes(csv);
+        var content = new byte[preamble.Length + body.Length];
+        Buffer.BlockCopy(preamble, 0, content, 0, preamble.Length);
+        Buffer.BlockCopy(body, 0, content, preamble.Length, body.Length);
+
+        var exportedAt = Now();
+        await repository.AddAuditLogAsync(new AuditLog
+        {
+            PerformedByUserId = actor.UserId,
+            EntityType = "FinancialReport",
+            Action = ExportReportAuditAction,
+            NewValue = JsonSerializer.Serialize(new
+            {
+                query.Metric,
+                Period = period.Type,
+                Start = period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                End = period.End.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                Format = "CSV",
+                RecordCount = records.Items.Count
+            }),
+            OccurredAt = exportedAt
+        }, ct);
+
+        var fileName = $"BaoCao_TaiChinh_{query.Metric}_{period.Start:yyyyMMdd}_{period.End:yyyyMMdd}.csv";
+        return Result<FinanceReportExportResult>.SuccessResult(new(
+            fileName, "text/csv; charset=utf-8", content, records.Items.Count, period, exportedAt));
+    }
+
+    private static string BuildCsv(IReadOnlyList<FinanceRecord> items)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("STT,Ma Chung Tu,Ma Lien Ket,So Tien (VND),Trang Thai,Thoi Gian");
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var localAt = item.At.HasValue
+                ? item.At.Value.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                : "";
+            sb.Append(i + 1)
+                .Append(',').Append(EscapeCsv(item.Reference))
+                .Append(',').Append(EscapeCsv(item.RelatedReference ?? ""))
+                .Append(',').Append(item.Amount.ToString(CultureInfo.InvariantCulture))
+                .Append(',').Append(EscapeCsv(item.Status))
+                .Append(',').Append(EscapeCsv(localAt))
+                .AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    private static string EscapeCsv(string value) =>
+        $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private static bool HasObligation(PaymentTransaction payment) =>
         payment.OrderId != null || payment.B2bsubscriptionId != null

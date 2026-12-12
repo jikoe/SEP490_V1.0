@@ -21,13 +21,21 @@ function initPeriodInputs() {
         <label>Ngày báo cáo
           <input id="input-day" type="date" value="${today}" min="1900-01-01" max="9998-12-31">
         </label>`;
-    } else if (mode === 'Custom') {
+    } else if (mode === 'Quarter') {
+      const currentMonth = Number(today.slice(5, 7));
+      const currentQuarter = Math.floor((currentMonth - 1) / 3) + 1;
+      const currentYear = today.slice(0, 4);
       container.innerHTML = `
-        <label>Từ ngày
-          <input id="input-from" type="date" value="${today.slice(0, 7)}-01">
+        <label>Năm
+          <input id="input-quarter-year" type="number" value="${currentYear}" min="1900" max="9998">
         </label>
-        <label>Đến ngày
-          <input id="input-to" type="date" value="${today}">
+        <label>Quý
+          <select id="input-quarter">
+            <option value="01" ${currentQuarter === 1 ? 'selected' : ''}>Quý 1 (T1 - T3)</option>
+            <option value="04" ${currentQuarter === 2 ? 'selected' : ''}>Quý 2 (T4 - T6)</option>
+            <option value="07" ${currentQuarter === 3 ? 'selected' : ''}>Quý 3 (T7 - T9)</option>
+            <option value="10" ${currentQuarter === 4 ? 'selected' : ''}>Quý 4 (T10 - T12)</option>
+          </select>
         </label>`;
     } else {
       // Month
@@ -121,36 +129,43 @@ async function loadRecords(page = 1) {
   }
 }
 
-function exportExcel() {
-  if (!currentRecordsData || !currentRecordsData.items || currentRecordsData.items.length === 0) {
-    alert('Không có dữ liệu chứng từ để xuất Excel!');
-    return;
+async function exportExcel() {
+  try {
+    const query = API.toQueryString({
+      metric: currentMetric,
+      period: currentPeriod.period,
+      date: currentPeriod.date,
+      format: 'CSV'
+    });
+    const token = typeof Auth !== 'undefined' ? Auth.getAccessToken() : null;
+    const response = await fetch(`${CONFIG.API_BASE_URL}/finance/reports/export?${query}`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+
+    if (!response.ok) {
+      let msg = 'Không thể xuất báo cáo tài chính.';
+      try {
+        const err = await response.json();
+        msg = err?.message || err?.error?.message || msg;
+      } catch { /* ignore non-JSON */ }
+      showNotice(notice, cleanMessage(msg));
+      return;
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `BaoCao_TaiChinh_${currentMetric}_${currentPeriod.date || today}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showNotice(notice, 'Xuất báo cáo tài chính thành công.', 'success');
+  } catch (err) {
+    showNotice(notice, cleanMessage(err.message || 'Không thể xuất báo cáo tài chính.'));
   }
-
-  const items = currentRecordsData.items;
-  let csvContent = "\uFEFF"; // UTF-8 BOM for Excel Vietnamese support
-  csvContent += "STT,Ma Chung Tu,Ma Lien Ket,So Tien (VND),Trang Thai,Thoi Gian\n";
-
-  items.forEach((item, index) => {
-    const row = [
-      index + 1,
-      `"${item.reference}"`,
-      `"${item.relatedReference || ''}"`,
-      item.amount,
-      `"${item.status}"`,
-      `"${localTime(item.at)}"`
-    ];
-    csvContent += row.join(",") + "\n";
-  });
-
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.setAttribute("href", url);
-  link.setAttribute("download", `BaoCao_TaiChinh_${currentMetric}_${today}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
 }
 
 function initEventHandlers() {
@@ -162,8 +177,11 @@ function initEventHandlers() {
       currentPeriod = { period: 'Day', date: document.getElementById('input-day').value };
     } else if (mode === 'Month') {
       currentPeriod = { period: 'Month', date: `${document.getElementById('input-month').value}-01` };
+    } else if (mode === 'Quarter') {
+      const year = document.getElementById('input-quarter-year').value || today.slice(0, 4);
+      const startMonth = document.getElementById('input-quarter').value || '01';
+      currentPeriod = { period: 'Quarter', date: `${year}-${startMonth}-01` };
     } else {
-      // Custom - default fallback to month
       currentPeriod = { period: 'Month', date: `${today.slice(0, 7)}-01` };
     }
 

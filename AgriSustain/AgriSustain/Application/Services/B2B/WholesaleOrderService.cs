@@ -172,12 +172,16 @@ public class WholesaleOrderService(
         if (request.Quantity < moq)
         {
             isValid = false;
-            errorMessage = $"Số lượng đặt mua phải từ {moq:N0} {product.Unit} trở lên (Mức tối thiểu MOQ).";
+            errorMessage = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Số lượng đặt mua phải từ {moq:N0} {product.Unit} trở lên (Mức tối thiểu MOQ).");
         }
         else if (request.Quantity > availableStock)
         {
             isValid = false;
-            errorMessage = $"Số lượng đặt mua vượt quá số lượng tồn kho khả dụng ({availableStock:N0} {product.Unit}).";
+            errorMessage = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Số lượng đặt mua vượt quá số lượng tồn kho khả dụng ({availableStock:N0} {product.Unit}).");
         }
 
         var (tierName, discountPercent, unitPrice) = DetermineTier(request.Quantity, moq, wholesaleBasePrice);
@@ -314,7 +318,9 @@ public class WholesaleOrderService(
         if (request.Quantity < moq || request.Quantity > totalAvailable)
         {
             return Result<WholesaleOrderConfirmationDto>.Fail(
-                $"Số lượng đặt mua phải từ {moq:N0} {product.Unit} trở lên và không vượt quá số lượng tồn kho khả dụng ({totalAvailable:N0} {product.Unit}).",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Số lượng đặt mua phải từ {moq:N0} {product.Unit} trở lên và không vượt quá số lượng tồn kho khả dụng ({totalAvailable:N0} {product.Unit})."),
                 400);
         }
 

@@ -7,6 +7,7 @@ using Xunit;
 
 namespace AgriSustain.UnitTests;
 
+[Trait("UseCase", "UC-VO-01")]
 public sealed class KycCertificateVerificationTests
 {
     private static readonly DateOnly Today = new(2026, 11, 8);
@@ -56,6 +57,244 @@ public sealed class KycCertificateVerificationTests
         var predicate = MarketplaceRules.ValidCertificate(Today).Compile();
         Assert.False(predicate(expired));
         Assert.False(predicate(future));
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC01] Approving Farmer KYC sets Approved/Active, cascades pending certs to Verified, logs ApproveKyc, notifies, and returns MSG27")]
+    public async Task ReviewAsync_ApproveFarmer_CascadesPendingCertsToVerifiedAndLogsAudit()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        var farmerUser = CreateFarmerUser(201);
+        farmerUser.FarmerProfile!.FarmName = "Nông trại Xanh Măng Đen";
+
+        var cert1 = new FarmCertificate { FarmCertificateId = 1, VerificationStatus = "Pending", CertificateType = "VietGAP" };
+        var cert2 = new FarmCertificate { FarmCertificateId = 2, VerificationStatus = "Pending", CertificateType = "Organic" };
+        farmerUser.FarmerProfile.FarmCertificates = [cert1, cert2];
+        repo.Users[201] = farmerUser;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(201, new KycReviewDecisionRequest("approve", null), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Approved", result.Value!.VerificationStatus);
+        Assert.Equal("Active", result.Value.AccountStatus);
+        Assert.Equal(KycVerificationService.MSG27, result.Value.Message);
+        Assert.Equal(NowUtc, farmerUser.FarmerProfile.ApprovedAt);
+        Assert.Null(farmerUser.FarmerProfile.RejectReason);
+        Assert.Equal("Active", farmerUser.Status);
+        Assert.All(farmerUser.FarmerProfile.FarmCertificates, c =>
+        {
+            Assert.Equal("Verified", c.VerificationStatus);
+            Assert.Equal(2L, c.ReviewedByUserId);
+            Assert.Equal(NowUtc, c.ReviewedAt);
+        });
+        var audit = Assert.Single(repo.Audits);
+        Assert.Equal("ApproveKyc", audit.Action);
+        Assert.Equal(2L, audit.PerformedByUserId);
+        var notif = Assert.Single(repo.Notifications);
+        Assert.Equal(201L, notif.UserId);
+        Assert.Equal("InApp", notif.DeliveryChannel);
+        Assert.Equal(1, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC02] Approving WholesaleBuyer KYC with optional note sets Approved/Active, keeps RejectReason null, logs note, and returns MSG27")]
+    public async Task ReviewAsync_ApproveWholesaleBuyerWithOptionalNote_Succeeds()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        var buyerUser = CreateWholesaleBuyerUser(202, "GreenMart", "0316894210");
+        repo.Users[202] = buyerUser;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        const string note = "Hồ sơ pháp lý GPKD và MST hợp lệ";
+        var result = await service.ReviewAsync(202, new KycReviewDecisionRequest("approve", note), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Approved", result.Value!.VerificationStatus);
+        Assert.Equal("Active", result.Value.AccountStatus);
+        Assert.Equal(KycVerificationService.MSG27, result.Value.Message);
+        Assert.Equal(NowUtc, buyerUser.WholesaleBuyerProfile!.ApprovedAt);
+        Assert.Null(buyerUser.WholesaleBuyerProfile.RejectReason);
+        Assert.Equal("Active", buyerUser.Status);
+        var audit = Assert.Single(repo.Audits);
+        Assert.Equal("ApproveKyc", audit.Action);
+        Assert.Equal(note, audit.Reason);
+        var notif = Assert.Single(repo.Notifications);
+        Assert.Equal(202L, notif.UserId);
+        Assert.Equal(1, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC03] Rejecting Farmer KYC saves reason, keeps account Active, cascades pending certs to Rejected, logs RejectKyc, and returns MSG28")]
+    public async Task ReviewAsync_RejectFarmer_SavesReasonCascadesPendingCertsAndNotifies()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        var farmerUser = CreateFarmerUser(201);
+        var pendingCert = new FarmCertificate { FarmCertificateId = 1, VerificationStatus = "Pending", CertificateType = "VietGAP" };
+        farmerUser.FarmerProfile!.FarmCertificates = [pendingCert];
+        repo.Users[201] = farmerUser;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        const string reason = "Giấy phép VietGAP đã hết hạn hiệu lực";
+        var result = await service.ReviewAsync(201, new KycReviewDecisionRequest("reject", reason), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Rejected", result.Value!.VerificationStatus);
+        Assert.Equal("Active", result.Value.AccountStatus);
+        Assert.Equal(KycVerificationService.MSG28, result.Value.Message);
+        Assert.Equal(reason, farmerUser.FarmerProfile.RejectReason);
+        Assert.Null(farmerUser.FarmerProfile.ApprovedAt);
+        Assert.Equal("Active", farmerUser.Status);
+        Assert.Equal("Rejected", pendingCert.VerificationStatus);
+        Assert.Equal(reason, pendingCert.RevocationReason);
+        var audit = Assert.Single(repo.Audits);
+        Assert.Equal("RejectKyc", audit.Action);
+        Assert.Equal(reason, audit.Reason);
+        var notif = Assert.Single(repo.Notifications);
+        Assert.Contains(reason, notif.Content);
+        Assert.Equal(1, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC04] Requesting additional info for WholesaleBuyer sets AdditionalInfoRequired/Active, saves instructions, logs RequestKycInfo, and returns MSG_REQUEST_INFO")]
+    public async Task ReviewAsync_RequestInfoWholesaleBuyer_SavesInstructionsAndNotifies()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        var buyerUser = CreateWholesaleBuyerUser(203, "GreenMart", "0316894210");
+        repo.Users[203] = buyerUser;
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        const string instruction = "Vui lòng bổ sung bản sao công chứng GPKD";
+        var result = await service.ReviewAsync(203, new KycReviewDecisionRequest("request-info", instruction), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("AdditionalInfoRequired", result.Value!.VerificationStatus);
+        Assert.Equal("Active", result.Value.AccountStatus);
+        Assert.Equal(KycVerificationService.MSG_REQUEST_INFO, result.Value.Message);
+        Assert.Equal(instruction, buyerUser.WholesaleBuyerProfile!.RejectReason);
+        Assert.Null(buyerUser.WholesaleBuyerProfile.ApprovedAt);
+        Assert.Equal("Active", buyerUser.Status);
+        var audit = Assert.Single(repo.Audits);
+        Assert.Equal("RequestKycInfo", audit.Action);
+        Assert.Equal(instruction, audit.Reason);
+        var notif = Assert.Single(repo.Notifications);
+        Assert.Contains(instruction, notif.Content);
+        Assert.Equal(1, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC05] SearchAsync trims keyword and filters by Role, Status, and pagination")]
+    public async Task SearchAsync_KeywordRoleStatus_ReturnsFilteredPage()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        repo.Summaries.AddRange(
+        [
+            new KycApplicationSummaryDto(201, "farmer201", "Nông dân 201", "Nông trại Xanh Măng Đen", "Nông trại Xanh Măng Đen",
+                "Nguyễn A", "f201@test.com", "0901111111", "Farmer", "Pending", "Pending", "BL-01", "Kon Tum", 2, NowUtc, null, null, 2),
+            new KycApplicationSummaryDto(202, "buyer202", "GreenMart", "GreenMart", "GreenMart",
+                "Trần B", "b202@test.com", "0902222222", "WholesaleBuyer", "Active", "Approved", "0316894210", "TP.HCM", 1, NowUtc, NowUtc, "Officer", 0)
+        ]);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        var result = await service.SearchAsync(new KycApplicationSearch(Keyword: "  Măng Đen  ", Role: "Farmer", Status: "Pending", Page: 1, PageSize: 10), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Măng Đen", repo.LastSearch!.Keyword);
+        Assert.Equal("Farmer", repo.LastSearch.Role);
+        Assert.Equal("Pending", repo.LastSearch.Status);
+        Assert.Equal(1, result.Value!.Total);
+        var item = Assert.Single(result.Value.Items);
+        Assert.Equal(201L, item.UserId);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC06] Non-officer actor (RetailCustomer) is denied with FORBIDDEN without saving")]
+    public async Task ReviewAsync_UnauthorizedCustomerRole_ReturnsForbiddenWithoutSaving()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[99] = new User { UserId = 99, Username = "cust", FullName = "Khách lẻ", Email = "cust@test.com", Role = "RetailCustomer", Status = "Active" };
+        repo.Users[201] = CreateFarmerUser(201);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(99), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(201, new KycReviewDecisionRequest("approve", null), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("FORBIDDEN", result.Error!.Code);
+        Assert.Equal("Bạn không có quyền truy cập chức năng thẩm định KYC.", result.Error.Message);
+        Assert.Empty(repo.Audits);
+        Assert.Empty(repo.Notifications);
+        Assert.Equal(0, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC07] Rejecting KYC with whitespace reason returns REASON_REQUIRED without saving")]
+    public async Task ReviewAsync_RejectWhitespaceReason_ReturnsReasonRequired()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        repo.Users[201] = CreateFarmerUser(201);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(201, new KycReviewDecisionRequest("reject", "   "), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("REASON_REQUIRED", result.Error!.Code);
+        Assert.Equal("Vui lòng nhập lý do từ chối hồ sơ KYC.", result.Error.Message);
+        Assert.Equal(0, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC08] Requesting additional info with empty reason returns REASON_REQUIRED without saving")]
+    public async Task ReviewAsync_RequestInfoEmptyReason_ReturnsReasonRequired()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        repo.Users[201] = CreateFarmerUser(201);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(201, new KycReviewDecisionRequest("request-info", ""), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("REASON_REQUIRED", result.Error!.Code);
+        Assert.Equal("Vui lòng nhập nội dung yêu cầu bổ sung thông tin KYC.", result.Error.Message);
+        Assert.Equal(0, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC09] Unsupported KYC action returns INVALID_ACTION without saving")]
+    public async Task ReviewAsync_InvalidAction_ReturnsInvalidAction()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        repo.Users[201] = CreateFarmerUser(201);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        var result = await service.ReviewAsync(201, new KycReviewDecisionRequest("delete_record", "Thao tác không hợp lệ"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("INVALID_ACTION", result.Error!.Code);
+        Assert.Equal("Thao tác thẩm định không hợp lệ. Chỉ chấp nhận approve, reject, request-info hoặc revoke.", result.Error.Message);
+        Assert.Equal(0, repo.SaveCalls);
+    }
+
+    [Fact(DisplayName = "[UC-VO-01 UTC10] Rejection reason of 501 chars returns REASON_TOO_LONG while exact 500 chars succeeds")]
+    public async Task ReviewAsync_ReasonLengthBoundary_Rejects501AndAccepts500()
+    {
+        var repo = new FakeKycRepo();
+        repo.Users[2] = CreateOfficerUser(2);
+        repo.Users[201] = CreateFarmerUser(201);
+
+        var service = new KycVerificationService(repo, new FakeActorContext(2), new FakeClock(NowUtc));
+        var tooLong = await service.ReviewAsync(201, new KycReviewDecisionRequest("reject", new string('A', 501)), default);
+
+        Assert.False(tooLong.IsSuccess);
+        Assert.Equal("REASON_TOO_LONG", tooLong.Error!.Code);
+        Assert.Equal("Lý do hoặc nội dung yêu cầu không được vượt quá 500 ký tự.", tooLong.Error.Message);
+        Assert.Equal(0, repo.SaveCalls);
+
+        var exact500 = new string('B', 500);
+        var accepted = await service.ReviewAsync(201, new KycReviewDecisionRequest("reject", exact500), default);
+
+        Assert.True(accepted.IsSuccess);
+        Assert.Equal("Rejected", accepted.Value!.VerificationStatus);
+        Assert.Equal(exact500, repo.Users[201].FarmerProfile!.RejectReason);
+        Assert.Equal(1, repo.SaveCalls);
     }
 
     [Fact]
@@ -432,13 +671,40 @@ public sealed class KycCertificateVerificationTests
         };
     }
 
+    private static User CreateWholesaleBuyerUser(long userId, string companyName, string taxCode)
+    {
+        return new User
+        {
+            UserId = userId,
+            Username = $"buyer{userId}",
+            FullName = companyName,
+            Email = $"buyer{userId}@test.com",
+            IsEmailVerified = true,
+            Role = "WholesaleBuyer",
+            Status = "Pending",
+            WholesaleBuyerProfile = new WholesaleBuyerProfile
+            {
+                WholesaleBuyerProfileId = userId,
+                UserId = userId,
+                CompanyName = companyName,
+                TaxCode = taxCode,
+                RepresentativeName = "Đại diện doanh nghiệp",
+                BusinessAddress = "TP. Hồ Chí Minh",
+                VerificationStatus = "Pending"
+            }
+        };
+    }
+
     private sealed class FakeKycRepo : IKycVerificationRepository
     {
         public Dictionary<long, User> Users { get; } = [];
         public Dictionary<long, FarmCertificate> Certificates { get; } = [];
         public HashSet<string> DuplicateLicenses { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public List<KycApplicationSummaryDto> Summaries { get; } = [];
+        public KycApplicationSearch? LastSearch { get; private set; }
         public List<AuditLog> Audits { get; } = [];
         public List<Notification> Notifications { get; } = [];
+        public int SaveCalls { get; private set; }
 
         public Task<User?> FindActorAsync(long userId, CancellationToken cancellationToken)
         {
@@ -446,8 +712,28 @@ public sealed class KycCertificateVerificationTests
             return Task.FromResult(user);
         }
 
-        public Task<Page<KycApplicationSummaryDto>> SearchAsync(KycApplicationSearch search, CancellationToken cancellationToken) =>
-            Task.FromResult(new Page<KycApplicationSummaryDto>([], 0, 1, 10));
+        public Task<Page<KycApplicationSummaryDto>> SearchAsync(KycApplicationSearch search, CancellationToken cancellationToken)
+        {
+            LastSearch = search;
+            var query = Summaries.AsEnumerable();
+            if (!string.IsNullOrWhiteSpace(search.Keyword))
+            {
+                query = query.Where(x =>
+                    (x.OrganizationName?.Contains(search.Keyword, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || x.FullName.Contains(search.Keyword, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(search.Role))
+            {
+                query = query.Where(x => string.Equals(x.Role, search.Role, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(search.Status))
+            {
+                query = query.Where(x => string.Equals(x.VerificationStatus, search.Status, StringComparison.OrdinalIgnoreCase));
+            }
+            var filtered = query.ToList();
+            var slice = filtered.Skip((search.Page - 1) * search.PageSize).Take(search.PageSize).ToList();
+            return Task.FromResult(new Page<KycApplicationSummaryDto>(slice, filtered.Count, search.Page, search.PageSize));
+        }
 
         public Task<KycApplicationDetailDto?> GetDetailAsync(long userId, CancellationToken cancellationToken) =>
             Task.FromResult<KycApplicationDetailDto?>(null);
@@ -469,7 +755,11 @@ public sealed class KycCertificateVerificationTests
 
         public void AddAudit(AuditLog audit) => Audits.Add(audit);
         public void AddNotification(Notification notification) => Notifications.Add(notification);
-        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveChangesAsync(CancellationToken cancellationToken)
+        {
+            SaveCalls++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeActorContext(long userId) : IActorContext

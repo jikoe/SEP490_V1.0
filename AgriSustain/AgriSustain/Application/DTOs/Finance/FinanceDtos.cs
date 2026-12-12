@@ -61,3 +61,11 @@ public sealed record ReconcilePaymentResponse(
 public sealed record ReconciliationAudit(
     string Outcome, string Before, string After, string Version, bool RequiresReview,
     GatewayReceipt? Receipt);
+
+public sealed record FinanceReportExportQuery(
+    string Metric = "Gmv", string Period = "Month", DateOnly? Date = null,
+    string Format = "CSV");
+
+public sealed record FinanceReportExportResult(
+    string FileName, string ContentType, byte[] Content, int RecordCount,
+    FinancePeriod Period, DateTime ExportedAt);

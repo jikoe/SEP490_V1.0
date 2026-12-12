@@ -269,4 +269,10 @@ public sealed class FinanceRepository(AgriSustainContext db) : IFinanceRepositor
             .Include(audit => audit.PerformedByUser).OrderByDescending(audit => audit.OccurredAt)
             .ThenByDescending(audit => audit.AuditLogId).ToListAsync(ct);
 
+    public async Task AddAuditLogAsync(AuditLog log, CancellationToken ct)
+    {
+        db.AuditLogs.Add(log);
+        await db.SaveChangesAsync(ct);
+    }
+
 }

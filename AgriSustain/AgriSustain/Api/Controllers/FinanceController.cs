@@ -33,4 +33,17 @@ public sealed class FinanceController(IFinanceService finance) : ControllerBase
     public async Task<IActionResult> Reconcile(long id, [FromBody] ReconcilePaymentRequest request,
         CancellationToken ct) =>
         ApiResults.From(await finance.ReconcileAsync(id, request, ct), HttpContext);
+
+    [HttpGet("reports/export")]
+    public async Task<IActionResult> ExportReport([FromQuery] FinanceReportExportQuery query,
+        CancellationToken ct)
+    {
+        var result = await finance.ExportReportAsync(query, ct);
+        if (!result.IsSuccess || result.Value == null)
+        {
+            return ApiResults.From(result, HttpContext);
+        }
+
+        return File(result.Value.Content, result.Value.ContentType, result.Value.FileName);
+    }
 }
