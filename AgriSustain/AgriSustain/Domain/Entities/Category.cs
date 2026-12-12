@@ -25,5 +25,4 @@ public partial class Category
 
     public virtual ICollection<Product> Products { get; set; } = new List<Product>();
 
-    public virtual ICollection<RegionalPriceBenchmark> RegionalPriceBenchmarks { get; set; } = new List<RegionalPriceBenchmark>();
 }

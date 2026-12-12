@@ -26,7 +26,7 @@ public sealed class MarketplaceService(IMarketplaceRepository repository) : IMar
     }
 
     public async Task<Result<MarketplaceFiltersResponse>> GetFiltersAsync(
-        CancellationToken cancellationToken, long? categoryId = null, long? supplierId = null)
+        long? categoryId, long? supplierId, CancellationToken cancellationToken)
     {
         if (categoryId is <= 0 || supplierId is <= 0)
         {
@@ -35,7 +35,7 @@ public sealed class MarketplaceService(IMarketplaceRepository repository) : IMar
         }
 
         return Result<MarketplaceFiltersResponse>.Ok(
-            await repository.GetFiltersAsync(cancellationToken, categoryId, supplierId));
+            await repository.GetFiltersAsync(categoryId, supplierId, cancellationToken));
     }
 
     public async Task<Result<ProductDetailResponse>> GetDetailAsync(

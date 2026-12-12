@@ -155,7 +155,7 @@ public sealed class OrderFeedbackService(
                     ? "Chỉ có thể từ chối nhận hàng khi kiện hàng đang được giao và sản phẩm chưa bị từ chối "
                         + "hoặc chưa có khiếu nại đang xử lý. Vui lòng tải lại đơn hàng."
                     : "Một hoặc nhiều sản phẩm không đủ điều kiện khiếu nại, đã có yêu cầu đang xử lý "
-                        + "hoặc đã quá 48 giờ sau giao. Vui lòng tải lại đơn hàng.",
+                        + "hoặc đã quá 48 giờ kể từ lúc nhận hàng. Vui lòng tải lại đơn hàng.",
                     "Conflict");
             }
 

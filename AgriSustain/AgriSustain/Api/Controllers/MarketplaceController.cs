@@ -17,9 +17,11 @@ public sealed class MarketplaceController(IMarketplaceService service) : ApiCont
         ToActionResult(await service.BrowseAsync(request, cancellationToken));
 
     [HttpGet("filters")]
-    public async Task<IActionResult> GetFiltersAsync(CancellationToken cancellationToken,
-        [FromQuery] long? categoryId = null, [FromQuery] long? supplierId = null) =>
-        ToActionResult(await service.GetFiltersAsync(cancellationToken, categoryId, supplierId));
+    public async Task<IActionResult> GetFiltersAsync(
+        [FromQuery] long? categoryId,
+        [FromQuery] long? supplierId,
+        CancellationToken cancellationToken) =>
+        ToActionResult(await service.GetFiltersAsync(categoryId, supplierId, cancellationToken));
 
     [HttpGet("products/{productId:long}")]
     public async Task<IActionResult> GetDetailAsync(

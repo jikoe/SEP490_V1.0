@@ -67,14 +67,14 @@ function render() {
       <button id="detail-add-cart" class="mkt-primary" type="submit">${icon('cart')}${maxQuantity < 1 ? 'Hết hàng' : (isB2B ? 'Mua sỉ' : 'Thêm vào giỏ hàng')}</button>
     </fieldset></form>
     ${isB2B && detail.wholesalePrice != null && detail.wholesaleMinQuantity != null ? `
-      <div style="margin-top: 10px;">
-        <a href="../WholesaleBuyer/wholesale-order.html?productId=${product.id}" class="b2b-wholesale-order-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 11px 16px; background: #064e3b; color: #ffffff; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px; box-shadow: 0 4px 12px rgba(6, 78, 59, 0.18); transition: background 0.2s;" onmouseover="this.style.background='#047857'" onmouseout="this.style.background='#064e3b'">
+      <div class="mkt-wholesale-order">
+        <a href="../WholesaleBuyer/wholesale-order.html?productId=${product.id}" class="mkt-wholesale-link">
           📦 Đặt hàng sỉ / Mua buôn B2B →
         </a>
       </div>
     ` : ''}
     <button id="detail-share" class="mkt-share" type="button">${icon('share')} Chia sẻ</button><p id="detail-share-message" class="mkt-share-message" role="status"></p></section>
-    <aside class="mkt-detail-sidebar"><section class="mkt-farm-card"><div class="mkt-farm-heading"><span class="mkt-farm-avatar">${icon()}</span><div><h2>${esc(product.supplier)}</h2><p>${detail.isFarmVerified ? `${icon('shield')}Đã xác thực` : 'Nhà cung cấp'}</p></div></div><button type="button" id="detail-farm-toggle" aria-expanded="false">Xem gian hàng →</button><div id="detail-farm-extra" class="mkt-farm-extra" hidden><p>${esc(detail.farmAddress)}</p><a href="index.html?supplierId=${product.supplierId}">Xem sản phẩm của nhà cung cấp</a><div style="margin-top: 8px; border-top: 1px dashed #e2e8f0; padding-top: 8px;"><a href="../WholesaleBuyer/supplier-capacity.html?id=${product.supplierId}" class="b2b-capacity-link" style="color: #15803d; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">🏭 Hồ sơ năng lực B2B →</a></div></div></section>
+    <aside class="mkt-detail-sidebar"><section class="mkt-farm-card"><div class="mkt-farm-heading"><span class="mkt-farm-avatar">${icon()}</span><div><h2>${esc(product.supplier)}</h2><p>${detail.isFarmVerified ? `${icon('shield')}Đã xác thực` : 'Nhà cung cấp'}</p></div></div><button type="button" id="detail-farm-toggle" aria-expanded="false">Xem gian hàng →</button><div id="detail-farm-extra" class="mkt-farm-extra" hidden><p>${esc(detail.farmAddress)}</p><a href="index.html?supplierId=${product.supplierId}">Xem sản phẩm của nhà cung cấp</a><div class="mkt-capacity"><a href="../WholesaleBuyer/supplier-capacity.html?id=${product.supplierId}" class="mkt-capacity-link">🏭 Hồ sơ năng lực B2B →</a></div></div></section>
     <section class="mkt-service-card" aria-label="Thông tin mua hàng">${[['truck', 'Vận chuyển', 'Phí và phạm vi giao hàng được xác nhận khi thanh toán.'], ['card', 'Thanh toán', 'Kiểm tra phương thức và tổng tiền tại bước thanh toán.'], ['shield', 'Thông tin minh bạch', 'Xem chứng nhận và truy xuất lô hàng bên dưới.']].map(([name, title, text]) => `<div>${icon(name)}<div><h2>${title}</h2><p>${text}</p></div></div>`).join('')}</section></aside>
     <section class="mkt-detail-content"><div class="mkt-tabs" role="tablist" aria-label="Thông tin chi tiết">${[['information', 'Thông tin sản phẩm'], ['reviews', `Đánh giá (${product.reviewCount})`], ['delivery', 'Chính sách giao hàng']].map(([tab, label]) => `<button type="button" role="tab" id="tab-${tab}" data-detail-tab="${tab}" aria-controls="product-panel">${label}</button>`).join('')}</div><div id="product-panel" role="tabpanel" tabindex="0"></div></section>
     ${similarProducts.length ? `<aside class="mkt-similar"><div class="mkt-similar-heading"><h2>Sản phẩm tương tự</h2><a href="index.html?categoryId=${product.categoryId}">Xem tất cả</a></div>${similarProducts.map(item => `<a class="mkt-similar-item" href="product-detail.html?id=${item.id}">${productImage(item.imageUrl, item.name)}<div><h3>${esc(item.name)}</h3>${price(item)}${rating(item)}</div><span>›</span></a>`).join('')}</aside>` : ''}</div>`;
@@ -139,26 +139,57 @@ function render() {
   });
 }
 // UC-MKT-02 Step 7 / UC-RC-09: an out-of-stock product with a pre-order campaign shows MSG205 and a Pre-order action.
+// A failed campaign request shows a notice with Retry instead of hiding the box (Client §9);
+// 204 (no campaign) still shows nothing.
 async function renderPreOrder() {
   const { product } = detail;
   if (isWholesaleBuyer() || Number(product.availableQuantity) >= 1) return;
+  document.getElementById('detail-preorder')?.remove();
+  const box = document.createElement('section');
+  box.id = 'detail-preorder';
+  box.className = 'mkt-preorder';
   let campaign;
-  try { campaign = await request(`/preorders/products/${product.id}/campaign`); } catch { return; }
+  try {
+    campaign = await request(`/preorders/products/${product.id}/campaign`);
+  } catch (error) {
+    box.classList.add('is-error');
+    box.setAttribute('role', 'alert');
+    const message = document.createElement('p');
+    message.textContent = 'Không tải được thông tin đặt trước của sản phẩm. Vui lòng thử lại.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Thử lại';
+    retry.addEventListener('click', renderPreOrder);
+    box.append(message, retry);
+    document.getElementById('detail-buy')?.after(box);
+    return;
+  }
   if (!campaign || !campaign.campaignId) return;
   const role = Auth.isAuthenticated() ? Auth.getUserRole() : null;
-  const box = document.createElement('section');
-  box.className = 'mkt-preorder';
-  box.style.cssText = 'margin-top:12px; border:1px solid #f1c27d; background:#fff8ec; border-radius:10px; padding:14px;';
   const date = value => value ? value.split('-').reverse().join('/') : '—';
-  const button = 'class="mkt-primary" style="display:flex; width:100%; min-height:44px; margin-top:12px; padding:10px 16px; border-radius:7px; font-size:15px; text-decoration:none;"';
+  const unit = esc(campaign.unit);
+  const quantity = value => Number(value).toLocaleString('vi-VN');
   let action = '';
-  if (campaign.canPreOrder && !role) action = `<a ${button} href="../Guest/login.html">${icon('cart')}Đăng nhập để đặt trước</a>`;
-  else if (campaign.canPreOrder && role === 'RetailCustomer') action = `<a ${button} href="preorder.html?campaignId=${campaign.campaignId}">${icon('cart')}Đặt trước ngay · ${Utils.formatVND(campaign.preOrderPrice)}/${esc(campaign.unit)}</a>`;
-  else if (campaign.canPreOrder) action = '<p class="muted" style="margin:8px 0 0;">Chỉ tài khoản khách hàng bán lẻ được đặt trước.</p>';
-  box.innerHTML = `<strong style="color:#9a5b00;">⏳ ${esc(cleanMessage(campaign.badge))}</strong>
-    <p style="margin:6px 0 0;">Giá đặt trước <strong>${Utils.formatVND(campaign.preOrderPrice)}</strong> / ${esc(campaign.unit)} · Còn nhận ${Number(campaign.remainingQuantity).toLocaleString('vi-VN')} ${esc(campaign.unit)}${campaign.maxPerCustomer != null ? ` · Tối đa ${Number(campaign.maxPerCustomer).toLocaleString('vi-VN')} ${esc(campaign.unit)}/khách` : ''}</p>
-    <p style="margin:4px 0 0;" class="muted">Mùa vụ: ${esc(campaign.seasonName)} · Giao dự kiến ${date(campaign.deliveryFrom)} – ${date(campaign.deliveryTo)}</p>
-    ${campaign.message ? `<p style="margin:8px 0 0; color:#9a3412;">${esc(cleanMessage(campaign.message))}</p>` : ''}${action}`;
+  if (campaign.canPreOrder && !role) {
+    action = `<a class="mkt-primary mkt-preorder-action" href="../Guest/login.html">${icon('cart')}Đăng nhập để đặt trước</a>`;
+  } else if (campaign.canPreOrder && role === 'RetailCustomer') {
+    action = `<a class="mkt-primary mkt-preorder-action" href="preorder.html?campaignId=${campaign.campaignId}">`
+      + `${icon('cart')}Đặt trước ngay · ${Utils.formatVND(campaign.preOrderPrice)}/${unit}</a>`;
+  } else if (campaign.canPreOrder) {
+    action = '<p class="muted mkt-preorder-note">Chỉ tài khoản khách hàng bán lẻ được đặt trước.</p>';
+  }
+  const limit = campaign.maxPerCustomer != null
+    ? ` · Tối đa ${quantity(campaign.maxPerCustomer)} ${unit}/khách`
+    : '';
+  const message = campaign.message
+    ? `<p class="mkt-preorder-message">${esc(cleanMessage(campaign.message))}</p>`
+    : '';
+  box.innerHTML = `<strong class="mkt-preorder-badge">⏳ ${esc(cleanMessage(campaign.badge))}</strong>
+    <p class="mkt-preorder-price">Giá đặt trước <strong>${Utils.formatVND(campaign.preOrderPrice)}</strong> / ${unit}`
+    + ` · Còn nhận ${quantity(campaign.remainingQuantity)} ${unit}${limit}</p>
+    <p class="muted mkt-preorder-season">Mùa vụ: ${esc(campaign.seasonName)}`
+    + ` · Giao dự kiến ${date(campaign.deliveryFrom)} – ${date(campaign.deliveryTo)}</p>
+    ${message}${action}`;
   document.getElementById('detail-buy')?.after(box);
 }
 async function load() {
@@ -169,7 +200,7 @@ async function load() {
     renderPreOrder();
   } catch (error) {
     container.innerHTML = `<div class="mkt-state" role="alert"><h1>Sản phẩm không khả dụng</h1><p>${esc(error.message)}</p><a href="index.html">Quay lại danh sách</a><button id="detail-retry" type="button">Thử lại</button></div>`;
-    document.getElementById('detail-retry').onclick = load;
+    document.getElementById('detail-retry').addEventListener('click', load);
   }
 }
 load();

@@ -1,5 +1,6 @@
 using AgriSustain.Application.DTOs.Marketplace;
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services.PreOrders;
 using AgriSustain.Domain.Entities;
 using AgriSustain.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -7,9 +8,11 @@ using static AgriSustain.Application.DTOs.Marketplace.MarketplaceFiltersResponse
 
 namespace AgriSustain.Infrastructure.Repositories;
 
-public sealed class MarketplaceRepository(AgriSustainContext context) : IMarketplaceRepository
+public sealed class MarketplaceRepository(AgriSustainContext context, TimeProvider clock)
+    : IMarketplaceRepository
 {
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+    /// <summary>Business date in Vietnam, the same rule the pre-order box uses.</summary>
+    private DateOnly Today => PreOrderRules.VietnamToday(clock.GetUtcNow());
 
     public async Task<MarketplacePageResponse> BrowseAsync(
         BrowseMarketplaceRequest request, CancellationToken cancellationToken)
@@ -92,7 +95,7 @@ public sealed class MarketplaceRepository(AgriSustainContext context) : IMarketp
     }
 
     public async Task<MarketplaceFiltersResponse> GetFiltersAsync(
-        CancellationToken cancellationToken, long? categoryId = null, long? supplierId = null)
+        long? categoryId, long? supplierId, CancellationToken cancellationToken)
     {
         var products = PublicProducts();
         var categories = await products.GroupBy(product => new

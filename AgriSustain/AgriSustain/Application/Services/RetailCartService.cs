@@ -10,16 +10,38 @@ public sealed class RetailCartService(
     IUnitOfWork unitOfWork,
     CartPricingService pricing,
     TimeProvider clock
-)
+) : IRetailCartService
 {
+    /// <summary>
+    /// GET api/cart (cart badge): the cart as it would look after the refresh in step 2,
+    /// worked out on the loaded copy only, so nothing is saved (coding standard §12).
+    /// </summary>
     public async Task<CartResponse> GetCartAsync(long userId, CancellationToken cancellationToken)
     {
+        var cart = await repository.GetOwnedAsync(userId, cancellationToken);
+        var messages = pricing.Availability.ReconcileAvailability(cart);
+        return pricing.Calculate(cart, messages);
+    }
+
+    /// <summary>
+    /// POST api/cart/refresh, sent when the customer opens the cart (UC-RC-01 step 2):
+    /// refreshes current prices and saleable stock, caps quantities (AF6), deselects
+    /// unavailable lines (AF8) and saves the result, as the postcondition requires.
+    /// </summary>
+    public async Task<CartResponse> RefreshCartAsync(
+        long userId,
+        CancellationToken cancellationToken
+    )
+    {
         await unitOfWork.BeginAsync(cancellationToken);
-        var cart = await repository.LoadOwnedCartAsync(userId, cancellationToken);
+        var cart = await repository.GetOwnedAsync(userId, cancellationToken);
         var messages = pricing.Availability.ReconcileAvailability(cart);
         if (messages.Count > 0 && cart is not null)
+        {
             cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+        }
+
+        await unitOfWork.CommitAsync(cancellationToken);
         return pricing.Calculate(cart, messages);
     }
 
@@ -45,7 +67,7 @@ public sealed class RetailCartService(
         }
 
         await unitOfWork.BeginAsync(cancellationToken);
-        var batch = await repository.LoadSaleContextAsync(
+        var batch = await repository.GetOfferAsync(
             request.ProductId,
             request.HarvestBatchId,
             cancellationToken
@@ -63,7 +85,7 @@ public sealed class RetailCartService(
             return Fail("VALIDATION", CartMessages.InvalidQuantity(batch.Product.Unit));
         }
 
-        var cart = await repository.LoadOwnedCartAsync(userId, cancellationToken);
+        var cart = await repository.GetOwnedAsync(userId, cancellationToken);
         if (cart is null)
         {
             cart = new Cart { UserId = userId, UpdatedAt = clock.GetUtcNow().UtcDateTime };
@@ -71,9 +93,9 @@ public sealed class RetailCartService(
         }
 
         var item = cart.FindLine(request.ProductId, request.HarvestBatchId);
-        if (item is null && cart.CartItems.Count >= 100)
+        if (item is null && cart.CartItems.Count >= Cart.MaxLines)
         {
-            return Fail("VALIDATION", CartMessages.LineLimit);
+            return Fail("VALIDATION", CartMessages.TooManyLines);
         }
 
         decimal desired = (item?.Quantity ?? 0) + request.Quantity;
@@ -96,7 +118,7 @@ public sealed class RetailCartService(
 
         item.ChangeQuantity(quantity);
         cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
         return FeatureResult<CartResponse>.Ok(
             pricing.Calculate(
                 cart,
@@ -121,7 +143,7 @@ public sealed class RetailCartService(
         CancellationToken cancellationToken
     )
     {
-        // Catalog quick-add chooses one actual batch; it never merges different batches into one line.
+        // Catalog quick-add chooses one actual batch; it never merges batches into one line.
         var batch = (await repository.GetOffersAsync(request.ProductId, cancellationToken))
             .Where(x => pricing.Availability.ValidateLine(x.Product, x))
             .OrderBy(x => !x.ExpirationDate.HasValue)
@@ -148,7 +170,7 @@ public sealed class RetailCartService(
     )
     {
         await unitOfWork.BeginAsync(cancellationToken);
-        var cart = await repository.LoadOwnedCartAsync(userId, cancellationToken);
+        var cart = await repository.GetOwnedAsync(userId, cancellationToken);
         var item = cart?.CartItems.SingleOrDefault(x => x.CartItemId == id);
         if (cart is null || item is null)
         {
@@ -214,7 +236,7 @@ public sealed class RetailCartService(
         }
 
         cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
         return FeatureResult<CartResponse>.Ok(pricing.Calculate(cart, messages));
     }
 
@@ -225,13 +247,14 @@ public sealed class RetailCartService(
         CancellationToken cancellationToken
     )
     {
-        if (request.ItemIds is not { Length: > 0 and <= 100 } || request.ItemIds.Any(id => id <= 0))
+        if (request.ItemIds is not { Length: > 0 and <= Cart.MaxLines }
+            || request.ItemIds.Any(id => id <= 0))
         {
-            return Fail("VALIDATION", "Chọn 1–100 dòng sản phẩm hợp lệ.");
+            return Fail("VALIDATION", CartMessages.InvalidSelection);
         }
 
         await unitOfWork.BeginAsync(cancellationToken);
-        var cart = await repository.LoadOwnedCartAsync(userId, cancellationToken);
+        var cart = await repository.GetOwnedAsync(userId, cancellationToken);
         var ids = request.ItemIds.Distinct().ToHashSet();
         if (cart is null || ids.Any(id => !cart.CartItems.Any(x => x.CartItemId == id)))
         {
@@ -259,7 +282,7 @@ public sealed class RetailCartService(
             ? new List<string> { CartMessages.Removed(ids.Count) }
             : pricing.Availability.ReconcileAvailability(cart).ToList();
         cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
         return FeatureResult<CartResponse>.Ok(pricing.Calculate(cart, selectionMessages));
     }
 
@@ -275,12 +298,14 @@ public sealed class RetailCartService(
         }
 
         await unitOfWork.BeginAsync(cancellationToken);
-        var cart = await repository.LoadOwnedCartAsync(userId, cancellationToken);
+        var cart = await repository.GetOwnedAsync(userId, cancellationToken);
         var messages = pricing
             .Availability.ReconcileAvailability(cart, selectedOnly: true)
             .ToList();
         bool changed = messages.Count > 0;
 
+        // AF6, AF8, AF9: anything detected here keeps the customer in the cart to review it
+        // and click Proceed to Checkout again.
         var result = pricing.Calculate(cart);
         if (!pricing.Availability.CompareSelection(reviewToken, result.ReviewToken) && !changed)
         {
@@ -298,7 +323,7 @@ public sealed class RetailCartService(
             cart.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         }
 
-        await repository.SaveCartAsync(cart, unitOfWork, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
         return FeatureResult<CartResponse>.Ok(
             pricing.Calculate(cart, messages, !changed && result.SelectedCount > 0)
         );
@@ -307,14 +332,18 @@ public sealed class RetailCartService(
     public Task<FeatureResult<CartResponse>> SelectItemsAsync(
         long userId,
         CartSelectionRequest input,
-        CancellationToken ct
-    ) => SetSelectionAsync(userId, input, false, ct);
+        CancellationToken cancellationToken
+    ) => SetSelectionAsync(userId, input, false, cancellationToken);
 
     public Task<FeatureResult<CartResponse>> RemoveItemsAsync(
         long userId,
         long[] ids,
-        CancellationToken ct
-    ) => SetSelectionAsync(userId, new CartSelectionRequest(ids, false), true, ct);
+        CancellationToken cancellationToken
+    ) => SetSelectionAsync(
+        userId,
+        new CartSelectionRequest(ids, false),
+        true,
+        cancellationToken);
 
     private static FeatureResult<CartResponse> Fail(string code, string message) =>
         FeatureResult<CartResponse>.Fail(code, message);

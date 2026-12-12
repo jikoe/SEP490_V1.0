@@ -274,6 +274,26 @@ public sealed class ShoppingCartTests
         Assert.Equal(0, res.SelectedCount);
     }
 
+    [Fact, Trait("CaseId", "UT-RC-01-R4-001")]
+    public async Task GetCart_UnavailableLine_ShowsDeselectedButSavesNothing()
+    {
+        var f = new CommerceFixture();
+        f.AddCartLine(); f.Batch.AvailableQuantity = 0;
+        var res = await f.RetailCartService.GetCartAsync(102, default);
+        Assert.False(Assert.Single(res.Items).IsSelected);
+        Assert.Equal(0, f.Work.Begins); Assert.Equal(0, f.Work.Commits);
+    }
+
+    [Fact, Trait("CaseId", "UT-RC-01-R4-002")]
+    public async Task RefreshCart_UnavailableLine_DeselectsAndSaves()
+    {
+        var f = new CommerceFixture();
+        var line = f.AddCartLine(); f.Batch.AvailableQuantity = 0;
+        var res = await f.RetailCartService.RefreshCartAsync(102, default);
+        Assert.False(Assert.Single(res.Items).IsSelected); Assert.False(line.IsSelected);
+        Assert.Equal(1, f.Work.Commits);
+    }
+
     [Fact, Trait("CaseId", "UT-RC-01-R3-002")]
     public async Task Add_QuickAddWithoutBatchId_SelectsEarliestExpiringAvailableBatch()
     {

@@ -284,7 +284,7 @@ public sealed partial class OrderFulfillmentService(
         SettleCancelRequest(order, now);
 
         string historyReason = request.Reason is null
-            ? action
+            ? FulfillmentRules.HistoryReason(action)!
             : request.Reason
                 + (
                     string.IsNullOrWhiteSpace(request.Explanation) ? "" : ": " + request.Explanation
@@ -561,6 +561,25 @@ public sealed partial class OrderFulfillmentService(
         string title,
         string content,
         DateTime now
+    ) => QueueNotice(order, order.FarmerProfile.UserId, "FarmerOrderUpdate", key, title, content, now);
+
+    /// <summary>One in-system notice (sent) and one e-mail (queued) to the retail customer, keyed so each is sent once.</summary>
+    private void QueueCustomerNotice(
+        SellerOrder order,
+        string key,
+        string title,
+        string content,
+        DateTime now
+    ) => QueueNotice(order, order.Order.BuyerUserId, "Order", key, title, content, now);
+
+    private void QueueNotice(
+        SellerOrder order,
+        long userId,
+        string notificationType,
+        string key,
+        string title,
+        string content,
+        DateTime now
     )
     {
         foreach (var channel in new[] { "InApp", "Email" })
@@ -568,10 +587,10 @@ public sealed partial class OrderFulfillmentService(
             repository.SaveNotificationsAsync(
                 new Notification
                 {
-                    UserId = order.FarmerProfile.UserId,
+                    UserId = userId,
                     Title = channel == "Email" ? $"[AgriSustain] {title}" : title,
                     Content = content,
-                    NotificationType = "FarmerOrderUpdate",
+                    NotificationType = notificationType,
                     DeliveryChannel = channel,
                     DeliveryStatus = channel == "InApp" ? "Sent" : "Pending",
                     SentAt = now,
@@ -657,7 +676,7 @@ public sealed partial class OrderFulfillmentService(
             order.SellerOrderCode,
             order.Order.OrderCode,
             order.Order.RecipientNameSnapshot,
-            order.Order.RecipientPhoneSnapshot,
+            FulfillmentRules.MaskPhone(order.Order.RecipientPhoneSnapshot),
             order.Order.ShippingAddress,
             order.Order.OrderDate,
             order.Order.OrderNotes,
