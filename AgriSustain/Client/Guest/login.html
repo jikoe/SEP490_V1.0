@@ -34,6 +34,7 @@
       <h1>Đăng nhập</h1>
       <p class="login-subtitle">Chào mừng bạn đến với Nông Sản Việt</p>
 
+      <div id="login-success-notice" class="notice" style="display:none;" role="status"></div>
       <div id="login-error-notice" class="notice error" style="display:none;" role="alert"></div>
 
       <form class="login-form" onsubmit="submitLogin(event)">
@@ -120,6 +121,24 @@
       if (Auth.isAuthenticated()) {
         const role = Auth.getUserRole();
         window.location.href = destinationFor(role);
+        return;
+      }
+
+      const params = new URLSearchParams(location.search);
+      if (params.get('loggedOut') === '1') {
+        const successNotice = document.getElementById('login-success-notice');
+        const msg = (window.Messages?.common?.logoutSuccess) || 'Đăng xuất thành công.';
+        if (successNotice) {
+          successNotice.textContent = msg;
+          successNotice.style.display = 'block';
+        }
+        if (typeof Utils !== 'undefined' && typeof Utils.showToast === 'function') {
+          Utils.showToast(msg, 'success');
+        }
+        params.delete('loggedOut');
+        const cleanQuery = params.toString();
+        const cleanUrl = `${location.pathname}${cleanQuery ? '?' + cleanQuery : ''}${location.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
       }
     });
 
@@ -139,8 +158,13 @@
       const identifier = document.getElementById('login-identifier').value.trim();
       const password = document.getElementById('login-password').value;
       const notice = document.getElementById('login-error-notice');
+      const successNotice = document.getElementById('login-success-notice');
       const submitBtn = document.getElementById('btn-submit');
 
+      if (successNotice) {
+        successNotice.style.display = 'none';
+        successNotice.textContent = '';
+      }
       notice.style.display = 'none';
       notice.textContent = '';
       submitBtn.disabled = true;

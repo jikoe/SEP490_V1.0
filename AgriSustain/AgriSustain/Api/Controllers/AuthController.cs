@@ -18,7 +18,7 @@ public sealed class AuthController : ControllerBase
     private readonly IAuthService _authService;
     private readonly IAuthenticationService _registrationService;
     private readonly IPasswordResetService _passwordResetService;
-    private readonly RevokedTokenStore _revokedTokenStore;
+    private readonly IRevokedTokenStore _revokedTokenStore;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly string? _supportEmail;
 
@@ -26,7 +26,7 @@ public sealed class AuthController : ControllerBase
         IAuthService authService,
         IAuthenticationService registrationService,
         IPasswordResetService passwordResetService,
-        RevokedTokenStore revokedTokenStore,
+        IRevokedTokenStore revokedTokenStore,
         IRefreshTokenService refreshTokenService,
         AccountNotificationSettings? notificationSettings = null)
     {

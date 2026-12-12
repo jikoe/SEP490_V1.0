@@ -6,7 +6,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AgriSustain.Api.Auth;
 
-public sealed class RevokedTokenStore
+public interface IRevokedTokenStore
+{
+    bool IsRevoked(string tokenId);
+
+    Task<bool> IsRevokedAsync(string tokenId, CancellationToken cancellationToken = default);
+
+    Task RevokeAsync(string tokenId, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
+
+    void Revoke(string tokenId, DateTimeOffset expiresAt);
+}
+
+public sealed class RevokedTokenStore : IRevokedTokenStore
 {
     private readonly IMemoryCache _cache;
     private readonly IServiceScopeFactory _scopeFactory;

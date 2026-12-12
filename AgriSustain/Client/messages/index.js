@@ -24,6 +24,7 @@ const CommonMessages = {
   retailOnlyCart: 'Chỉ tài khoản khách mua lẻ mới có giỏ hàng.',
   retailOnlyAddToCart: 'Chỉ tài khoản khách lẻ có thể thêm sản phẩm vào giỏ hàng.',
   loginFailedFallback: 'Đăng nhập không thành công. Vui lòng kiểm tra lại tài khoản và mật khẩu.',
+  logoutSuccess: 'Đăng xuất thành công.',
   registerSuccess: 'Đăng ký thành công. Vui lòng đăng nhập để tiếp tục.',
   registerFailed: 'Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.',
   resetPasswordSuccess: 'Đặt lại mật khẩu thành công. Vui lòng dùng mật khẩu mới cho các lần đăng nhập sau.',

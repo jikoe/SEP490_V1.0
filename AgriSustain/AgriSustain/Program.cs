@@ -41,6 +41,7 @@ builder.Configuration.AddJsonFile("appsettings.Checkout.json", optional: false)
     .AddEnvironmentVariables().AddCommandLine(args);
 builder.Services.AddThreeUseCases(builder.Configuration);
 builder.Services.AddSingleton<RevokedTokenStore>();
+builder.Services.AddSingleton<IRevokedTokenStore>(sp => sp.GetRequiredService<RevokedTokenStore>());
 
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter()));
@@ -317,7 +318,7 @@ builder.Services.AddAuthentication(options =>
 
             var tokenId = context.SecurityToken.Id;
             if (!string.IsNullOrEmpty(tokenId)
-                && await services.GetRequiredService<RevokedTokenStore>().IsRevokedAsync(tokenId, context.HttpContext.RequestAborted))
+                && await services.GetRequiredService<IRevokedTokenStore>().IsRevokedAsync(tokenId, context.HttpContext.RequestAborted))
             {
                 context.Fail("This session has been terminated.");
                 return;

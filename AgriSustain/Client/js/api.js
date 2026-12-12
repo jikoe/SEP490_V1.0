@@ -184,7 +184,66 @@ const API = {
     return res;
   },
 
-  async logout() {
+  _confirmLogout() {
+    return new Promise((resolve) => {
+      const existing = document.getElementById('agrisustain-logout-confirm-overlay');
+      if (existing) existing.remove();
+
+      const overlay = document.createElement('div');
+      overlay.id = 'agrisustain-logout-confirm-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-labelledby', 'agrisustain-logout-confirm-title');
+      overlay.style.cssText = [
+        'position:fixed', 'inset:0', 'z-index:9999',
+        'background:rgba(23,45,37,0.45)', 'backdrop-filter:blur(2px)',
+        'display:flex', 'align-items:center', 'justify-content:center', 'padding:16px'
+      ].join(';');
+
+      overlay.innerHTML = `
+        <div style="background:#fff;border:1px solid #dce5da;border-radius:12px;padding:24px;width:420px;max-width:100%;box-shadow:0 24px 60px rgba(19,44,57,0.28);color:#203628;font-family:inherit;">
+          <h3 id="agrisustain-logout-confirm-title" style="margin:0 0 10px;font-size:18px;font-weight:700;color:#173524;">Xác nhận đăng xuất</h3>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#4a6353;">Bạn có chắc chắn muốn đăng xuất khỏi hệ thống? Phiên đăng nhập hiện tại sẽ kết thúc.</p>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" id="agrisustain-logout-cancel-btn" style="padding:9px 16px;border-radius:8px;border:1px solid #c9d8c7;background:#fff;color:#2b4736;font-size:14px;font-weight:600;cursor:pointer;">Quay lại hệ thống</button>
+            <button type="button" id="agrisustain-logout-confirm-btn" style="padding:9px 16px;border-radius:8px;border:0;background:#b91c1c;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">Đăng xuất</button>
+          </div>
+        </div>
+      `;
+
+      const close = (confirmed) => {
+        document.removeEventListener('keydown', onKeyDown);
+        overlay.remove();
+        resolve(confirmed);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') close(false);
+      };
+
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) close(false);
+      });
+
+      document.body.appendChild(overlay);
+      document.addEventListener('keydown', onKeyDown);
+
+      const cancelBtn = overlay.querySelector('#agrisustain-logout-cancel-btn');
+      const confirmBtn = overlay.querySelector('#agrisustain-logout-confirm-btn');
+      cancelBtn.addEventListener('click', () => close(false));
+      confirmBtn.addEventListener('click', () => close(true));
+      cancelBtn.focus();
+    });
+  },
+
+  async logout(options = {}) {
+    if (!options?.skipConfirm && typeof document !== 'undefined' && document.body) {
+      const confirmed = await this._confirmLogout();
+      if (!confirmed) {
+        return { success: false, cancelled: true };
+      }
+    }
+
     try {
       const refreshToken = Auth.getRefreshToken();
       await this.request('/auth/logout', {
@@ -194,7 +253,7 @@ const API = {
       });
     } finally {
       Auth.clearAuth();
-      window.location.href = `${Utils.getRootPath()}Guest/login.html`;
+      window.location.href = `${Utils.getRootPath()}Guest/login.html?loggedOut=1`;
     }
   },
 
