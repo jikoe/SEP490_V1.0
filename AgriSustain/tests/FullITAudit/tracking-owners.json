@@ -1,0 +1,332 @@
+{
+  "UC-ADM-03": {
+    "author": "Huy",
+    "name": "Manage User Account Status",
+    "trackingRow": 2,
+    "inCharge": null
+  },
+  "UC-ADM-05": {
+    "author": "Huy",
+    "name": "Manage Product Categories",
+    "trackingRow": 3,
+    "inCharge": null
+  },
+  "UC-AUTH-01": {
+    "author": "Dự",
+    "name": "Register RetailCustomer  or Farmer Account",
+    "trackingRow": 4,
+    "inCharge": null
+  },
+  "UC-AUTH-03": {
+    "author": "Dự",
+    "name": "Manage Bank Account (payout / default refund account, bank lookup, e-mail OTP)",
+    "trackingRow": 19,
+    "inCharge": null
+  },
+  "UC-AUTH-04": {
+    "author": "Tú",
+    "name": "Log In",
+    "trackingRow": 6,
+    "inCharge": null
+  },
+  "UC-AUTH-05": {
+    "author": "Tú",
+    "name": "Log Out",
+    "trackingRow": 7,
+    "inCharge": null
+  },
+  "UC-AUTH-06": {
+    "author": "Thương",
+    "name": "Change Password",
+    "trackingRow": 8,
+    "inCharge": null
+  },
+  "UC-MKT-02": {
+    "author": "Thương",
+    "name": "View Product Detail",
+    "trackingRow": 9,
+    "inCharge": null
+  },
+  "UC-CM-01": {
+    "author": "Tú",
+    "name": "Moderate Product Listing",
+    "trackingRow": 10,
+    "inCharge": null
+  },
+  "UC-FAR-03": {
+    "author": "Lò Mạnh Xum",
+    "name": "Manage Product Listing",
+    "trackingRow": 11,
+    "inCharge": null
+  },
+  "UC-FAR-06": {
+    "author": "Lò Mạnh Xum",
+    "name": "Process Order",
+    "trackingRow": 12,
+    "inCharge": null
+  },
+  "UC-FIN-09": {
+    "author": "Lò Mạnh Xum",
+    "name": "Process Rejected-Order Refund",
+    "trackingRow": 13,
+    "inCharge": null
+  },
+  "UC-MKT-01": {
+    "author": "Thương",
+    "name": "Browse Marketplace",
+    "trackingRow": 14,
+    "inCharge": null
+  },
+  "UC-RC-01": {
+    "author": "Lò Mạnh Xum",
+    "name": "Manage Shopping Cart",
+    "trackingRow": 15,
+    "inCharge": null
+  },
+  "UC-RC-02": {
+    "author": "Huy",
+    "name": "Checkout and Place Retail Order",
+    "trackingRow": 16,
+    "inCharge": null
+  },
+  "UC-RC-04": {
+    "author": "Dự",
+    "name": "Track Retail Order",
+    "trackingRow": 17,
+    "inCharge": null
+  },
+  "UC-AUTH-02": {
+    "author": "Dự",
+    "name": "Register WholesaleBuyer Account",
+    "trackingRow": 18,
+    "inCharge": null
+  },
+  "UC-AUTH-07": {
+    "author": "Huy",
+    "name": "Reset Password",
+    "trackingRow": 20,
+    "inCharge": null
+  },
+  "UC-AUTH-08": {
+    "author": "Huy",
+    "name": "Verify Email OTP",
+    "trackingRow": 21,
+    "inCharge": null
+  },
+  "UC-CM-02": {
+    "author": "Dự",
+    "name": "Moderate Product Review",
+    "trackingRow": 22,
+    "inCharge": null
+  },
+  "UC-CS-01": {
+    "author": "Huy",
+    "name": "Resolve Complaint",
+    "trackingRow": 23,
+    "inCharge": null
+  },
+  "UC-FAR-01": {
+    "author": "Lò Mạnh Xum",
+    "name": "Manage Crop Seasons",
+    "trackingRow": 24,
+    "inCharge": null
+  },
+  "UC-FAR-02": {
+    "author": "Lò Mạnh Xum",
+    "name": "Record E-Farming Logs",
+    "trackingRow": 25,
+    "inCharge": null
+  },
+  "UC-FAR-04": {
+    "author": "Lò Mạnh Xum",
+    "name": "Manage Traceability Batches",
+    "trackingRow": 26,
+    "inCharge": null
+  },
+  "UC-FAR-07": {
+    "author": "Dự",
+    "name": "Submit Certificate Dossier",
+    "trackingRow": 27,
+    "inCharge": null
+  },
+  "UC-FAR-10": {
+    "author": "Lò Mạnh Xum",
+    "name": "Respond to Order Complaint",
+    "trackingRow": 28,
+    "inCharge": null
+  },
+  "UC-FIN-01": {
+    "author": "Thương",
+    "name": "View Finance Dashboard",
+    "trackingRow": 29,
+    "inCharge": null
+  },
+  "UC-FIN-02": {
+    "author": "Thương",
+    "name": "Reconcile Payment Transactions",
+    "trackingRow": 30,
+    "inCharge": null
+  },
+  "UC-FIN-03": {
+    "author": "Huy",
+    "name": "Process Refund",
+    "trackingRow": 31,
+    "inCharge": null
+  },
+  "UC-FIN-07": {
+    "author": "Tú",
+    "name": "Generate Financial Report",
+    "trackingRow": 32,
+    "inCharge": null
+  },
+  "UC-FIN-08": {
+    "author": "Dự",
+    "name": "Provide Refund Account",
+    "trackingRow": 33,
+    "inCharge": null
+  },
+  "UC-PS-01": {
+    "author": "Huy",
+    "name": "Manage Platform Vouchers",
+    "trackingRow": 34,
+    "inCharge": null
+  },
+  "UC-RC-03": {
+    "author": "Tú",
+    "name": "Pay Retail Order",
+    "trackingRow": 35,
+    "inCharge": null
+  },
+  "UC-RC-05": {
+    "author": "Thương",
+    "name": "Submit Product Review",
+    "trackingRow": 36,
+    "inCharge": null
+  },
+  "UC-RC-06": {
+    "author": "Thương",
+    "name": "Submit Order Complaint",
+    "trackingRow": 37,
+    "inCharge": null
+  },
+  "UC-RC-07": {
+    "author": "Thương",
+    "name": "Respond to Complaint Information Request",
+    "trackingRow": 38,
+    "inCharge": null
+  },
+  "UC-TRC-01": {
+    "author": "Dự",
+    "name": "View Product Traceability",
+    "trackingRow": 39,
+    "inCharge": null
+  },
+  "UC-VO-01": {
+    "author": "Tú",
+    "name": "Review KYC Application",
+    "trackingRow": 40,
+    "inCharge": null
+  },
+  "UC-ADM-01": {
+    "author": "Huy",
+    "name": "View Platform Dashboard and Pending Work",
+    "trackingRow": 41,
+    "inCharge": null
+  },
+  "UC-ADM-09": {
+    "author": "Huy",
+    "name": "Manage Subscription Tiers",
+    "trackingRow": 42,
+    "inCharge": null
+  },
+  "UC-FAR-08": {
+    "author": "Lò Mạnh Xum",
+    "name": "Manage Offtake Contract",
+    "trackingRow": 43,
+    "inCharge": null
+  },
+  "UC-FAR-09": {
+    "author": "Lò Mạnh Xum",
+    "name": "View Revenue Dashboard",
+    "trackingRow": 44,
+    "inCharge": null
+  },
+  "UC-FIN-04": {
+    "author": "Lò Mạnh Xum",
+    "name": "Manage Farmer Payout",
+    "trackingRow": 45,
+    "inCharge": null
+  },
+  "UC-CS-02": {
+    "author": "Lò Mạnh Xum",
+    "name": "Resolve Offtake Delivery Dispute",
+    "trackingRow": 46,
+    "inCharge": null
+  },
+  "UC-FIN-05": {
+    "author": "Huy",
+    "name": "Manage Platform Fees",
+    "trackingRow": 47,
+    "inCharge": null
+  },
+  "UC-FIN-06": {
+    "author": "Dự",
+    "name": "Track B2B Contract Payments",
+    "trackingRow": 48,
+    "inCharge": null
+  },
+  "UC-FIN-10": {
+    "author": "Thương",
+    "name": "Process Offtake Deposit Refund",
+    "trackingRow": 49,
+    "inCharge": null
+  },
+  "UC-WB-01": {
+    "author": "Dự",
+    "name": "Search Suppliers",
+    "trackingRow": 50,
+    "inCharge": null
+  },
+  "UC-WB-02": {
+    "author": "Tú",
+    "name": "View Supplier Capacity Profile",
+    "trackingRow": 51,
+    "inCharge": null
+  },
+  "UC-WB-03": {
+    "author": "Tú",
+    "name": "Create Wholesale Order",
+    "trackingRow": 52,
+    "inCharge": null
+  },
+  "UC-WB-05": {
+    "author": "Thương",
+    "name": "Create Offtake Contract Proposal",
+    "trackingRow": 53,
+    "inCharge": null
+  },
+  "UC-WB-07": {
+    "author": "Thương",
+    "name": "Track Offtake Contract Fulfillment",
+    "trackingRow": 54,
+    "inCharge": null
+  },
+  "UC-WB-08": {
+    "author": "Dự",
+    "name": "Manage Buyer Subscription",
+    "trackingRow": 55,
+    "inCharge": null
+  },
+  "UC-FAR-05": {
+    "author": "Dự",
+    "name": "Manage Pre-Order Campaign",
+    "trackingRow": 56,
+    "inCharge": null
+  },
+  "UC-RC-09": {
+    "author": "Dự",
+    "name": "Place and Manage Pre-Order",
+    "trackingRow": 57,
+    "inCharge": null
+  }
+}

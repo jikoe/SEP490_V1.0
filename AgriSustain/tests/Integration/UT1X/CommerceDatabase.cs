@@ -106,6 +106,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     private bool created;
     public readonly TestClock Clock = new();
     public readonly FailNextSave Failure = new();
+    public readonly PendingSqlProbe PendingProbe = new();
     public readonly TestErrorLog Errors = new();
     public readonly CommerceNotificationGateway NotificationGateway = new();
     private readonly string filesRoot = Path.Combine(AppContext.BaseDirectory, Prefix + Guid.NewGuid().ToString("N"));
@@ -113,7 +114,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
     public WebApplication Host = null!;
     public HttpClient Client = null!;
     public DbContextOptions<AgriSustainContext> Options => new DbContextOptionsBuilder<AgriSustainContext>()
-        .UseSqlServer(Connection, sql => sql.CommandTimeout(30)).AddInterceptors(Failure).Options;
+        .UseSqlServer(Connection, sql => sql.CommandTimeout(30)).AddInterceptors(Failure, PendingProbe).Options;
     public AgriSustainContext Open() => new(Options);
 
     public static async Task<CommerceDatabase> Create(IDictionary<string, string?>? settings = null,
@@ -327,7 +328,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton(Failure);
         builder.Services.AddDbContext<AgriSustainContext>(options => options.UseSqlServer(Connection)
-            .AddInterceptors(Failure));
+            .AddInterceptors(Failure, PendingProbe));
         builder.Services.AddScoped<IFileStorageService, FileStorageService>();
         builder.Services.AddScoped<AgriSustain.Infrastructure.Payments.BankTransferReconciler>();
         if (financeGateway != null)

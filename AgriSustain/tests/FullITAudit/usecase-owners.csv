@@ -1,0 +1,43 @@
+﻿Use case,Function,Author in Tracking,WBS row,Scope review,Missing source reference,No reproducible mapping,Mapped test fails,Pending in workbook
+UC-FAR-05,Manage Pre-Order Campaign,Dự,56,0,0,8,0,0
+UC-FIN-06,Track B2B Contract Payments,Dự,48,0,0,0,1,0
+UC-RC-09,Place and Manage Pre-Order,Dự,57,0,0,5,0,0
+UC-ADM-01,View Platform Dashboard and Pending Work,Huy,41,0,3,0,0,0
+UC-ADM-03,Manage User Account Status,Huy,2,6,1,0,0,0
+UC-ADM-05,Manage Product Categories,Huy,3,7,3,0,0,0
+UC-ADM-09,Manage Subscription Tiers,Huy,42,0,3,0,0,0
+UC-AUTH-07,Reset Password,Huy,20,0,2,0,0,0
+UC-AUTH-08,Verify Email OTP,Huy,21,2,0,0,0,0
+UC-CS-01,Resolve Complaint,Huy,23,2,0,0,0,0
+UC-FIN-03,Process Refund,Huy,31,2,0,0,0,0
+UC-FIN-05,Manage Platform Fees,Huy,47,0,3,0,0,0
+UC-PS-01,Manage Platform Vouchers,Huy,34,0,2,0,0,0
+UC-RC-02,Checkout and Place Retail Order,Huy,16,16,1,0,0,0
+UC-FAR-01,Manage Crop Seasons,Lò Mạnh Xum,24,5,0,0,0,0
+UC-FAR-02,Record E-Farming Logs,Lò Mạnh Xum,25,12,0,0,0,0
+UC-FAR-03,Manage Product Listing,Lò Mạnh Xum,11,0,4,0,0,0
+UC-FAR-04,Manage Traceability Batches,Lò Mạnh Xum,26,6,0,0,0,0
+UC-FAR-06,Process Order,Lò Mạnh Xum,12,0,6,0,0,0
+UC-FAR-09,View Revenue Dashboard,Lò Mạnh Xum,44,0,0,27,0,0
+UC-FAR-10,Respond to Order Complaint,Lò Mạnh Xum,28,12,0,0,0,0
+UC-FIN-04,Manage Farmer Payout,Lò Mạnh Xum,45,0,0,29,0,0
+UC-RC-01,Manage Shopping Cart,Lò Mạnh Xum,15,0,4,0,0,0
+UC-AUTH-06,Change Password,Thương,8,0,12,0,0,0
+UC-FIN-01,View Finance Dashboard,Thương,29,0,8,0,0,0
+UC-FIN-02,Reconcile Payment Transactions,Thương,30,0,3,0,0,0
+UC-FIN-10,Process Offtake Deposit Refund,Thương,49,0,0,0,0,2
+UC-MKT-01,Browse Marketplace,Thương,14,0,20,0,0,0
+UC-MKT-02,View Product Detail,Thương,9,0,18,0,0,0
+UC-RC-05,Submit Product Review,Thương,36,0,8,0,0,0
+UC-RC-06,Submit Order Complaint,Thương,37,0,6,0,0,0
+UC-RC-07,Respond to Complaint Information Request,Thương,38,0,7,0,0,0
+UC-WB-05,Create Offtake Contract Proposal,Thương,53,0,0,0,0,2
+UC-WB-07,Track Offtake Contract Fulfillment,Thương,54,0,0,0,0,1
+UC-AUTH-04,Log In,Tú,6,0,0,8,0,0
+UC-AUTH-05,Log Out,Tú,7,0,0,8,0,0
+UC-CM-01,Moderate Product Listing,Tú,10,0,0,12,0,0
+UC-FIN-07,Generate Financial Report,Tú,32,0,0,8,0,0
+UC-RC-03,Pay Retail Order,Tú,35,0,0,8,0,0
+UC-VO-01,Review KYC Application,Tú,40,0,0,8,0,0
+UC-WB-02,View Supplier Capacity Profile,Tú,51,0,0,8,0,0
+UC-WB-03,Create Wholesale Order,Tú,52,0,0,8,0,0

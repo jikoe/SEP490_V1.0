@@ -1,0 +1,3937 @@
+{
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_UnconfirmedDeactivate_Validation": [
+    {
+      "name": "[IT UC-ADM-05 #09] Deactivate without confirmation is rejected",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_FullEndToEndHappyPath_ReturnsSucceededAndQueuesNotifications": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_FullEndToEndHappyPath_ReturnsSucceededAndQueuesNotifications",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Users_SuspendBlankReason_FieldError": [
+    {
+      "name": "[IT UC-ADM-03 #12] Suspend without a reason returns a field error and changes nothing",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.MarkOverdue_NotDue_Conflict": [
+    {
+      "name": "[IT UC-FIN-06 #09] A line that is not due yet cannot be marked overdue",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_WithinDeadlineAndExactlyAtDeadline_IsAcceptedAndNotifiesSupport": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_WithinDeadlineAndExactlyAtDeadline_IsAcceptedAndNotifiesSupport(secondsRemaining: 1)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_WithinDeadlineAndExactlyAtDeadline_IsAcceptedAndNotifiesSupport(secondsRemaining: 0)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_005_RequestEvidenceNotifiesRequestedPartyAndBlocksDuplicates": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_005_RequestEvidenceNotifiesRequestedPartyAndBlocksDuplicates",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.NonApprovedProduct_CannotBePublished": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.NonApprovedProduct_CannotBePublished(status: \"Pending\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.NonApprovedProduct_CannotBePublished(status: \"Rejected\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidFiles_IsRejectedBeforePersisting": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidFiles_IsRejectedBeforePersisting(invalid: \"foreign\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidFiles_IsRejectedBeforePersisting(invalid: \"missing\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidFiles_IsRejectedBeforePersisting(invalid: \"traversal\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically(scenario: \"foreign\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically(scenario: \"closed\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically(scenario: \"responded\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically(scenario: \"within\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically(scenario: \"late\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.EvidenceDeadlineAndOwnership_ArePersistedAtomically(scenario: \"exact\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_005_PrivateEvidence": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_005_PrivateEvidence",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResetPassword_SameAsCurrent_Rejected": [
+    {
+      "name": "[IT UC-AUTH-07 #10] Current password cannot be reused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintAccessIntegrationTests.IT_FAR_10_012_ReadFailure": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintAccessIntegrationTests.IT_FAR_10_012_ReadFailure",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.GetAccountImpact_CountsPendingPayment": [
+    {
+      "name": "[UC-ADM-03] MSG-UM-07 counts in-progress and unpaid PendingPayment orders, not completed ones",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.Hide_WithReason_HiddenAndAudited": [
+    {
+      "name": "[IT UC-CM-02 #02] Hiding a review with a reason saves the status, reason and audit entry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".gif\", length: 24, accepted: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".png\", length: 24, accepted: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".png\", length: 24, accepted: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".jpeg\", length: 24, accepted: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".jpg\", length: 5242881, accepted: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".jpg\", length: 5242880, accepted: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.UploadImage_ValidatesFiveMbLimitExtensionAndSignature(extension: \".jpg\", length: 0, accepted: False)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_005_QrPrerequisite": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_005_QrPrerequisite",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_006_AccessAndFilter": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_006_AccessAndFilter",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_013_DecideOnTerminatedContractResolvesDisputeAndReleasesDepositSettlement": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_013_DecideOnTerminatedContractResolvesDisputeAndReleasesDepositSettlement",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.ConfirmReceived_Delivered_Completed": [
+    {
+      "name": "[IT UC-RC-04 #07] Confirm Received completes the order and its seller order in SQL",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.TransferFailed_Audited": [
+    {
+      "name": "[IT UC-FIN-03 #05] Transfer failure sets Failed, is audited and emails the buyer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Webhook_CtpReference_Applied": [
+    {
+      "name": "[IT UC-FIN-06 #11] A SePay credit carrying the CTP reference is applied to the line automatically",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_006_PartySupplementsRequestedEvidenceReopensReviewAndNotifiesSupport": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_006_PartySupplementsRequestedEvidenceReopensReviewAndNotifiesSupport",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_HistoricalProduct_ArchivesAndRetainsReference": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_HistoricalProduct_ArchivesAndRetainsReference",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.AnonymousRequest_IsChallengedBeforeService": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.AnonymousRequest_IsChallengedBeforeService(path: \"api/farmer/orders\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.AnonymousRequest_IsChallengedBeforeService(path: \"api/farmer/products\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.AnonymousRequest_IsChallengedBeforeService(path: \"api/cart\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_InvalidNumber_FieldError": [
+    {
+      "name": "[IT UC-FIN-08 #04] An invalid account number is a field error and nothing is stored",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.ProductDetail_ReturnsOrderedPublicImagesAndStockThenHidesInactiveCategory": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.ProductDetail_ReturnsOrderedPublicImagesAndStockThenHidesInactiveCategory",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.CancelRequest_FarmerApproves_CancelsReleasesStockAndQueuesFullRefund": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.CancelRequest_FarmerApproves_CancelsReleasesStockAndQueuesFullRefund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Cancel_AfterCutOffRescheduled_FullRefund": [
+    {
+      "name": "[IT UC-RC-09 #13] Cancel after the cut-off of a rescheduled campaign refunds 100% (BR-PRE-05)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidRequest_IsRejectedWithoutEvidenceOrNotification": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidRequest_IsRejectedWithoutEvidenceOrNotification(invalid: \"responded\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidRequest_IsRejectedWithoutEvidenceOrNotification(invalid: \"late\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidRequest_IsRejectedWithoutEvidenceOrNotification(invalid: \"foreign-party\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.Evidence_InvalidRequest_IsRejectedWithoutEvidenceOrNotification(invalid: \"closed\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.TraceabilityApiTests.Lookup_Revoked_RecallWarning": [
+    {
+      "name": "[IT UC-TRC-01 #03] A revoked batch shows the recall warning, hides the logs and is not counted",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.OrderFeedbackStorageTests.SaveAsync_MislabeledMp4_RejectsWithoutWriting": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.OrderFeedbackStorageTests.SaveAsync_MislabeledMp4_RejectsWithoutWriting(hex: \"0000001466747970617669660000000061766966000000086D\"···)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.OrderFeedbackStorageTests.SaveAsync_MislabeledMp4_RejectsWithoutWriting(hex: \"3C68746D6C3E\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResendResetOtp_Within60s_StaysNeutral": [
+    {
+      "name": "[IT UC-AUTH-07 #04] Resend inside the cooldown sends nothing but answers neutrally (GBR-04)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.RefuseAtDelivery_CreatesOneComplaintWithoutReceiptOrRestock": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.RefuseAtDelivery_CreatesOneComplaintWithoutReceiptOrRestock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes(field: \"price\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes(field: \"description\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes(field: \"unit\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes(field: \"images\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes(field: \"wholesale\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductValidation_ReturnsFieldErrorsWithoutMessageCodes(field: \"name\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.List_InvalidDateRangeFromAfterTo_Returns400Validation": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.List_InvalidDateRangeFromAfterTo_Returns400Validation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"name\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"unit\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"two-primary\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"foreign-image\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"description\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"zero-price\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"wholesale-high\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"negative-price\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"wholesale-zero\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"category\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"minimum\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InvalidSubmission_DoesNotPersistProductOrAudit(invalid: \"no-primary\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.PaidOrder_AppliesHeldVoucherUse_AndCountsIt": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.PaidOrder_AppliesHeldVoucherUse_AndCountsIt",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.Submit_NoFile_FileInvalid": [
+    {
+      "name": "[IT UC-FAR-07 #05] A dossier without a file is rejected before anything is stored",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.History_Anonymous_Unauthorized": [
+    {
+      "name": "[IT UC-RC-04 #10] Signed-out visitors cannot read order history",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ForgotPassword_Registered_SendsOtp": [
+    {
+      "name": "[IT UC-AUTH-07 #01] Registered e-mail (any case, spaces) receives a reset OTP",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_ChangedPricingRequiresReview": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_ChangedPricingRequiresReview(change: \"wholesale\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_ChangedPricingRequiresReview(change: \"retail\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_ChangedPricingRequiresReview(change: \"threshold\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_012_CompletionRequiresVerifiedPaymentAndCompletesOnceBeforePayout": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_012_CompletionRequiresVerifiedPaymentAndCompletesOnceBeforePayout",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.StaleProductVersion_RejectsSecondWrite": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.StaleProductVersion_RejectsSecondWrite",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Refunds_TerminationRefund_RemindsWholesaleBuyer": [
+    {
+      "name": "[IT UC-FIN-03 #17] Remind Customer on a termination refund notifies the WholesaleBuyer, at most once per 24 hours",
+      "outcome": "Failed",
+      "error": "Expected 200, got 404: {\"title\":\"Không tìm thấy yêu cầu hoàn tiền.\",\"status\":404,\"code\":\"REFUND_NOT_FOUND\",\"traceId\":\"0HNQO4VQ1JJ70\"}"
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.List_TrackedContracts": [
+    {
+      "name": "[IT UC-FIN-06 #01] The list shows tracked contracts only, with the overdue amount",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartRemove_RemovesOnlyRequestedOwnedLine": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartRemove_RemovesOnlyRequestedOwnedLine",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.List_AfterSubmit_NewestFirst": [
+    {
+      "name": "[IT UC-FAR-07 #07] The farmer's certificate list shows the new dossier first",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_012_ExpiryProtectsDelivery": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_012_ExpiryProtectsDelivery",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.ChangePassword_PersistsNewHashAndOnlyNewPasswordSignsIn": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.ChangePassword_PersistsNewHashAndOnlyNewPasswordSignsIn",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_015_StaleVersionAndPayloadConflictRollbackAtomically": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_015_StaleVersionAndPayloadConflictRollbackAtomically",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FAR_09_007_FailedRequestRollsBackReservationAndCanBeRetried": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FAR_09_007_FailedRequestRollsBackReservationAndCanBeRetried",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.ReconcileOrder_RequiresVerifiedMatchingCredit_AndReplaysOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.ReconcileOrder_RequiresVerifiedMatchingCredit_AndReplaysOnce(expected: \"Mismatch\", amount: 110000, account: \"0001234567\", late: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.ReconcileOrder_RequiresVerifiedMatchingCredit_AndReplaysOnce(expected: \"LatePayment\", amount: 100000, account: \"0001234567\", late: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.ReconcileOrder_RequiresVerifiedMatchingCredit_AndReplaysOnce(expected: \"Mismatch\", amount: 90000, account: \"0001234567\", late: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.ReconcileOrder_RequiresVerifiedMatchingCredit_AndReplaysOnce(expected: \"Succeeded\", amount: 100000, account: \"0001234567\", late: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.ReconcileOrder_RequiresVerifiedMatchingCredit_AndReplaysOnce(expected: \"Pending\", amount: 100000, account: \"0001111111\", late: False)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_016_EmailChannelFailurePreservesSavedStateForRetry": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_016_EmailChannelFailurePreservesSavedStateForRetry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_014_PrivateEvidenceUploadAndDownloadEnforceAuthAndCacheHeaders": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_014_PrivateEvidenceUploadAndDownloadEnforceAuthAndCacheHeaders",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_002_ConfirmTermsProposeDepositAndActivateAfterVerification": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_002_ConfirmTermsProposeDepositAndActivateAfterVerification",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductStorageFailure_ReturnsFriendlyProblemDetails": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductStorageFailure_ReturnsFriendlyProblemDetails(visibility: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductStorageFailure_ReturnsFriendlyProblemDetails(visibility: True)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.UpdateConsumer_PhoneTaken_Conflict": [
+    {
+      "name": "[IT UC-AUTH-03 #04] A phone number used by another account returns 409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.RequestInfo_Seller_Persisted": [
+    {
+      "name": "[IT UC-CS-01 #08] Information request opens a 48-hour request and notifies the farmer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResendOtp_SixthSendWithinHour_Limited": [
+    {
+      "name": "[IT-AUTH08-10] A sixth code within one hour is refused (MSG-OTP-06)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.KeepVisible_Flagged_ReviewedAndVisible": [
+    {
+      "name": "[IT UC-CM-02 #04] Keep Visible marks the flagged review as reviewed without hiding it",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.BuyerInspectionRecordsAcceptanceOrSharesDiscrepancyWithFarmer": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.BuyerInspectionRecordsAcceptanceOrSharesDiscrepancyWithFarmer(discrepancy: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.BuyerInspectionRecordsAcceptanceOrSharesDiscrepancyWithFarmer(discrepancy: False)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectBlankExplanation_Returns400WithoutAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectBlankExplanation_Returns400WithoutAudit(explanation: \"   \")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectBlankExplanation_Returns400WithoutAudit(explanation: \"\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_FIN10_06_NoUniqueDebit_ReconciliationRestoresSavedPlan": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_FIN10_06_NoUniqueDebit_ReconciliationRestoresSavedPlan",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_08_SaveFailure_RollsBackAndReturnsMSG49": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_08_SaveFailure_RollsBackAndReturnsMSG49",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.RemoveBankAccount_Farmer_Rejected": [
+    {
+      "name": "[IT UC-AUTH-03 #13] A farmer cannot remove the payout account",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyOtp_AfterLifetime_Expired": [
+    {
+      "name": "[IT UC-AUTH-08 #08] OTP is expired one second after five minutes",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Overview_ListsTiers": [
+    {
+      "name": "[IT UC-WB-08 #01] The membership screen lists the active tiers from SQL",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.PaidOrder_VoucherDeactivatedMeanwhile_StillApplied": [
+    {
+      "name": "[IT-PS01-15] A voucher deactivated while the order awaits payment keeps its discount and is counted (BR-PV-08)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Cancel_PaidOrder_FullRefund": [
+    {
+      "name": "[IT UC-FAR-05 #15] Cancel campaign cancels the paid pre-order with a 100% Pending refund (MSG204)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DeliveryReport_PersistsEvidence_AndNotifiesSupport": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DeliveryReport_PersistsEvidence_AndNotifiesSupport(reason: \"Return\", status: \"Returned\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DeliveryReport_PersistsEvidence_AndNotifiesSupport(reason: \"DeliveryFailure\", status: \"DeliveryFailed\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.SubmitKyc_Complete_PendingApproval": [
+    {
+      "name": "[IT UC-AUTH-03 #08] A complete farm profile is submitted for verification (PendingApproval + audit)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Tier_DuplicateNameAnyCase_FieldError": [
+    {
+      "name": "[IT-ADM09-02] Tier names are unique regardless of case (MSG-ST-02)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Voucher_Deactivated_DroppedAtCheckout": [
+    {
+      "name": "[IT UC-PS-01 #09] Deactivated voucher is dropped at checkout with MSG116",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_002_CorrectionAfterClosure": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_002_CorrectionAfterClosure",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Confirm_TooHigh_Rejected": [
+    {
+      "name": "[IT UC-FIN-06 #05] An amount above the outstanding balance is refused and nothing is written",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_002_WrongExtension": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_002_WrongExtension",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_PublishedOrHistoricalProduct": [
+    {
+      "name": "[UC-ADM-05 #28] Delete counts a published product whatever its moderation; an unpublished one only archives(approval: \"Pending\", published: True, error: \"CATEGORY_IN_USE\", outcome: null)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "[UC-ADM-05 #28] Delete counts a published product whatever its moderation; an unpublished one only archives(approval: \"Approved\", published: False, error: null, outcome: \"archived\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.PackingSlipApi_UsesCoordinatorAndCheckoutSnapshots": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.PackingSlipApi_UsesCoordinatorAndCheckoutSnapshots",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.List_FlaggedTab_OnlyFlaggedReview": [
+    {
+      "name": "[IT UC-CM-02 #01] The Flagged tab lists only the review caught by the automatic rules",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Refunds_Support_Forbidden": [
+    {
+      "name": "[IT UC-FIN-03 #03] Customer support cannot open the refund queue",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Cancel_OtherCustomer_NotFound": [
+    {
+      "name": "[IT UC-RC-09 #15] Another customer's pre-order cannot be cancelled (not found)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_018_PositiveAdjustmentAndReplay": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_018_PositiveAdjustmentAndReplay",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Submit_FakePdf_FileInvalid": [
+    {
+      "name": "[IT UC-AUTH-02 #06] A file that is not really a PDF is rejected before anything is stored",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Reminder_OncePer24Hours": [
+    {
+      "name": "[IT UC-FIN-06 #10] A payment reminder is e-mailed once; a second one within 24 hours returns 429",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_011_CancelRequiresReasonAndProof": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_011_CancelRequiresReasonAndProof",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ForeignFarmer_CannotReadOrModifyOwnedResource": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ForeignFarmer_CannotReadOrModifyOwnedResource(route: \"api/farmer/orders\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ForeignFarmer_CannotReadOrModifyOwnedResource(route: \"api/farmer/products\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/farmer/orders/501/dispatch\", method: \"POST\", conflict: False, status: 500)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/farmer/products\", method: \"POST\", conflict: False, status: 500)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/cart/items\", method: \"POST\", conflict: False, status: 500)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/cart/items/701/quantity\", method: \"PUT\", conflict: True, status: 409)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/farmer/orders\", method: \"GET\", conflict: False, status: 500)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/farmer/orders/501/dispatch\", method: \"POST\", conflict: True, status: 409)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/cart\", method: \"GET\", conflict: False, status: 500)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/farmer/products/301\", method: \"PUT\", conflict: True, status: 409)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_ReturnsVietnameseProblemWithoutRawExceptionOrMessageId(path: \"/api/farmer/products\", method: \"GET\", conflict: False, status: 500)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Search_StatusAndDate_Filtered": [
+    {
+      "name": "[IT UC-FIN-03 #14] Search filters by status and Vietnam creation date",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Resolve_Concurrent_OneRefund": [
+    {
+      "name": "[IT UC-CS-01 #07] Two simultaneous decisions create exactly one refund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.DeleteVoucher_UnusedRemoved_UsedKept": [
+    {
+      "name": "[IT UC-PS-01 #05] Unused scheduled voucher is deleted; used voucher cannot be deleted",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_001_ValidPdf": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_001_ValidPdf",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_VoucherDeactivatedAfterQuote_Msg118WithoutOrder": [
+    {
+      "name": "[IT UC-RC-02 #11] A voucher deactivated after the quote stops placement with MSG118",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.PartiesDiscussThenBuyerRefersDisputeToSupportUntilResolved": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.PartiesDiscussThenBuyerRefersDisputeToSupportUntilResolved",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.List_Farmer_Forbidden": [
+    {
+      "name": "[IT UC-FIN-08 #09] A Farmer cannot use the refund account screen",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Cancel_AllocatedOrder_Locked": [
+    {
+      "name": "[IT UC-FAR-05 #16] Cancel campaign is refused once a pre-order has been allocated",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_SortNewest_Ordered": [
+    {
+      "name": "[IT UC-WB-01 #03] Sorting by newest puts the most recently approved farm first",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.WrongRole_IsForbiddenBeforeService": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.WrongRole_IsForbiddenBeforeService(path: \"api/farmer/orders\", role: \"RetailCustomer\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.WrongRole_IsForbiddenBeforeService(path: \"api/cart\", role: \"Farmer\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.WrongRole_IsForbiddenBeforeService(path: \"api/farmer/products\", role: \"RetailCustomer\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_ActiveProduct_IsRejected": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_ActiveProduct_IsRejected",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.PendingWork_UsesLatestSubmissionTime": [
+    {
+      "name": "[UC-ADM-01 BR-DB-03] Wait time starts at the latest submission, not at creation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CartCommitFailure_RollsBackQuantityAndRetryPersists": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CartCommitFailure_RollsBackQuantityAndRetryPersists",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.RespondToComplaint_PersistsEvidenceAndNotifiesSupportOnlyOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.RespondToComplaint_PersistsEvidenceAndNotifiesSupportOnlyOnce",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectApi_UnpaidShortReasonIsAccepted": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectApi_UnpaidShortReasonIsAccepted(reason: \"short reason\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectApi_UnpaidShortReasonIsAccepted(reason: \"x\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectApi_UnpaidShortReasonIsAccepted(reason: \"  x  \")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogAccessIntegrationTests.IT_FAR_02_009_ReadFailure": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogAccessIntegrationTests.IT_FAR_02_009_ReadFailure",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_ShippingDown_Unavailable": [
+    {
+      "name": "[IT UC-RC-02 #18] Shipping rate service down leaves the cart unchanged",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.OutgoingTransfer_IsAcknowledgedWithoutTouchingTheOrder": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.OutgoingTransfer_IsAcknowledgedWithoutTouchingTheOrder",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.SaveCategory_DuplicateName_IsRejectedCaseInsensitively": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.SaveCategory_DuplicateName_IsRejectedCaseInsensitively(name: \"Test produce\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.SaveCategory_DuplicateName_IsRejectedCaseInsensitively(name: \"  TEST PRODUCE \")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Voucher_Depleted_DroppedAtCheckout": [
+    {
+      "name": "[IT UC-PS-01 #10] Voucher at its usage limit is dropped at checkout",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Complete_DuplicateReference_Conflict": [
+    {
+      "name": "[IT UC-FIN-03 #04] A transfer reference already used is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.LegacyMutualTerminationNeedsCounterpartyAndSettlesOnlyOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.LegacyMutualTerminationNeedsCounterpartyAndSettlesOnlyOnce(farmerStarted: False, accept: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.LegacyMutualTerminationNeedsCounterpartyAndSettlesOnlyOnce(farmerStarted: False, accept: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.LegacyMutualTerminationNeedsCounterpartyAndSettlesOnlyOnce(farmerStarted: True, accept: True)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_014_FilterAndOwnedAccess": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_014_FilterAndOwnedAccess",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_InvalidPhone_FieldError": [
+    {
+      "name": "[IT UC-RC-02 #13] Invalid phone is a field error and saves no quote",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartForeignItem_Returns404WithoutWrite": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartForeignItem_Returns404WithoutWrite",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Get_NoDossier_NotSubmitted": [
+    {
+      "name": "[IT UC-AUTH-02 #02] A buyer without a dossier sees NotSubmitted",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ConfirmReadyDispatch_ConsumesHeldStockExactlyOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ConfirmReadyDispatch_ConsumesHeldStockExactlyOnce",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.Register_EmailCarriesCode_NotLogged": [
+    {
+      "name": "[IT-AUTH08-11] Register e-mails one 6-digit code to the address; the code never reaches the logs",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_FeeSaveFailure_ReturnsMsg123": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_FeeSaveFailure_ReturnsMsg123(path: \"/api/finance/fees\", method: \"POST\", conflict: False, status: 500, msg123: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_FeeSaveFailure_ReturnsMsg123(path: \"/api/finance/fees\", method: \"GET\", conflict: False, status: 500, msg123: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_FeeSaveFailure_ReturnsMsg123(path: \"/api/finance/fees/policies/9\", method: \"PUT\", conflict: False, status: 500, msg123: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_FeeSaveFailure_ReturnsMsg123(path: \"/api/finance/fees/policies/9/submit\", method: \"POST\", conflict: True, status: 409, msg123: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_FeeSaveFailure_ReturnsMsg123(path: \"/api/finance/fees/policies/9/approve\", method: \"POST\", conflict: False, status: 500, msg123: True)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_007_FilterComplaintAndRequestStatus": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_007_FilterComplaintAndRequestStatus",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_009_NewEvidenceRequestIndependentDeadline": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_009_NewEvidenceRequestIndependentDeadline",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.AnonymousRequest_Returns401Unauthorized": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.AnonymousRequest_Returns401Unauthorized",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.CancelAndReconcile_StatusFlow": [
+    {
+      "name": "[IT UC-FIN-03 #11] Cancel Transfer and Needs Reconciliation follow BR-RF-03",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.Get_Customer_OwnProfile": [
+    {
+      "name": "[IT UC-AUTH-03 #01] The signed-in customer reads their own profile",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Mine_OwnOrdersOnly": [
+    {
+      "name": "[IT UC-RC-09 #11] My pre-orders lists only the customer's own pre-orders with the 100% cancel offer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.PlatformDashboard_KpiFormulas_SampleData": [
+    {
+      "name": "[IT-ADM01-06] KPI formulas on sample data: delivery success 66.7 %, cancellation 40 % (Rejected counts)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_PersistenceException_Returns500WithoutRawMsgCode": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_PersistenceException_Returns500WithoutRawMsgCode",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_006_WholeSetValidation": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_006_WholeSetValidation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.VisibilityRequest_BindsDto_AndHidesOwnedProduct": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.VisibilityRequest_BindsDto_AndHidesOwnedProduct",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Webhook_WrongAmount_NotActivated": [
+    {
+      "name": "[IT UC-WB-08 #05] A transfer with the wrong amount does not activate the tier",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_012_DecideBlocksAlreadyInvoicedLotsAndStaleVersion": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_012_DecideBlocksAlreadyInvoicedLotsAndStaleVersion",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonAccessIntegrationTests.IT_FAR_01_014_AccountEligibility": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonAccessIntegrationTests.IT_FAR_01_014_AccountEligibility",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Quote_OverMaxPerCustomer_Msg206": [
+    {
+      "name": "[IT UC-RC-09 #08] A quote above the per-customer maximum left is refused with MSG206",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_004_DepositReturnAndFarmerRevisionPreservesBothReasons": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_004_DepositReturnAndFarmerRevisionPreservesBothReasons",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.GetAccountImpact_TranslatesToSql": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.GetAccountImpact_TranslatesToSql",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Proposal_WaitExpired_Refused": [
+    {
+      "name": "[IT UC-RC-09 #17] Choosing Wait after the 24-hour reply window is refused (PROPOSAL_CLOSED)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.History_OwnOrders_NewestFirst": [
+    {
+      "name": "[IT UC-RC-04 #01] Order history lists only the customer's own orders, newest first",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Propose_NotLate_Refused": [
+    {
+      "name": "[IT UC-FAR-05 #21] A late-delivery proposal before the delivery window has passed is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.History_PageSizeTooLarge_Rejected": [
+    {
+      "name": "[IT UC-RC-04 #03] A page size above 100 is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.PriceEdit_PreservesApprovalAndCheckoutSnapshots": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.PriceEdit_PreservesApprovalAndCheckoutSnapshots",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Propose_Late_Pending": [
+    {
+      "name": "[IT UC-FAR-05 #22] A late-delivery proposal on a late pre-order is stored as Pending and the customer is notified",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.List_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT UC-CM-02 #08] A RetailCustomer cannot open the moderation queue",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_06_UnapprovedActors_ForbiddenWithoutWrites": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_06_UnapprovedActors_ForbiddenWithoutWrites",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Order_OtherBuyer_NotFound": [
+    {
+      "name": "[IT UC-RC-02 #17] Another buyer cannot read the order",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_003_SpoofedHeader": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_003_SpoofedHeader",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_004_Empty": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_004_Empty",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_011_PendingFarmReadsOnly": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_011_PendingFarmReadsOnly",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.List_WholesaleBuyer_Forbidden": [
+    {
+      "name": "[IT UC-FIN-06 #12] A WholesaleBuyer cannot open the Finance contract payment screen",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_007_Rollback": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_007_Rollback",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_003_DepositRateBoundariesAndSeasonValidationOnApi": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_003_DepositRateBoundariesAndSeasonValidationOnApi",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_011_DecideRejectsInvalidFindingReasonAndLotQuantities": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_011_DecideRejectsInvalidFindingReasonAndLotQuantities",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_009_DecideInFavorOfFarmerReconcilesLotsFinalizesMilestoneAndNotifiesBothParties": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_009_DecideInFavorOfFarmerReconcilesLotsFinalizesMilestoneAndNotifiesBothParties",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_013_ExpiredProposalBlocksConfirmationAndAmendment": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_013_ExpiredProposalBlocksConfirmationAndAmendment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.StartTransfer_StaleScreen_Conflict": [
+    {
+      "name": "[IT UC-FIN-03 #13] A request changed by another user is refused (MSG-RF-04)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_RepeatedRequestAcrossContexts_ReturnsSameOrderWithoutSecondReservation": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_RepeatedRequestAcrossContexts_ReturnsSameOrderWithoutSecondReservation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.VerifyOtp_Wrong_NoAccount": [
+    {
+      "name": "[IT UC-AUTH-01 #07] A wrong OTP creates no account",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResetPassword_AfterLifetime_Unauthorized": [
+    {
+      "name": "[IT UC-AUTH-07 #11] Reset token is refused one second after 10 minutes",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.CustomerComplaintApiTests.ComplaintEndpoints_RequireRetailCustomer": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.CustomerComplaintApiTests.ComplaintEndpoints_RequireRetailCustomer(role: \"RetailCustomer\", expected: OK)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.CustomerComplaintApiTests.ComplaintEndpoints_RequireRetailCustomer(role: \"Farmer\", expected: Forbidden)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.TransferAgain_AfterCustomerConfirmsAccount_Processing": [
+    {
+      "name": "[IT-FIN03-14] Customer re-confirms the account (UC-FIN-08), then Finance transfers again",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.CancelRequest_UnansweredAfter24Hours_AutoApprovesWithFullRefund": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.CancelRequest_UnansweredAfter24Hours_AutoApprovesWithFullRefund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Purchase_NotApproved_Forbidden": [
+    {
+      "name": "[IT UC-WB-08 #10] A buyer whose business profile is not approved cannot buy a tier",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.WrongStateAction_DoesNotWriteHistoryOrStock": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.WrongStateAction_DoesNotWriteHistoryOrStock(state: \"Confirmed\", operation: \"dispatch\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.WrongStateAction_DoesNotWriteHistoryOrStock(state: \"Shipping\", operation: \"confirm\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.WrongStateAction_DoesNotWriteHistoryOrStock(state: \"Shipping\", operation: \"reject\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.WrongStateAction_DoesNotWriteHistoryOrStock(state: \"Pending\", operation: \"ready\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Register_WholesaleBuyer_CreatesAccount": [
+    {
+      "name": "[IT UC-AUTH-02 #01] WholesaleBuyer registration with OTP creates the account without a dossier",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.FarmVoucher_NotFound": [
+    {
+      "name": "[IT UC-PS-01 #07] Farm voucher is not visible to platform promotion staff",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonAccessIntegrationTests.IT_FAR_01_013_ReadFailure": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonAccessIntegrationTests.IT_FAR_01_013_ReadFailure",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Tiers_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT-ADM09-04] A Retail customer cannot open tier management",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.FinanceDashboard_AggregatesSqlRecordsAndHonorsPeriodAndRole": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.FinanceDashboard_AggregatesSqlRecordsAndHonorsPeriodAndRole",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InactiveReceivingBank_StillRejects_RefundAwaitsAccount": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.InactiveReceivingBank_StillRejects_RefundAwaitsAccount",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogAccessIntegrationTests.IT_FAR_02_010_AccountEligibility": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogAccessIntegrationTests.IT_FAR_02_010_AccountEligibility",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.FractionalAmount_IsStillRefundedInFull": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.FractionalAmount_IsStillRefundedInFull",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_002_DuplicatePlan": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_002_DuplicatePlan",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Quote_FractionalQuantity_Validation": [
+    {
+      "name": "[IT UC-RC-09 #09] A fractional quantity is refused by validation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Purchase_FreeTier_ActivatedWithoutPayment": [
+    {
+      "name": "[IT UC-WB-08 #02] The free tier is activated at once without a payment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.Register_Valid_SendsOtpOnly": [
+    {
+      "name": "[IT UC-AUTH-01 #01] Valid registration e-mails one OTP and creates no account yet",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Confirm_Partial_PartiallyPaid": [
+    {
+      "name": "[IT UC-FIN-06 #04] A partial transfer leaves the line PartiallyPaid",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FIN_04_001_RequestAndDispositionPersistOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FIN_04_001_RequestAndDispositionPersistOnce(reject: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FIN_04_001_RequestAndDispositionPersistOnce(reject: True)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ForgotPassword_Unknown_SameAnswer": [
+    {
+      "name": "[IT UC-AUTH-07 #02] Unknown e-mail gets the same answer and no e-mail",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.DirectApi_UnsupportedUnitCannotBypassDropdown": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.DirectApi_UnsupportedUnitCannotBypassDropdown",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Dispatch_RevalidatesPaymentAndBatchAtCommit": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Dispatch_RevalidatesPaymentAndBatchAtCommit(invalid: \"Expired\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Dispatch_RevalidatesPaymentAndBatchAtCommit(invalid: \"MissingAllocation\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Dispatch_RevalidatesPaymentAndBatchAtCommit(invalid: \"Blocked\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Dispatch_RevalidatesPaymentAndBatchAtCommit(invalid: \"Recalled\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Dispatch_RevalidatesPaymentAndBatchAtCommit(invalid: \"Unpaid\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.UpdateConsumer_Valid_SavedWithCatalogNames": [
+    {
+      "name": "[IT UC-AUTH-03 #02] Updating the personal profile saves the address names from the Goship catalogue",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Create_CutOffAfterHarvest_Msg199": [
+    {
+      "name": "[IT UC-FAR-05 #20] A cut-off date after the estimated harvest is refused with MSG199",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Complete_GatewayRefund_Completed": [
+    {
+      "name": "[IT UC-FIN-03 #07] Gateway refund completes the request and the seller order",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.Review_UpdatesEligibilityAndPersistsOneVerifiedReview": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.Review_UpdatesEligibilityAndPersistsOneVerifiedReview",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.Detail_ListsSellerOrderItems_AndCapsRefundAtSellerOrder": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.Detail_ListsSellerOrderItems_AndCapsRefundAtSellerOrder",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResetPassword_Valid_LoginWithNewPassword": [
+    {
+      "name": "[IT UC-AUTH-07 #07] Reset stores a new hash; login works with the new password only",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.UpdateVoucher_Used_TermsLocked": [
+    {
+      "name": "[IT UC-PS-01 #03] Terms of a used voucher are locked",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.ExistingSignedContractCanGenerateDepositAndActivateOnlyAfterFullReceipt": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.ExistingSignedContractCanGenerateDepositAndActivateOnlyAfterFullReceipt(receiptMethod: \"manual\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.ExistingSignedContractCanGenerateDepositAndActivateOnlyAfterFullReceipt(receiptMethod: \"webhook\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.ExistingSignedContractCanGenerateDepositAndActivateOnlyAfterFullReceipt(receiptMethod: \"lookup\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_DefaultAccount_Copied": [
+    {
+      "name": "[IT UC-FIN-08 #03] Using the saved default account copies it onto the refund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_PriceChanged_RejectsWithoutPartialWrite": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_PriceChanged_RejectsWithoutPartialWrite",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Fees_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT-FIN05-04] A Retail customer cannot open fee management",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_Cancelled_DoesNotChangeAccount": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_Cancelled_DoesNotChangeAccount",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.TraceabilityApiTests.Lookup_BatchCode_FullTraceAndScanCounted": [
+    {
+      "name": "[IT UC-TRC-01 #01] A guest sees origin, farm, cultivation log and valid certificate of a batch; the scan is counted",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Close_Draft_Refused": [
+    {
+      "name": "[IT UC-FAR-05 #10] Close early on a Draft campaign is refused and nothing changes",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerWithdrawsOwnLegacyViolationRequest": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerWithdrawsOwnLegacyViolationRequest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.SaveCategory_LegacyChild_IsFlattenedOnUpdate": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.SaveCategory_LegacyChild_IsFlattenedOnUpdate",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_005_CancelWithEvidence": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_005_CancelWithEvidence",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_001_CreatePlan": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_001_CreatePlan",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.ReleaseStock_Waiting_Refused": [
+    {
+      "name": "[IT UC-FAR-05 #17] Release stock is refused while a paid pre-order still waits for harvest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Job11_ThirtyOverdue_TwentyFiveThenFive": [
+    {
+      "name": "[IT-CS01-11] JOB-11 handles at most 25 overdue tickets per run",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantityJson_IsRejectedByApiBinding": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantityJson_IsRejectedByApiBinding(body: \"{\\\"quantity\\\":\\\"\\\"}\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantityJson_IsRejectedByApiBinding(body: \"{\\\"quantity\\\":null}\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantityJson_IsRejectedByApiBinding(body: \"{\\\"quantity\\\":\\\"abc\\\"}\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.Submit_UnknownType_FieldError": [
+    {
+      "name": "[IT UC-FAR-07 #06] A certificate type outside VietGAP / GlobalGAP / Organic / OCOP is a field error",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_PayOs_FieldError": [
+    {
+      "name": "[IT UC-RC-02 #22] PayOS is no longer an accepted payment method",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_002_NotificationFailureRetry": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_002_NotificationFailureRetry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.TraceabilityApiTests.Lookup_Empty_InvalidCode": [
+    {
+      "name": "[IT UC-TRC-01 #05] An empty code is refused without querying",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.OrderDetail_ExposesCheckoutFinancialSnapshotsForPrinting": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.OrderDetail_ExposesCheckoutFinancialSnapshotsForPrinting",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResendOtp_At60s_ReplacesCode": [
+    {
+      "name": "[IT UC-AUTH-08 #10] Resend at 60 seconds replaces the code",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.DispatchDeadline_48HoursPassed_SystemCancelsApprovesPendingCancelAndQueuesRefundOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.DispatchDeadline_48HoursPassed_SystemCancelsApprovesPendingCancelAndQueuesRefundOnce",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyOtp_Correct_CreatesUser": [
+    {
+      "name": "[IT UC-AUTH-08 #05] Correct OTP creates an active, verified account in SQL",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.Register_GmailUnreachable_ServiceUnavailable": [
+    {
+      "name": "[IT UC-AUTH-08 #02] Gmail delivery failure returns 503 and stores nothing",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Purchase_PaidTier_PendingPayment": [
+    {
+      "name": "[IT UC-WB-08 #03] A paid tier creates one pending SePay payment with a 15-minute window and no subscription yet",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Place_AtExpiry_Conflict": [
+    {
+      "name": "[IT UC-RC-02 #15] Quote is expired exactly at its expiry time",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.AddSameOffer_MergesAndPersists_WithoutReservingStock": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.AddSameOffer_MergesAndPersists_WithoutReservingStock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.Hide_NoReason_Rejected": [
+    {
+      "name": "[IT UC-CM-02 #03] Hiding without a reason is refused and the review stays visible",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_RefundSaveFailure_ReturnsMsg123": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_RefundSaveFailure_ReturnsMsg123(path: \"/api/finance/refunds/41\", method: \"GET\", conflict: False, status: 500, msg123: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_RefundSaveFailure_ReturnsMsg123(path: \"/api/finance/refunds/41/complete\", method: \"POST\", conflict: False, status: 500, msg123: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_RefundSaveFailure_ReturnsMsg123(path: \"/api/finance/refunds/41/transfer-failed\", method: \"POST\", conflict: False, status: 500, msg123: True)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_RefundSaveFailure_ReturnsMsg123(path: \"/api/finance/farmer-payouts/7/confirm\", method: \"POST\", conflict: False, status: 500, msg123: False)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ExceptionPipeline_RefundSaveFailure_ReturnsMsg123(path: \"/api/finance/refunds/41/complete\", method: \"POST\", conflict: True, status: 409, msg123: False)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_Unused_RemovesCategoryAndWritesAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.DeleteCategory_Unused_RemovesCategoryAndWritesAudit",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Place_VoucherDeactivatedAfterQuote_Msg118": [
+    {
+      "name": "[IT UC-RC-02 #25] Voucher deactivated after the quote: 409 MSG118, no order, cart kept",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.List_ValidQuery_Returns200WithPagedItems": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.List_ValidQuery_Returns200WithPagedItems",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Filters_FromSql": [
+    {
+      "name": "[IT UC-WB-01 #07] The filter panel lists the certificate types and production scales in use",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.OrderCommitFailure_Returns500WithNoRawMessageId": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.OrderCommitFailure_Returns500WithNoRawMessageId",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Job11_FarmerMissedDeadline_FullRefundAndNotices": [
+    {
+      "name": "[IT-CS01-10] JOB-11: a Farmer who misses the 48h evidence deadline loses the case",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Reschedule_ShortReason_Validation": [
+    {
+      "name": "[IT UC-FAR-05 #14] Reschedule with a reason shorter than 20 characters is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Proposal_PartialNothingKept_Refused": [
+    {
+      "name": "[IT UC-RC-09 #19] Taking the part kept is refused when nothing has been kept (PROPOSAL_CLOSED)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FAR_09_001_RepositoryScopesLedgerAndExportReadsOnly": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerRevenuePayoutIntegrationTests.IT_FAR_09_001_RepositoryScopesLedgerAndExportReadsOnly",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResendOtp_Within60s_TooManyRequests": [
+    {
+      "name": "[IT UC-AUTH-08 #09] Resend 59 seconds after issue is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Policy_DraftSubmitApprove_OnlyAdministratorApproves": [
+    {
+      "name": "[IT-FIN05-02] Finance drafts and submits a policy; only the Administrator approves it",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_003_SpoofedHeader": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_003_SpoofedHeader",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.VerifyOtp_Correct_CreatesRetailCustomer": [
+    {
+      "name": "[IT UC-AUTH-01 #02] Correct OTP creates an active, verified RetailCustomer with a hashed password",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_BuyerNotApproved_Forbidden": [
+    {
+      "name": "[IT UC-WB-01 #05] A buyer whose business profile is not approved cannot search",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.PaidRejection_SubtractsAlreadyCommittedRefund": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.PaidRejection_SubtractsAlreadyCommittedRefund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Submit_InvalidTaxCode_FieldError": [
+    {
+      "name": "[IT UC-AUTH-02 #05] An invalid tax code is a field error",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyOtp_FiveWrong_Locked": [
+    {
+      "name": "[IT UC-AUTH-08 #07] After five wrong codes even the correct code is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.TraceabilityApiTests.Lookup_QrUrl_SameBatch": [
+    {
+      "name": "[IT UC-TRC-01 #02] The full URL scanned from the QR label finds the same batch",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.QuantityCrossesWholesaleThreshold_UsesCurrentPricing": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.QuantityCrossesWholesaleThreshold_UsesCurrentPricing(quantity: 10, unitPrice: 25000, total: 250000)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.QuantityCrossesWholesaleThreshold_UsesCurrentPricing(quantity: 11, unitPrice: 25000, total: 275000)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.QuantityCrossesWholesaleThreshold_UsesCurrentPricing(quantity: 9, unitPrice: 30000, total: 270000)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogFlowIntegrationTests.IT_FAR_02_008_CorrectionConflictAndAccess": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogFlowIntegrationTests.IT_FAR_02_008_CorrectionConflictAndAccess",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.PaidReservationSqlTests.SePayPayment_ClearsTheCheckoutHoldExpiry": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.PaidReservationSqlTests.SePayPayment_ClearsTheCheckoutHoldExpiry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_ArchiveRoute_NotFound": [
+    {
+      "name": "[IT UC-ADM-05 #13] The removed archive operation no longer matches a route",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.FinanceQueryIncludesShortageSurplusWithoutATerminationRequest": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.FinanceQueryIncludesShortageSurplusWithoutATerminationRequest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.TraceabilityApiTests.Lookup_Unknown_NotFound": [
+    {
+      "name": "[IT UC-TRC-01 #04] An unknown code returns 404",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.WrongRole_Returns403Forbidden": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.WrongRole_Returns403Forbidden(role: \"Farmer\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.WrongRole_Returns403Forbidden(role: \"RetailCustomer\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.SuspendedAccount_IsDeniedByProductionAccountMiddleware": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.SuspendedAccount_IsDeniedByProductionAccountMiddleware",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_PointsAboveCap_RejectedWithMaximum": [
+    {
+      "name": "[IT UC-RC-02 #23] Points above 50 % of the subtotal are rejected with the maximum (MSG-CO-03)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_002_DuplicateStockIn": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_002_DuplicateStockIn",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_05_InvalidHttpProposals_DoNotPersist": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_05_InvalidHttpProposals_DoNotPersist",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.UpdateFarmer_FreeTextScale_FieldError": [
+    {
+      "name": "[IT UC-AUTH-03 #06] A production scale outside Nhỏ / Vừa / Lớn is a field error",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_RevalidatesOfferAndDeselectsUnavailable": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_RevalidatesOfferAndDeselectsUnavailable(change: \"hidden\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_RevalidatesOfferAndDeselectsUnavailable(change: \"sold-out\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_RevalidatesOfferAndDeselectsUnavailable(change: \"category-inactive\")",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_RevalidatesOfferAndDeselectsUnavailable(change: \"recalled\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_010_ReadDecisionWithoutFinancialMutation": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_010_ReadDecisionWithoutFinancialMutation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.MissingOrWrongApiKey_IsRejected": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.MissingOrWrongApiKey_IsRejected(key: null)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.MissingOrWrongApiKey_IsRejected(key: \"wrong-key\")",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.LateTransfer_AfterReservationExpired_IsRefundedInFull": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.LateTransfer_AfterReservationExpired_IsRefundedInFull",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_AuditInsertFails_RollsBackStatusAuditAndEmail": [
+    {
+      "name": "[IT UC-ADM-03 #17] A failed commit leaves no partial action (BR-UM-10, MSG-UM-10)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyResetOtp_Correct_ReturnsHashedGrant": [
+    {
+      "name": "[IT UC-AUTH-07 #05] Correct code returns a reset token stored only as a hash",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Dashboard_Farmer_Forbidden": [
+    {
+      "name": "[IT-ADM01-03] A Farmer cannot open the platform dashboard",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Complete_Twice_Conflict": [
+    {
+      "name": "[IT UC-FIN-03 #06] A completed refund cannot be completed again",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.SupportDecisionReleasesHeldFarmerPayoutOnceAfterBuyerTermination": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.SupportDecisionReleasesHeldFarmerPayoutOnceAfterBuyerTermination",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_Deactivated_BlocksCheckout": [
+    {
+      "name": "[IT UC-ADM-05 #12] Product in a deactivated category can no longer be quoted",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Search_ShowsEvidenceDeadline": [
+    {
+      "name": "[IT UC-CS-01 #13] The complaint list shows the open evidence deadline",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.List_OwnRefunds": [
+    {
+      "name": "[IT UC-FIN-08 #01] The customer's refund list shows only their own refunds and the account state",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_003_QuantityAdjustment": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_003_QuantityAdjustment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.ConfirmReceived_Processing_Rejected": [
+    {
+      "name": "[IT UC-RC-04 #08] An order that is not delivered yet cannot be confirmed",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_SelfAction_DoesNotWriteAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_SelfAction_DoesNotWriteAudit",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_006_RollbackResponse": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_006_RollbackResponse",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_001_RecordAndRead": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_001_RecordAndRead",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_001_SubmitAndHistory": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_001_SubmitAndHistory",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Refunds_TerminationRefund_ListedWithContractSource": [
+    {
+      "name": "[IT UC-FIN-03 #16] A contract-termination refund is listed with its contract and WholesaleBuyer, awaiting the account",
+      "outcome": "Failed",
+      "error": "System.InvalidOperationException : Sequence contains no matching element"
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.DirectApi_MissingOrExpiredCertificate_Returns400Validation": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.DirectApi_MissingOrExpiredCertificate_Returns400Validation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_KeywordTooLong_Rejected": [
+    {
+      "name": "[IT UC-WB-01 #06] A keyword longer than 100 characters is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.SaveBankAccount_WithOtp_VerifiedAndNotified": [
+    {
+      "name": "[IT UC-AUTH-03 #10] OTP-confirmed bank account is verified with the bank holder name and the change is e-mailed",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Expire_PendingOrder_ReleasesStockVoucherAndPointsExactlyOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Expire_PendingOrder_ReleasesStockVoucherAndPointsExactlyOnce",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT UC-WB-01 #08] A RetailCustomer cannot open the supplier directory",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB07_05_DetailMilestonesInvoicesAndZeroWrites": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB07_05_DetailMilestonesInvoicesAndZeroWrites",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Confirm_TerminatedContract_ReadOnly": [
+    {
+      "name": "[IT UC-FIN-06 #07] A terminated contract is read-only",
+      "outcome": "Failed",
+      "error": "Expected 409, got 200: {\"message\":\"Đã ghi nhận thanh toán cho hợp đồng HD-IT-002.\",\"schedule\":{\"contractId\":2,\"contractNumber\":\"HD-IT-002\",\"contractStatus\":\"Terminated\",\"buyerName\":\"Organic Mart\",\"farmName\":\"Nông trại Bơ Lâm Đồng\",\"contractValue\":700000.00,\"received\":100000.00,\"outstanding\":600000.00,\"paymentStatus\":\"Overdue\",\"readOnly\":true,\"lines\":[{\"lineId\":3,\"title\":\"Thanh toán đợt 1\",\"type\":\"Installment\",\"dueDate\":\"2026-10-25\",\"amount\":700000.00,\"received\":100000.00,\"outstanding\":600000.00,\"receivedAt\":\"2026-10-27T01:00:00Z\",\"paymentReference\":\"CTP000003\",\"lastReference\":\"FT26300111\",\"status\":\"Overdue\",\"canConfirm\":false,\"canRemind\":false,\"canMarkOverdue\":false}],\"history\":[{\"at\":\"2026-10-27T01:00:00Z\",\"kind\":\"Payment\",\"description\":\"Đã nhận tiền – Thanh toán đợt 1 (BankTransfer)\",\"amount\":100000.00,\"reference\":\"FT26300111\",\"by\":null,\"sePayTransactionId\":null},{\"at\":\"2026-10-27T01:00:00Z\",\"kind\":\"Confirm\",\"description\":\"Xác nhận đã nhận tiền: Đối chiếu sao kê\",\"amount\":null,\"reference\":null,\"by\":\"finance\",\"sePayTransactionId\":null}]}}"
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Create_PriceAboveRetail_Msg212": [
+    {
+      "name": "[IT UC-FAR-05 #19] A pre-order price above the retail price is refused with MSG212",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_008_RescheduleAndShortageProposalsNotifyBuyerAndPreserveSchedule": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_008_RescheduleAndShortageProposalsNotifyBuyerAndPreserveSchedule",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_003_PestProof": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_003_PestProof",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_010_UpdateActualDetails": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_010_UpdateActualDetails",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_015_PersistenceFailureRollsBackAndNoticeFailureKeepsDecision": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_015_PersistenceFailureRollsBackAndNoticeFailureKeepsDecision",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResetPassword_Valid_RevokesSessionsClearsLockQueuesEmail": [
+    {
+      "name": "[IT UC-AUTH-07 #14] Reset revokes refresh tokens, clears the lock and queues the password-changed email in SQL",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_Suspend_QueuesAccountEmailWithTheChange": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_Suspend_QueuesAccountEmailWithTheChange",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.UnderpaidTransfer_CreatesFullRefund_AndNotifiesBuyerAndFinance": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.UnderpaidTransfer_CreatesFullRefund_AndNotifiesBuyerAndFinance",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_003_DetailDisplaysCaseLotsConversationAndBlocksUnreferred": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_003_DetailDisplaysCaseLotsConversationAndBlocksUnreferred",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.UnderpaidTransfer_IsRecordedForReconciliation_AndOrderStaysPending": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.UnderpaidTransfer_IsRecordedForReconciliation_AndOrderStaysPending",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.SaveBankAccount_NotFoundAtBank_NotSaved": [
+    {
+      "name": "[IT UC-AUTH-03 #12] An account the bank cannot find is a field error and is not saved",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.Decide_UnknownReview_NotFound": [
+    {
+      "name": "[IT UC-CM-02 #07] An unknown review id returns 404",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ProductSaveFailure_RollsBackProductImagesAndAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ProductSaveFailure_RollsBackProductImagesAndAudit",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Resolve_FullRefund_SnapshotsAccountAndQueuesEmail": [
+    {
+      "name": "[IT UC-CS-01 #12] Approved refund snapshots the buyer's default account and queues MSG-RF-07",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_StockDeclineRequiresReviewAndRetry": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CheckoutPreparation_StockDeclineRequiresReviewAndRetry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Complete_Concurrent_OneSucceeds": [
+    {
+      "name": "[IT UC-FIN-03 #09] Two finance users completing at once: one succeeds",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.ProductCampaign_Active_Badge": [
+    {
+      "name": "[IT UC-RC-09 #06] The product page shows the Active campaign with the MSG205 badge",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchAccessIntegrationTests.IT_FAR_04_015_ReadFailure": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchAccessIntegrationTests.IT_FAR_04_015_ReadFailure",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_011_UnilateralTerminationHoldsRefundWhileDisputeOpen": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_011_UnilateralTerminationHoldsRefundWhileDisputeOpen",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_004_TakeCaseAssignsReviewerIsIdempotentAndBlocksSecondStaff": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_004_TakeCaseAssignsReviewerIsIdempotentAndBlocksSecondStaff",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_004_ConcurrentSubmission": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_004_ConcurrentSubmission",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_010_CropFailureRetainsCommitments": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_010_CropFailureRetainsCommitments",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.Register_DuplicateEmail_Conflict": [
+    {
+      "name": "[IT UC-AUTH-01 #04] An e-mail that already has an account returns 409 and sends nothing",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_006_Rollback": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_006_Rollback",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Proposal_Wait_Stored": [
+    {
+      "name": "[IT UC-RC-09 #16] Choosing Wait on a pending late-delivery proposal is stored and the Farmer is notified",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.Submit_Expired_FieldError": [
+    {
+      "name": "[IT UC-FAR-07 #03] An expiry date already in the past is a field error",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_008_RemovedPlanningRoutesDoNotCreateStock": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_008_RemovedPlanningRoutesDoNotCreateStock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.PaidOrder_FarmerConfirmsAfterPaymentWindow": [
+    {
+      "name": "[IT-RC03-HOLD] A paid order keeps its stock hold: the farmer can still confirm after the 15-minute payment window (GBR-16)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Quote_Closed_Msg207": [
+    {
+      "name": "[IT UC-RC-09 #07] A quote on a Closed campaign is refused with MSG207 and no quote is stored",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Reschedule_Valid_NotifiesCustomer": [
+    {
+      "name": "[IT UC-FAR-05 #11] Reschedule moves the window, sets RescheduledAt and notifies the paid customer (MSG201)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.Restore_Visible_Conflict": [
+    {
+      "name": "[IT UC-CM-02 #06] Restoring a review that is not hidden returns 409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_004_FutureDateAndForeignSeason": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_004_FutureDateAndForeignSeason",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.SearchUsers_AccountStatus_DerivesFromKyc": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.SearchUsers_AccountStatus_DerivesFromKyc",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.StartTransfer_NoAccount_Blocked": [
+    {
+      "name": "[IT UC-FIN-03 #10] Start Transfer needs the customer account and shows it masked",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Submit_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT UC-AUTH-02 #08] A RetailCustomer cannot submit a business dossier",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_WithDirectContactTier_ContactShown": [
+    {
+      "name": "[IT UC-WB-01 #04] An active tier with direct contact unlocks the farm phone and e-mail",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_003_DeadlineAndOwnership": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintIntegrationTests.IT_FAR_10_003_DeadlineAndOwnership",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.PaidRejection_ReplayDoesNotRepeatRefundOrNotifications": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.PaidRejection_ReplayDoesNotRepeatRefundOrNotifications",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.Submit_Duplicate_Conflict": [
+    {
+      "name": "[IT UC-FAR-07 #04] A certificate number already registered returns 409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.RejectPaidOrder_ReleasesStock_QueuesPendingRefundForFinance": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.RejectPaidOrder_ReleasesStock_QueuesPendingRefundForFinance",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.PartialRefundByItem_ThenTransfer_RefundsOnlyThatSellerOrder": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.PartialRefundByItem_ThenTransfer_RefundsOnlyThatSellerOrder",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.CreateVoucher_DuplicateCode_Conflict": [
+    {
+      "name": "[IT UC-PS-01 #02] Voucher code is unique regardless of case",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_NotFoundAtBank_FieldError": [
+    {
+      "name": "[IT UC-FIN-08 #05] An account the bank cannot find is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.FarmerCannotSetBuyerReceipt_UnsupportedActionReturns400": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.FarmerCannotSetBuyerReceipt_UnsupportedActionReturns400",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ReviewModerationApiTests.Restore_Hidden_Visible": [
+    {
+      "name": "[IT UC-CM-02 #05] Restoring a hidden review makes it visible again",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.ReleaseStock_NoWaiting_Released": [
+    {
+      "name": "[IT UC-FAR-05 #18] Release stock moves the held quantity back to ordinary stock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductStaleVersion_Returns409": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductStaleVersion_Returns409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Complete_QueuesMaskedEmail": [
+    {
+      "name": "[IT UC-FIN-03 #15] Success queues the buyer e-mail with only the last four digits",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.PendingSubscription_AppearsInSearch_AndActivatesOnceAcrossManualCheckAndWebhook": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.FinanceReconciliationSqlTests.PendingSubscription_AppearsInSearch_AndActivatesOnceAcrossManualCheckAndWebhook",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Quote_UnsupportedAddress_PreservesCart": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Quote_UnsupportedAddress_PreservesCart",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.UpdateFarmer_Valid_Saved": [
+    {
+      "name": "[IT UC-AUTH-03 #05] The farmer updates the farm profile: scale, area, GPS and pickup address",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_SuspendStaff_IsRejectedWithoutAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_SuspendStaff_IsRejectedWithoutAudit",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.TransferNamingNoOrder_NotifiesFinanceOnly_WithoutRefund": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.TransferNamingNoOrder_NotifiesFinanceOnly_WithoutRefund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.SubscriptionTiers_TranslateToSql": [
+    {
+      "name": "[UC-ADM-09] Tier queries run on SQL Server and a never-purchased tier can be removed",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_AnotherBuyerQuote_IsNotFound": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_AnotherBuyerQuote_IsNotFound",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.PartialRefund_ReversesProportionalFeesOnly": [
+    {
+      "name": "[IT-FIN05-03] A completed partial refund reverses the refunded share of the fees (BR-FEE-08)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.FinanceCanReconcileShortageSurplusRefund": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.FinanceCanReconcileShortageSurplusRefund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.Submit_FarmNotApproved_Forbidden": [
+    {
+      "name": "[IT UC-FAR-07 #02] A farm that is not verified yet cannot submit certificates",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerCannotInspectLotShippedAfterContractExpiry": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerCannotInspectLotShippedAfterContractExpiry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_006_RequestAmendmentCreatesNegotiatingVersionAndNotifiesBuyer": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_006_RequestAmendmentCreatesNegotiatingVersionAndNotifiesBuyer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Place_Unconfirmed_Validation": [
+    {
+      "name": "[IT UC-RC-02 #14] Placement without confirmation keeps the quote and creates no order",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductSubmission_ReturnsCreatedWithLocationAndPendingVietnameseContract": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.ProductSubmission_ReturnsCreatedWithLocationAndPendingVietnameseContract",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantity_IsRejectedByServiceThroughApi": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantity_IsRejectedByServiceThroughApi(quantity: -1)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantity_IsRejectedByServiceThroughApi(quantity: 1.5)",
+      "outcome": "Passed",
+      "error": ""
+    },
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.InvalidQuantity_IsRejectedByServiceThroughApi(quantity: 0)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Quote_ProductInStock_Refused": [
+    {
+      "name": "[IT UC-RC-09 #10] A pre-order quote is refused while the product has ordinary stock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.FarmerRejectionRefund_ShowsFarmAndRejectionTimeToBuyer": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.FarmerRejectionRefund_ShowsFarmAndRejectionTimeToBuyer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Confirm_ReferenceUsed_Conflict": [
+    {
+      "name": "[IT UC-FIN-06 #06] A bank statement reference cannot be recorded twice",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Reschedule_NotLater_Msg199": [
+    {
+      "name": "[IT UC-FAR-05 #13] Reschedule to a window that does not end later is refused with MSG199",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Webhook_ExactAmount_Activates": [
+    {
+      "name": "[IT UC-WB-08 #04] The SePay webhook with the exact amount activates the tier and links the payment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_NoDebitYetOrConflictingDebit_ReturnsProcessingAndNeedsReconciliation": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_NoDebitYetOrConflictingDebit_ReturnsProcessingAndNeedsReconciliation",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Users_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT UC-ADM-03 #10] Retail customer cannot open the user list",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.VoucherCreate_SavesVoucherAndAudit": [
+    {
+      "name": "[UC-PS-01 BR-PV-12] Voucher and its creation audit are saved together",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.PlatformFees_FarmVoucherLowersBase_PlatformVoucherDoesNot": [
+    {
+      "name": "[UC-FIN-05 BR-FEE-06] A farm voucher lowers the commission base; a platform voucher does not",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.UpdateFarmer_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT UC-AUTH-03 #09] A RetailCustomer cannot use the farm profile endpoint",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Webhook_AfterWindow_NotActivated": [
+    {
+      "name": "[IT UC-WB-08 #06] A transfer made after the payment window does not activate the tier",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Overdue_SellerSilent_AutoRefund": [
+    {
+      "name": "[IT UC-CS-01 #10] Overdue processor auto-refunds when the seller stays silent for 48 hours",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.SecondTransfer_ForPaidOrder_IsRefundedAsOverpayment": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.SecondTransfer_ForPaidOrder_IsRefundedAsOverpayment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_008_EditPlan": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_008_EditPlan",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.TransferAgain_AfterFailure_Processing": [
+    {
+      "name": "[IT UC-FIN-03 #12] Transfer Again restarts a failed refund as a new attempt",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.ProposalAndTrackingUseTheSameOwnedContractAndCurrentVersion": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeSqlTests.ProposalAndTrackingUseTheSameOwnedContractAndCurrentVersion",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_Farmer_Forbidden": [
+    {
+      "name": "[IT UC-RC-02 #12] Farmer cannot request a checkout quote",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_009_DuplicateCode": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_009_DuplicateCode",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_002_ListRejectsUnauthorizedAndInvalidFilters": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_002_ListRejectsUnauthorizedAndInvalidFilters",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.Search_FlagsOverdueEvidenceRequests": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.Search_FlagsOverdueEvidenceRequests",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectApi_PaidOrderCreatesPendingRefundAndInvalidDateRangeReturns400": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.RejectApi_PaidOrderCreatesPendingRefundAndInvalidDateRangeReturns400",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.OpenQr_ValidRequest_Returns200Processing": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.OpenQr_ValidRequest_Returns200Processing",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Submit_WhilePending_Conflict": [
+    {
+      "name": "[IT UC-AUTH-02 #07] A dossier waiting for review cannot be submitted again",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.PlatformFees_RecordedAtCheckout_ReversedOnExpiry": [
+    {
+      "name": "[UC-FIN-05 BR-FEE-05/08] Placing an order records seller fee lines; expiry reverses them",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.OrderFeedbackStorageTests.SaveAsync_Mp4_PreservesBytesAndResolvesOnlyForOwner": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.OrderFeedbackStorageTests.SaveAsync_Mp4_PreservesBytesAndResolvesOnlyForOwner",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_004_StaleAndRepeated": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_004_StaleAndRepeated",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Resolve_Reject_Persisted": [
+    {
+      "name": "[IT UC-CS-01 #06] Reject decision is stored, both parties notified, no refund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Proposal_CancelLate_FullRefund": [
+    {
+      "name": "[IT UC-RC-09 #18] Cancelling a late pre-order refunds 100% including the delivery fee",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_010_UnilateralTerminationEndsContractAndQueuesFinanceRefund": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_010_UnilateralTerminationEndsContractAndQueuesFinanceRefund",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Webhook_Retry_Idempotent": [
+    {
+      "name": "[IT UC-WB-08 #07] SePay retrying the same credit is ignored (one subscription, one payment)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Vouchers_RetailCustomer_Forbidden": [
+    {
+      "name": "[IT UC-PS-01 #06] Retail customer cannot manage vouchers",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.UnderpaidThenExactTransfer_PaysOrder_AndKeepsTheRefundOfTheFirst": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.TransferErrorRefundSqlTests.UnderpaidThenExactTransfer_PaysOrder_AndKeepsTheRefundOfTheFirst",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_009_ProtectPaidCommitments": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_009_ProtectPaidCommitments",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.CategoryImpact_CountsPublishedProducts_WithoutChangingAnything": [
+    {
+      "name": "[UC-ADM-05 #27] The deactivate confirmation counts the published products (MSG-CAT-03)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_PointsAboveBalance_Rejected": [
+    {
+      "name": "[IT UC-RC-02 #24] Points above the balance are rejected",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_FIN10_07_LateCredit_OneRefundAndCancelledContract": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_FIN10_07_LateCredit_OneRefundAndCancelledContract",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Detail_ExistingId_Returns200AndMissingIdReturns404": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Detail_ExistingId_Returns200AndMissingIdReturns404",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_NewAccount_SavedOnRefund": [
+    {
+      "name": "[IT UC-FIN-08 #02] A looked-up account is stored on the refund with an audit entry; the default account is untouched",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_ValidQuote_CommitsStockCartVoucherAndPointHoldAtomically": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_ValidQuote_CommitsStockCartVoucherAndPointHoldAtomically",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Cancel_NotConfirmed_Validation": [
+    {
+      "name": "[IT UC-RC-09 #14] Cancel without confirmation is refused and the order is kept",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_Farmer_Forbidden": [
+    {
+      "name": "[IT UC-ADM-05 #07] Farmer cannot open category management",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.Detail_OtherCustomer_NotFound": [
+    {
+      "name": "[IT UC-RC-04 #06] Another customer's order is reported as not found",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.RequestInfo_Twice_Conflict": [
+    {
+      "name": "[IT UC-CS-01 #09] A second open request to the same party is refused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.VerifyOtp_Farmer_CreatesFarmProfile": [
+    {
+      "name": "[IT UC-AUTH-01 #03] Farmer registration also creates a NotSubmitted farm profile",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Quote_PointsAboveBalance_Rejected": [
+    {
+      "name": "[IT UC-RC-02 #10] Points above the balance are rejected (POINTS_INVALID)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ReviewedProducts_AreOrderedByDecisionTimeAndIncludeReviewer": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ReviewedProducts_AreOrderedByDecisionTimeAndIncludeReviewer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_007_RollbackStockIn": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_007_RollbackStockIn",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.SearchUsers_ContactAndOrganization_ReturnsSafePaginatedDto": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.SearchUsers_ContactAndOrganization_ReturnsSafePaginatedDto",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Dashboard_RangeAbove12Months_FieldError": [
+    {
+      "name": "[IT-ADM01-04] A range longer than 12 months is a field error on To (MSG-DB-01)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.ConfirmDeadline_48HoursPassed_SystemCancelsAndQueuesRefundOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.ConfirmDeadline_48HoursPassed_SystemCancelsAndQueuesRefundOnce",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_011_ImmutableIdentity": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_011_ImmutableIdentity",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_008_DeferReviewNotePersistsAuditWithoutChangingQuantities": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_008_DeferReviewNotePersistsAuditWithoutChangingQuantities",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.OrderWorkflow_RoutesToActualTransitionsAndCreatesSingleDispatch": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.OrderWorkflow_RoutesToActualTransitionsAndCreatesSingleDispatch",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_Archived_Conflict": [
+    {
+      "name": "[IT UC-ADM-05 #11] Archived category cannot be edited",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_005_RejectOwnedProposalPersistsReasonAndNotifiesBuyerOnce": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_005_RejectOwnedProposalPersistsReasonAndNotifiesBuyerOnce",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_OtherCustomer_NotFound": [
+    {
+      "name": "[IT UC-FIN-08 #08] Another customer's refund is reported as not found",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.Register_Valid_IssuesOtp": [
+    {
+      "name": "[IT UC-AUTH-08 #04] Register issues one OTP with a 5-minute lifetime",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.ConfirmReceived_OpenComplaint_Rejected": [
+    {
+      "name": "[IT UC-RC-04 #09] An order with an open complaint cannot be confirmed",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_001_ValidImage": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_001_ValidImage",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_Filters_Applied": [
+    {
+      "name": "[IT UC-WB-01 #02] Keyword, certificate and production-scale filters run in SQL",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_006_MaximumFileSize": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_006_MaximumFileSize",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Refund_DoesNotRestoreVoucherUse": [
+    {
+      "name": "[IT-PS01-16] A refunded order does not give its voucher use back (BR-PV-10)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.DispatchDuplicate_Returns409WithoutSecondShipment": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.DispatchDuplicate_Returns409WithoutSecondShipment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Place_KeyReusedForOtherQuote_Conflict": [
+    {
+      "name": "[IT UC-RC-02 #16] Request key reused for another quote conflicts",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.HideAndRepublish_PreservesStockAndHistoricalOrders": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.HideAndRepublish_PreservesStockAndHistoricalOrders",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchAccessIntegrationTests.IT_FAR_04_016_AccountEligibility": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchAccessIntegrationTests.IT_FAR_04_016_AccountEligibility",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResetPassword_TokenReused_Unauthorized": [
+    {
+      "name": "[IT UC-AUTH-07 #08] Reset token cannot be used twice",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.ActivateVoucher_Expired_Rejected": [
+    {
+      "name": "[IT UC-PS-01 #04] Expired voucher cannot be reactivated",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Users_StaleSecondSuspend_Conflict": [
+    {
+      "name": "[IT UC-ADM-03 #13] A stale second suspend is a state conflict",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.OrderSearch_QueriesBatchCodeFiltersAndEmptyPage": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.OrderSearch_QueriesBatchCodeFiltersAndEmptyPage",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerCancelsAwaitingDepositAndPartialDepositIsRefunded": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerCancelsAwaitingDepositAndPartialDepositIsRefunded",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ConcurrentDispatch_SameRequestKey_CreatesOneShipmentAndMovement": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ConcurrentDispatch_SameRequestKey_CreatesOneShipmentAndMovement",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_InsufficientStock_RejectsWithoutCreatingOrder": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Place_InsufficientStock_RejectsWithoutCreatingOrder",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.AutoRenew_On_Saved": [
+    {
+      "name": "[IT UC-WB-08 #09] Turning on auto-renew is saved on the active subscription",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Preview_EligibleRequest_Returns200WithQrPlan": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Preview_EligibleRequest_Returns200WithQrPlan",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_017_DirectActualHarvest": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_017_DirectActualHarvest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerTerminatesImmediatelyAndDepositIsPaidToFarmerAfterDisputeSettles": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.BuyerTerminatesImmediatelyAndDepositIsPaidToFarmerAfterDisputeSettles",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_BeforeQrOpened_Returns409Conflict": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Reconcile_BeforeQrOpened_Returns409Conflict",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Schedule_LinesAndActions": [
+    {
+      "name": "[IT UC-FIN-06 #02] The schedule gives each line its CTP transfer reference and allowed actions",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.CreateVoucher_Persisted": [
+    {
+      "name": "[IT UC-PS-01 #01] Create stores an upper-case platform voucher and audits it",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_005_RepeatedRequest": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogIntegrationTests.IT_FAR_02_005_RepeatedRequest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.SupplierDirectoryApiTests.Search_Default_ApprovedFarmsContactLocked": [
+    {
+      "name": "[IT UC-WB-01 #01] Only Approved farms are listed, best reputation first, contacts locked without a tier",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_LongName_FieldError": [
+    {
+      "name": "[IT UC-ADM-05 #08] Category name of 101 characters is rejected",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.IncomingTransfer_ConfirmsOrderOnce_EvenWhenSePayRetries": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.SePayWebhookSqlTests.IncomingTransfer_ConfirmsOrderOnce_EvenWhenSePayRetries",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.Detail_ByCodeWithHash_Found": [
+    {
+      "name": "[IT UC-RC-04 #05] Order details are found by the displayed code with a leading #",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.SubmitComplaint_StoresOneTicketPerSellerAndKeepsEvidencePrivate": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.RetailFeedbackApiTests.SubmitComplaint_StoresOneTicketPerSellerAndKeepsEvidencePrivate",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ContentEdit_ResubmitsSameProductForApproval": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.ContentEdit_ResubmitsSameProductForApproval",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Submit_PersistsPendingImagesAndAudit_WithoutStock": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.Submit_PersistsPendingImagesAndAudit_WithoutStock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartApi_EmptyCartAndInvalidReviewToken_HandledCorrectly": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartApi_EmptyCartAndInvalidReviewToken_HandledCorrectly",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_008_RepeatedAndAnsweredRequest": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintFlowIntegrationTests.IT_FAR_10_008_RepeatedAndAnsweredRequest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_004_Empty": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_004_Empty",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_009_OpenDeliveryDisputeReplyAcceptAndReferToSupport": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_009_OpenDeliveryDisputeReplyAcceptAndReferToSupport",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.UpdateConsumer_UnknownAddress_Rejected": [
+    {
+      "name": "[IT UC-AUTH-03 #03] Address codes that are not in the catalogue are refused and nothing changes",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Evidence_NotOnTicket_NotFound": [
+    {
+      "name": "[IT UC-CS-01 #11] Evidence that does not belong to the ticket is not served",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_001_ListFilterSearchAndPaginationEndToEnd": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_001_ListFilterSearchAndPaginationEndToEnd",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.SubmitKyc_NoBankAccount_Incomplete": [
+    {
+      "name": "[IT UC-AUTH-03 #07] KYC submission without a payout bank account lists the missing item",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ForgotPassword_EmailFails_StaysNeutral": [
+    {
+      "name": "[IT UC-AUTH-07 #03] E-mail failure keeps the neutral answer and stores no code (GBR-04)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.Detail_Delivered_OffersConfirmReceived": [
+    {
+      "name": "[IT UC-RC-04 #04] Order details of a delivered order offer Confirm Received",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Tier_EditAfterPurchase_SubscriptionKeepsSnapshot": [
+    {
+      "name": "[IT-ADM09-05] Editing a purchased tier changes the tier only; the active subscription keeps its snapshot (BR-ST-03)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RetailPreOrderApiTests.Cancel_StaleExpectedRefund_Refused": [
+    {
+      "name": "[IT UC-RC-09 #12] Cancel with a refund amount that no longer matches is refused (REFUND_CHANGED)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CartOwnership_BlocksForeignItemAndLeavesBothCartsUntouched": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.CartOwnership_BlocksForeignItemAndLeavesBothCartsUntouched",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_001_ListFilterAndOwnershipIsolationAcrossRoles": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_001_ListFilterAndOwnershipIsolationAcrossRoles",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_007_DecisionBlockedDuringInitialOrEvidenceWaitWindowThenAllowedAfterExpiry": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_007_DecisionBlockedDuringInitialOrEvidenceWaitWindowThenAllowedAfterExpiry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_FarmWithoutPickup_ShippingUnavailable": [
+    {
+      "name": "[IT UC-RC-02 #21] A farm without a pickup address gets no delivery fee (MSG-CO-02)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyOtp_NonDigit_FieldError": [
+    {
+      "name": "[IT UC-AUTH-08 #11] Non-digit OTP is a field error and uses no attempt",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Submit_Valid_PendingApprovalAndNotifiesOfficer": [
+    {
+      "name": "[IT UC-AUTH-02 #03] A valid dossier is saved as PendingApproval with the licence file, audit and officer notifications",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.Login_Suspended_ShowsSupportEmail": [
+    {
+      "name": "[IT UC-ADM-03 MSG-UM-11] Signing in to a suspended account shows the support address",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Voucher_AppliedAtCheckout": [
+    {
+      "name": "[IT UC-PS-01 #08] Voucher created by promotion staff discounts the checkout quote",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BuyerSubscriptionApiTests.Purchase_SameTier_Conflict": [
+    {
+      "name": "[IT UC-WB-08 #08] Buying the current tier while more than 7 days remain returns 409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_005_Oversized": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_005_Oversized",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.VoucherCreate_AuditFails_NothingKept": [
+    {
+      "name": "[UC-PS-01 BR-PV-12] A failed creation audit keeps no voucher",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.CancelRequest_FarmerDeclinesOrDispatches_OrderContinuesAndDeclinesRequest": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OrderCancelAndDeadlineSqlTests.CancelRequest_FarmerDeclinesOrDispatches_OrderContinuesAndDeclinesRequest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.FarmCertificateApiTests.Submit_Valid_PendingReview": [
+    {
+      "name": "[IT UC-FAR-07 #01] An approved farm's certificate is saved as PendingReview with its file and audit entry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_SuspendAndActivate_WritesBeforeAndAfterAudit": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_SuspendAndActivate_WritesBeforeAndAfterAudit",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartQuantityUpdate_ReturnsWholesalePriceAndVietnameseNotification": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartQuantityUpdate_ReturnsWholesalePriceAndVietnameseNotification",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.MarkOverdue_PastDue_Saved": [
+    {
+      "name": "[IT UC-FIN-06 #08] Marking a past-due line overdue saves the status, the note and e-mails the buyer",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_SaveAsDefault_WithOtp": [
+    {
+      "name": "[IT UC-FIN-08 #06] Saving as default needs the e-mail OTP and then stores the default account",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ContractPaymentApiTests.Confirm_FullAmount_LinePaid": [
+    {
+      "name": "[IT UC-FIN-06 #03] Confirming a full transfer pays the line and writes payment, audit and notifications",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Quote_PointsAboveDiscountCap_RejectedWithMaximum": [
+    {
+      "name": "[IT UC-RC-02 #09] Points above the discount cap are rejected with the maximum allowed (MSG-CO-03)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_010_DecideInFavorOfWholesaleBuyerAndBlocksPostResolutionEdits": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_010_DecideInFavorOfWholesaleBuyerAndBlocksPostResolutionEdits",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.CheckoutApiTests.Quote_UsesFarmerProfilePickupAddress": [
+    {
+      "name": "[IT UC-RC-02 #20] Goship is asked for the pickup address saved in the Farmer profile",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.Quote_InvalidVoucher_ClearsDiscountWithoutReservingStock": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.Quote_InvalidVoucher_ClearsDiscountWithoutReservingStock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyOtp_Wrong_Counted": [
+    {
+      "name": "[IT UC-AUTH-08 #06] Wrong OTP is counted",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.RefuseDelivery_PendingRefusal_BlocksConfirmReceived": [
+    {
+      "name": "[IT UC-RC-04 #11] A shipping order offers Refuse Delivery; a pending refusal blocks Confirm Received",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.ProfileBankAccountApiTests.SaveBankAccount_WrongOtp_NothingSaved": [
+    {
+      "name": "[IT UC-AUTH-03 #11] A wrong OTP saves no bank account",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.BrowseMarketplace_AppliesVisibilityFiltersSortingAndPagination": [
+    {
+      "name": "AgriSustain.IntegrationTests.UseCaseApi.AccountMarketplaceFinanceApiTests.BrowseMarketplace_AppliesVisibilityFiltersSortingAndPagination",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_Unlock_ResetsOnlySecurityLock": [
+    {
+      "name": "AgriSustain.IntegrationTests.SqlUseCaseTests.ChangeAccount_Unlock_ResetsOnlySecurityLock",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_07_BrowserCancelHasNoWrites_ConfirmPersistsReviewedTerms": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB05_07_BrowserCancelHasNoWrites_ConfirmPersistsReviewedTerms",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.FullRefund_ThenTransfer_MarksSellerOrderRefunded": [
+    {
+      "name": "AgriSustain.IntegrationTests.Complaints.ComplaintRefundSqlTests.FullRefund_ThenTransfer_MarksSellerOrderRefunded",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DispatchFailure_RollsBackEveryTable_AndRetrySucceeds": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DispatchFailure_RollsBackEveryTable_AndRetrySucceeds",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Users_Anonymous_Unauthorized": [
+    {
+      "name": "[IT UC-ADM-03 #09] Anonymous request to the user list is challenged",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_013_ConcurrentInitialHarvest": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchFlowIntegrationTests.IT_FAR_04_013_ConcurrentInitialHarvest",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartPreparation_PriceChangeRequiresSecondReview": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceApiTests.CartPreparation_PriceChangeRequiresSecondReview",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_007_DispatchRejectsIneligibleBatchesAndOverCommitment": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.FarmerContractIntegrationTests.IT_FAR_08_007_DispatchRejectsIneligibleBatchesAndOverCommitment",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_001_ActualHarvestAndQr": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_001_ActualHarvestAndQr",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.VerifyResetOtp_Wrong_NoGrant": [
+    {
+      "name": "[IT UC-AUTH-07 #06] Wrong reset code issues no grant",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.PlatformDashboard_TranslatesToSql": [
+    {
+      "name": "[UC-ADM-01] Dashboard queries run on SQL Server: orders, new users and pending work",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Preview_IneligibleOrGatewayUnavailable_ReturnsUnavailableAndConflict": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.Preview_IneligibleOrGatewayUnavailable_ReturnsUnavailableAndConflict",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.SqlUseCaseTests.VoucherCode_OfDeletedVoucher_StaysTaken": [
+    {
+      "name": "[UC-PS-01 BR-PV-01] A code of a deleted voucher is never reused",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AuthOtpApiTests.ResetPassword_Weak_FieldError": [
+    {
+      "name": "[IT UC-AUTH-07 #09] Weak new password is a field error",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Search_ClampsPaging": [
+    {
+      "name": "[IT UC-FIN-03 #08] Refund search clamps paging",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_006_QualityBlocksQr": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_006_QualityBlocksQr",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_007_MaximumImageSize": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_007_MaximumImageSize",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogFlowIntegrationTests.IT_FAR_02_007_FilterEmptyAndImmutableRoutes": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogFlowIntegrationTests.IT_FAR_02_007_FilterEmptyAndImmutableRoutes",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.RefundAccountApiTests.Provide_CompletedRefund_Locked": [
+    {
+      "name": "[IT UC-FIN-08 #07] A completed refund is locked",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB07_07_ReadTimeoutFriendlyErrorAndRetry": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.OfftakeDisputeSqlTests.IT_WB07_07_ReadTimeoutFriendlyErrorAndRetry",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_014_PrivateEvidenceDownloadChecksSupportRoleAndHeaders": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT3X.OfftakeDeliveryDisputeIntegrationTests.IT_CS_02_014_PrivateEvidenceDownloadChecksSupportRoleAndHeaders",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_002_WrongExtension": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerFarmingLogEvidenceIntegrationTests.IT_FAR_02_FILE_002_WrongExtension",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.SupportFinancePromotionApiTests.Complaints_Finance_Forbidden": [
+    {
+      "name": "[IT UC-CS-01 #05] Finance staff cannot open the complaint queue",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.OpenQr_InvalidPayloadOrStaleVersion_Returns400And409": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.OpenQr_InvalidPayloadOrStaleVersion_Returns400And409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_012_FilterAndOptions": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonFlowIntegrationTests.IT_FAR_01_012_FilterAndOptions",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Close_Active_Closed": [
+    {
+      "name": "[IT UC-FAR-05 #09] Close early stops an Active campaign (MSG207) and stores Closed",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.DashboardTierFeeApiTests.Tier_WithPastSubscription_NotDeleted": [
+    {
+      "name": "[IT-ADM09-03] A tier with only an expired subscription still cannot be deleted (MSG-ST-05)",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.Register_InvalidInput_FieldErrors": [
+    {
+      "name": "[IT UC-AUTH-01 #06] Mismatched confirmation and unticked terms are field errors",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.OrderTrackingApiTests.History_StatusAndKeyword_Filtered": [
+    {
+      "name": "[IT UC-RC-04 #02] The status tab and the keyword filter the SQL query",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Users_PageSize101_Validation": [
+    {
+      "name": "[IT UC-ADM-03 #11] Page size above 100 is rejected",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_004_CannotInvadeReservations": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerHarvestBatchIntegrationTests.IT_FAR_04_004_CannotInvadeReservations",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UseCaseApi.AdministrationApiTests.Categories_UnknownOperation_NotFound": [
+    {
+      "name": "[IT UC-ADM-05 #10] Unsupported category operation does not match a route",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.AuthRegistrationApiTests.Register_DuplicatePhone_Conflict": [
+    {
+      "name": "[IT UC-AUTH-01 #05] A phone number that already has an account returns 409",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.PreOrderCampaignApiTests.Reschedule_Twice_Msg202": [
+    {
+      "name": "[IT UC-FAR-05 #12] A second reschedule is refused with MSG202 and the window is kept",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DifferentBatchCreatesSeparateLine_AndBulkDeletePreservesUnselectedLine": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.CommerceSqlTests.DifferentBatchCreatesSeparateLine_AndBulkDeletePreservesUnselectedLine",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_003_LifecycleCompletion": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerCropSeasonIntegrationTests.IT_FAR_01_003_LifecycleCompletion",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.List_InvalidStatusOrMalformedDate_Returns400": [
+    {
+      "name": "AgriSustain.IntegrationTests.UT1X.RejectedOrderRefundApiTests.List_InvalidStatusOrMalformedDate_Returns400",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_005_Oversized": [
+    {
+      "name": "AgriSustain.UT2X.Integration.FarmerComplaintEvidenceIntegrationTests.IT_FAR_10_FILE_005_Oversized",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ],
+  "AgriSustain.IntegrationTests.DuIT.BusinessProfileApiTests.Submit_DuplicateTaxCode_Conflict": [
+    {
+      "name": "[IT UC-AUTH-02 #04] A tax code already used by another company returns 409 and saves nothing",
+      "outcome": "Passed",
+      "error": ""
+    }
+  ]
+}

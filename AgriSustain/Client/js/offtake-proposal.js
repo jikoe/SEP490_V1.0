@@ -430,7 +430,8 @@ async function saveProposal(body, asDraft) {
     const errorMessage = draftRouteMissing
       ? 'API chưa có đường dẫn lưu bản nháp. Hãy khởi động lại API rồi thử lại.'
       : error.status >= 500 || !error.status
-        ? 'Chưa thể lưu thay đổi. Vui lòng thử lại.' : error.message;
+        ? asDraft ? 'Chưa thể lưu thay đổi. Vui lòng thử lại.'
+          : 'Chưa thể gửi đề xuất. Vui lòng thử lại.' : error.message;
     notice(message, errorMessage, true);
   } finally {
     next.disabled = false;

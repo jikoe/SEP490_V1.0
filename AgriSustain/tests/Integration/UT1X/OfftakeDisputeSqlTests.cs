@@ -14,7 +14,7 @@ using Xunit;
 namespace AgriSustain.IntegrationTests.UT1X;
 
 /// <summary>Contract cancellation, delivery disputes and Finance settlement for UC-WB-05, UC-WB-07 and UC-FIN-10.</summary>
-public sealed class OfftakeDisputeSqlTests
+public sealed partial class OfftakeDisputeSqlTests
 {
     [CommerceSqlFact]
     [Trait("UseCase", "UC-WB-07")]

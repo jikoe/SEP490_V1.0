@@ -91,12 +91,19 @@ public sealed class FeatureExceptionMiddleware(RequestDelegate next,
                     ? "Không thể lưu bản tóm tắt đơn hàng. Vui lòng tải lại để kiểm tra thông tin mới nhất trước khi thử lại."
                     : "Không thể lưu đơn hàng. Vui lòng tải lại để kiểm tra thông tin mới nhất trước khi thử lại."
                 : null;
+            // UC-WB-05: an unexpected failure while sending a new proposal uses MSG49.
+            // Keep HTTP 500, logging and transaction rollback; other B2B actions retain their own feedback.
+            bool offtakeSubmission = HttpMethods.IsPost(context.Request.Method)
+                && context.Request.Path.Equals(new PathString("/api/b2b/contracts"))
+                && !string.Equals(context.Request.Query["draft"], "true", StringComparison.OrdinalIgnoreCase);
+            string? proposalMessage = offtakeSubmission && !conflict
+                ? "MSG49 – Chưa thể gửi đề xuất. Vui lòng thử lại." : null;
             logger.LogError(exception, "Request failed: {TraceId}", context.TraceIdentifier);
             context.Response.StatusCode = conflict ? 409 : 500;
             await context.Response.WriteAsJsonAsync(new ProblemDetails
             {
                 Status = context.Response.StatusCode,
-                Title = checkoutMessage ?? farmerPayoutMessage ?? farmerBusinessMessage ?? farmerComplaintMessage ?? farmMessage ?? productMessage ?? cartMessage ?? orderMessage ?? refundMessage ?? feeMessage ?? financeMessage ?? (context.Request.Path.StartsWithSegments("/api/farmer/orders")
+                Title = proposalMessage ?? checkoutMessage ?? farmerPayoutMessage ?? farmerBusinessMessage ?? farmerComplaintMessage ?? farmMessage ?? productMessage ?? cartMessage ?? orderMessage ?? refundMessage ?? feeMessage ?? financeMessage ?? (context.Request.Path.StartsWithSegments("/api/farmer/orders")
                     || context.Request.Path.StartsWithSegments("/api/files/evidence")
                     ? conflict ? "Yêu cầu xung đột với dữ liệu hiện tại hoặc đã được xử lý. Vui lòng tải lại; không thực hiện thao tác trùng lặp."
                         : HttpMethods.IsGet(context.Request.Method)
@@ -106,7 +113,7 @@ public sealed class FeatureExceptionMiddleware(RequestDelegate next,
                     : HttpMethods.IsGet(context.Request.Method)
                         ? "Không thể tải dữ liệu. Vui lòng thử lại (MSG126)."
                         : "Không thể lưu dữ liệu. Vui lòng thử lại (MSG123)."),
-                Extensions = { ["code"] = checkoutMessage is not null ? "MSG123" : conflict ? "CONFLICT" : "SERVER_ERROR",
+                Extensions = { ["code"] = proposalMessage is not null ? "MSG49" : checkoutMessage is not null ? "MSG123" : conflict ? "CONFLICT" : "SERVER_ERROR",
                     ["traceId"] = context.TraceIdentifier }
             }, context.RequestAborted);
         }
