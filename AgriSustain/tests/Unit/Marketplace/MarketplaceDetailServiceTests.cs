@@ -301,6 +301,8 @@ public sealed class MarketplaceDetailServiceTests
             Task.FromResult<IReadOnlyList<HarvestBatch>>(Offers.Values.Where(b => b.ProductId == productId).ToArray());
         public void Add(Cart cart) { Adds++; cart.CartId = 601; Cart = cart; }
         public void Remove(CartItem item) => Cart!.CartItems.Remove(item);
+        public Task<bool> BelongsToAnotherCustomerAsync(long userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
+            Task.FromResult(false);
     }
 
     private sealed class RecordingUnitOfWork : IUnitOfWork

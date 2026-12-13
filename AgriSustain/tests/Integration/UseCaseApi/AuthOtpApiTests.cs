@@ -345,6 +345,49 @@ public sealed class AuthOtpApiTests : IAsyncLifetime
         Assert.NotNull(await ChallengeAsync(OtpPurposes.PasswordResetGrant, ApiHost.ResetEmail));
     }
 
+    [CommerceSqlFact(DisplayName = "[IT-AUTH07-12] Malformed e-mail is a field error; no e-mail is sent and no code is stored")]
+    public async Task ForgotPassword_MalformedEmail_FieldError()
+    {
+        var response = await Post("api/auth/forgot-password", new ForgotPasswordRequest("vana@"));
+
+        var problem = await ApiAssert.Status(response, HttpStatusCode.BadRequest);
+        Assert.Equal(["Định dạng email không hợp lệ."], FieldMessages(problem, "email"));
+        Assert.Empty(_api.Email.Sent);
+        Assert.Null(await ChallengeAsync(OtpPurposes.PasswordReset, "vana@"));
+        Assert.Null(await ChallengeAsync(OtpPurposes.PasswordReset, ApiHost.ResetEmail));
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT-AUTH07-13] Mismatched confirmation is a field error (MSG05); the session stays and a corrected request succeeds")]
+    public async Task ResetPassword_Mismatch_FieldErrorKeepsGrant()
+    {
+        string token = await ResetTokenAsync();
+        string hashBefore;
+        await using (var db = _api.Open())
+        {
+            hashBefore = (await db.Users.AsNoTracking().SingleAsync(user => user.UserId == _api.ResetUserId)).PasswordHash;
+        }
+
+        var mismatch = await ResetAsync(token, "NewPass123", "NewPass124");
+
+        var problem = await ApiAssert.Status(mismatch, HttpStatusCode.BadRequest);
+        Assert.Equal(["Mật khẩu xác nhận không khớp."], FieldMessages(problem, "confirmPassword"));
+        Assert.NotNull(await ChallengeAsync(OtpPurposes.PasswordResetGrant, ApiHost.ResetEmail));
+        await using (var db = _api.Open())
+        {
+            Assert.Equal(hashBefore,
+                (await db.Users.AsNoTracking().SingleAsync(user => user.UserId == _api.ResetUserId)).PasswordHash);
+        }
+
+        await ApiAssert.Status(await ResetAsync(token, "NewPass123"), HttpStatusCode.OK);
+        await ApiAssert.Status(await Post("api/auth/login",
+            new { identifier = ApiHost.ResetEmail, password = "NewPass123" }), HttpStatusCode.OK);
+    }
+
+    private static string[] FieldMessages(System.Text.Json.JsonElement problem, string field) =>
+        problem.GetProperty("errors").EnumerateObject()
+            .Single(property => string.Equals(property.Name, field, StringComparison.OrdinalIgnoreCase))
+            .Value.EnumerateArray().Select(message => message.GetString()!).ToArray();
+
     [CommerceSqlFact(DisplayName = "[IT UC-AUTH-07 #10] Current password cannot be reused")]
     public async Task ResetPassword_SameAsCurrent_Rejected()
     {
@@ -380,7 +423,10 @@ public sealed class AuthOtpApiTests : IAsyncLifetime
 
         var sixth = await Post("api/auth/resend-otp", new ResendOtpRequest(NewEmail));
 
-        await ApiAssert.Problem(sixth, HttpStatusCode.TooManyRequests, "OTP_SEND_LIMIT");
+        var problem = await ApiAssert.Problem(sixth, HttpStatusCode.TooManyRequests, "OTP_SEND_LIMIT");
+        // MSG-OTP-06 with {Minutes}: the first of the five codes (T0) leaves the window at T0 + 60 min; now is T0 + 5 min.
+        Assert.Equal("Email này đã yêu cầu quá nhiều mã. Vui lòng thử lại sau 55 phút.",
+            problem.GetProperty("title").GetString());
         Assert.Equal(5, _api.Email.Sent.Count);
         Assert.Equal(before, await ChallengeAsync(OtpPurposes.Registration, NewEmail));
     }
@@ -394,7 +440,17 @@ public sealed class AuthOtpApiTests : IAsyncLifetime
         var sent = Assert.Single(_api.Email.Sent);
         Assert.Equal((NewEmail, OtpPurposes.Registration), (sent.Email, sent.Purpose));
         Assert.Matches("^[0-9]{6}$", sent.Otp);
+        Assert.Equal("482913", sent.Otp);
         Assert.DoesNotContain(_api.Logs.Lines, line => line.Contains("482913"));
+
+        // The e-mail the Gmail adapter builds for the code the pipeline handed over (template of BR-OTP-01).
+        using var mail = AgriSustain.Infrastructure.Email.GmailEmailService.CreateOtpMessage(
+            new AgriSustain.Infrastructure.Email.GmailOptions { SenderAddress = "sender@example.test" },
+            sent.Email, sent.Otp, sent.Purpose);
+        Assert.Equal(NewEmail, Assert.Single(mail.To).Address);
+        Assert.Equal("AgriSustain - Mã xác thực email đăng ký: 482913", mail.Subject);
+        Assert.Contains(">482913</p>", mail.Body);
+        Assert.Contains("Mã có hiệu lực trong 5 phút và chỉ dùng được một lần.", mail.Body);
 
         // Real Gmail adapter with an unreachable SMTP host: the failure is logged without the code.
         await using var gmail = await ApiHost.StartAsync(unreachableGmail: true);

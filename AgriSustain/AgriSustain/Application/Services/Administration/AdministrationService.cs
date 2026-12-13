@@ -146,7 +146,7 @@ public sealed class AdministrationService(
                 // BR-UM-12 / MSG-UM-06: changed by someone else, or this confirmation already applied.
                 return UseCaseResult<AccountActionResultDto>.Failure("STATE_CONFLICT",
                     "Tài khoản này đã thay đổi hoặc thao tác đã được xử lý. Hãy tải lại trạng thái "
-                        + "hiện tại trước khi xác nhận lại.", "Conflict");
+                        + "hiện tại trước khi xác nhận lại. Không có thay đổi nào khác được thực hiện.", "Conflict");
             }
             if (!user.AllowsAccountAction(request.Action, now))
             {

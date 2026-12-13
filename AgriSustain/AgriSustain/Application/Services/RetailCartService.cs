@@ -172,6 +172,11 @@ public sealed class RetailCartService(
         var item = cart?.CartItems.SingleOrDefault(x => x.CartItemId == id);
         if (cart is null || item is null)
         {
+            if (await repository.BelongsToAnotherCustomerAsync(userId, [id], cancellationToken))
+            {
+                return Fail("FORBIDDEN", CartMessages.AccessDenied);
+            }
+
             return Fail("NOT_FOUND", "Không tìm thấy sản phẩm trong giỏ của bạn.");
         }
 
@@ -250,6 +255,11 @@ public sealed class RetailCartService(
         var ids = request.ItemIds.Distinct().ToHashSet();
         if (cart is null || ids.Any(id => !cart.CartItems.Any(x => x.CartItemId == id)))
         {
+            if (await repository.BelongsToAnotherCustomerAsync(userId, ids, cancellationToken))
+            {
+                return Fail("FORBIDDEN", CartMessages.AccessDenied);
+            }
+
             return Fail("NOT_FOUND", "Không tìm thấy dòng trong giỏ hàng của bạn.");
         }
 

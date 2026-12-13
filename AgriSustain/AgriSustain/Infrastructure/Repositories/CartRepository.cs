@@ -62,4 +62,9 @@ public sealed class CartRepository(AgriSustainContext context) : ICartRepository
     public void Add(Cart cart) => context.Carts.Add(cart);
 
     public void Remove(CartItem item) => context.CartItems.Remove(item);
+
+    public Task<bool> BelongsToAnotherCustomerAsync(long userId, IReadOnlyCollection<long> itemIds,
+        CancellationToken cancellationToken) =>
+        context.CartItems.AnyAsync(
+            x => itemIds.Contains(x.CartItemId) && x.Cart.UserId != userId, cancellationToken);
 }

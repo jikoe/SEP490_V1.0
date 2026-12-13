@@ -22,4 +22,8 @@ public interface IRetailCartRepository
     void Add(Cart cart);
 
     void Remove(CartItem item);
+
+    /// <summary>UC-RC-01 AF11: true when any of the cart item ids exists in another customer's cart.</summary>
+    Task<bool> BelongsToAnotherCustomerAsync(long userId, IReadOnlyCollection<long> itemIds,
+        CancellationToken cancellationToken);
 }

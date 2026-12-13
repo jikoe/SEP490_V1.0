@@ -209,10 +209,11 @@ public sealed partial class CommerceApiTests
     }
     [Fact, Trait("UseCase", "UC-RC-01")]
     [Trait("CaseId", "IT-RC-01-AUTO-008")]
-    public async Task CartForeignItem_Returns404WithoutWrite()
+    public async Task CartForeignItem_Returns403Msg121WithoutWrite()
     {
+        // Report 3 UC-RC-01 AF11: access to another customer's cart is denied with MSG121.
         await using var api = await Api.Create(103, "RetailCustomer"); api.Data.AddCartLine();
-        await Error(await api.Client.PutAsJsonAsync("api/cart/items/701/quantity", new QuantityRequest(10)), HttpStatusCode.NotFound, "NOT_FOUND");
+        await Error(await api.Client.PutAsJsonAsync("api/cart/items/701/quantity", new QuantityRequest(10)), HttpStatusCode.Forbidden, "FORBIDDEN");
         Assert.Equal(0, api.Data.Work.Commits);
     }
     [Fact, Trait("UseCase", "UC-FAR-06")]

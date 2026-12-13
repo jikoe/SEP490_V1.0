@@ -67,11 +67,16 @@ export async function addProduct(button, productId, quantity = 1) {
   try {
     const result = await API.addToCart(productId, quantity, { suppressErrorToast: true });
     if (result.success) {
-      const message = result.data.messages?.join(' ') || 'Đã thêm sản phẩm vào giỏ hàng.';
-      Utils.showToast(cleanMessage(message), 'success', document.querySelector('.mkt-header'));
+      const messages = result.data.messages || [];
+      const message = messages.join(' ') || 'Đã thêm sản phẩm vào giỏ hàng.';
+      // MSG81 is a success; any other answer (MSG86: quantity lowered to the stock) is a warning.
+      const plainAdd = messages.every(text => text === CART_MESSAGES.addSuccess);
+      Utils.showToast(cleanMessage(message), plainAdd ? 'success' : 'warning', document.querySelector('.mkt-header'));
       await updateCartBadge();
+      return { messages: plainAdd ? [] : messages, items: result.data.items || [] };
     } else {
       Utils.showToast(cleanMessage(result.error || 'Không thể thêm sản phẩm vào giỏ hàng.'), 'error');
     }
   } finally { button.disabled = false; }
+  return false;
 }

@@ -134,6 +134,7 @@
 .mkt-share { display: flex; width: 100%; gap: 10px; align-items: center; justify-content: center; margin-top: 16px; }
 .mkt-buy, .mkt-buy-note { margin: 0 0 8px; padding: 16px; border: 1px solid var(--mkt-line); border-radius: 12px; background: white; }
 .mkt-buy { display: grid; grid-template-columns: 124px auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 0; border: 0; }
+.mkt-buy .mkt-quantity-error { grid-column: 1 / -1; margin: 0; color: #a62925; font-size: 13px; }
 .mkt-quick-buy { margin-top: auto; }
 .marketplace .mkt-quick-buy .mkt-primary { width: 100%; }
 .mkt-quantity { display: flex; height: 44px; align-items: center; border: 1px solid #d2d9df; border-radius: 7px; background: white; }

@@ -29,26 +29,7 @@ public sealed class GmailEmailService(IOptions<GmailOptions> options, ILogger<Gm
     public async Task<bool> SendOtpEmailAsync(
         string email, string otpCode, string purpose, CancellationToken cancellationToken)
     {
-        string action = purpose switch
-        {
-            OtpPurposes.PasswordReset => "đặt lại mật khẩu",
-            "BankAccount" => "xác nhận thay đổi tài khoản ngân hàng",
-            _ => "xác thực email đăng ký"
-        };
-        using var message = new MailMessage
-        {
-            From = new MailAddress(_options.SenderAddress!, _options.SenderName),
-            Subject = $"AgriSustain - Mã {action}: {otpCode}",
-            IsBodyHtml = true,
-            Body = $"""
-                <p>Xin chào,</p>
-                <p>Mã {action} AgriSustain của bạn là:</p>
-                <p style="font-size:24px;font-weight:bold;letter-spacing:4px">{otpCode}</p>
-                <p>Mã có hiệu lực trong 5 phút và chỉ dùng được một lần. Không chia sẻ mã này với bất kỳ ai.</p>
-                <p>Nếu bạn không yêu cầu mã này, hãy bỏ qua email.</p>
-                """
-        };
-        message.To.Add(email);
+        using var message = CreateOtpMessage(_options, email, otpCode, purpose);
 
         using var client = new SmtpClient(_options.Host, _options.Port)
         {
@@ -72,5 +53,39 @@ public sealed class GmailEmailService(IOptions<GmailOptions> options, ILogger<Gm
                 purpose, email);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Builds the UC-AUTH-08 code e-mail: the subject and text name the purpose, the body shows the 6-digit code and
+    /// states that it is valid for 5 minutes and usable once (BR-OTP-01).
+    /// </summary>
+    /// <param name="options">Gmail settings that give the sender address and name.</param>
+    /// <param name="email">Normalised recipient address.</param>
+    /// <param name="otpCode">Code to send.</param>
+    /// <param name="purpose">Registration, PasswordReset or BankAccount.</param>
+    /// <returns>The message to send; the caller disposes it.</returns>
+    public static MailMessage CreateOtpMessage(GmailOptions options, string email, string otpCode, string purpose)
+    {
+        string action = purpose switch
+        {
+            OtpPurposes.PasswordReset => "đặt lại mật khẩu",
+            "BankAccount" => "xác nhận thay đổi tài khoản ngân hàng",
+            _ => "xác thực email đăng ký"
+        };
+        var message = new MailMessage
+        {
+            From = new MailAddress(options.SenderAddress!, options.SenderName),
+            Subject = $"AgriSustain - Mã {action}: {otpCode}",
+            IsBodyHtml = true,
+            Body = $"""
+                <p>Xin chào,</p>
+                <p>Mã {action} AgriSustain của bạn là:</p>
+                <p style="font-size:24px;font-weight:bold;letter-spacing:4px">{otpCode}</p>
+                <p>Mã có hiệu lực trong 5 phút và chỉ dùng được một lần. Không chia sẻ mã này với bất kỳ ai.</p>
+                <p>Nếu bạn không yêu cầu mã này, hãy bỏ qua email.</p>
+                """
+        };
+        message.To.Add(email);
+        return message;
     }
 }

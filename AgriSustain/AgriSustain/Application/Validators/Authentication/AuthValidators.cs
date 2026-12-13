@@ -50,6 +50,7 @@ public sealed class VerifyOtpRequestValidator : AbstractValidator<VerifyOtpReque
     public VerifyOtpRequestValidator()
     {
         RuleFor(x => x.Email)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Email không được để trống.")
             .EmailAddress().WithMessage("Định dạng email không hợp lệ.");
 
