@@ -45,7 +45,7 @@ public sealed partial class CommerceApiTests
         Assert.Equal(0, api.Data.Products.Adds);
     }
 
-    [Fact, Trait("UseCase", "UC-FAR-06"), Trait("CaseId", "IT-FAR-06-REV-003")]
+    [Fact, Trait("UseCase", "UC-FAR-06"), Trait("CaseId", "IT-FAR-06-REV-006")]
     public async Task RejectApi_PaidOrderCreatesPendingRefundAndInvalidDateRangeReturns400()
     {
         await using var api = await Api.Create();
