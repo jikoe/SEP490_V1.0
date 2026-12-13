@@ -6,11 +6,12 @@ namespace AgriSustain.Application.Validators.Authentication;
 public sealed class ForgotPasswordRequestValidator : AbstractValidator<ForgotPasswordRequest>
 {
     /// <summary>
-    /// E-mail required, at most 255 characters, valid format.
+    /// E-mail required, at most 255 characters, valid format; only the first failing rule is reported.
     /// </summary>
     public ForgotPasswordRequestValidator()
     {
         RuleFor(x => x.Email)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Email không được để trống.")
             .MaximumLength(255).WithMessage("Email không được vượt quá 255 ký tự.")
             .EmailAddress().WithMessage("Định dạng email không hợp lệ.");
@@ -26,6 +27,7 @@ public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPassw
     public ResetPasswordRequestValidator()
     {
         RuleFor(x => x.Email)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Email không được để trống.")
             .EmailAddress().WithMessage("Định dạng email không hợp lệ.");
 

@@ -18,6 +18,12 @@ const unitOf = (item) => item.unit || DEFAULT_UNIT;
 const stepOf = (item) => item.quantityStep || 1;
 const findItem = (id) => (cart?.items || []).find((x) => x.cartItemId === id);
 
+// UC-RC-01 AF11: when the service does not answer or fails (no status or 5xx) the cart shows
+// MSG126 while loading and MSG123 while saving; a refusal by the server (4xx, e.g. MSG121)
+// keeps the server's own message.
+const failureText = (res, fallback) =>
+  res?.status >= 400 && res.status < 500 && res.error ? res.error : fallback;
+
 document.addEventListener('DOMContentLoaded', async () => {
   Components.init();
   if (!Auth.isAuthenticated()) {
@@ -138,11 +144,11 @@ async function loadCart() {
       handlePricePolicyCheck(cart);
       renderCart();
     } else {
-      showError(res.error || 'Không thể tải giỏ hàng từ máy chủ.');
+      showError(failureText(res, CART_MESSAGES.loadFailed));
       byId('cart-reload-wrap').hidden = false;
     }
   } catch (err) {
-    showError(err.message || 'Lỗi kết nối khi tải giỏ hàng.');
+    showError(CART_MESSAGES.loadFailed);
     byId('cart-reload-wrap').hidden = false;
   } finally {
     setBusy(false);
@@ -400,10 +406,10 @@ async function mutateSelection(itemIds, isSelected) {
       }
       renderCart();
     } else {
-      showError(res.error || 'Không thể cập nhật lựa chọn sản phẩm.');
+      showError(failureText(res, CART_MESSAGES.saveFailed));
     }
   } catch (err) {
-    showError(err.message || 'Lỗi khi cập nhật lựa chọn.');
+    showError(CART_MESSAGES.saveFailed);
   } finally {
     setBusy(false);
   }
@@ -455,12 +461,13 @@ async function handleAcceptQuantity(cartItemId, val) {
       if (quantityKey) {
         quantityError = fields[quantityKey][0] || res.error;
       } else {
-        showError(res.error || 'Không thể lưu số lượng. Vui lòng tải lại giỏ hàng.');
+        renderCart();
+        showError(failureText(res, CART_MESSAGES.saveFailed));
       }
     }
   } catch (err) {
-    showError(err.message || 'Lỗi khi lưu số lượng.');
     renderCart();
+    showError(CART_MESSAGES.saveFailed);
   } finally {
     setBusy(false);
     if (quantityError) cartFields.show([[input(), quantityError]]);
@@ -506,10 +513,10 @@ async function executeRemoval() {
       renderCart();
       showNotice(`Đã xóa ${ids.length} sản phẩm khỏi giỏ hàng.`);
     } else {
-      showError(res.error || 'Không thể xóa sản phẩm khỏi giỏ hàng.');
+      showError(failureText(res, CART_MESSAGES.saveFailed));
     }
   } catch (err) {
-    showError(err.message || 'Lỗi kết nối khi xóa sản phẩm.');
+    showError(CART_MESSAGES.saveFailed);
   } finally {
     setBusy(false);
   }

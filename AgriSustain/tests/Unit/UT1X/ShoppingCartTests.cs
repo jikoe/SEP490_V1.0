@@ -367,6 +367,25 @@ public sealed class ShoppingCartTests
         Assert.Equal("NOT_FOUND", (await f.RetailCartService.ChangeQuantityAsync(102, 999, 2, default)).Error!.Code);
     }
 
+    [Fact, Trait("CaseId", "UT-RC-01-R4-001")]
+    public async Task AnotherCustomersLine_IsDeniedWithMsg121AndNothingChanges()
+    {
+        // Report 3 UC-RC-01 AF11: access to another customer's cart is denied (MSG121).
+        var f = new CommerceFixture();
+        var item = f.AddCartLine(id: 701, selected: false);
+        var quantity = item.Quantity;
+        var change = await f.RetailCartService.ChangeQuantityAsync(103, 701, 9, default);
+        var select = await f.RetailCartService.SetSelectionAsync(103, new([701], true), false, default);
+        var remove = await f.RetailCartService.RemoveItemsAsync(103, [701], default);
+        foreach (var result in new[] { change, select, remove })
+        {
+            Assert.Equal("FORBIDDEN", result.Error!.Code);
+            Assert.Equal(CartMessages.AccessDenied, result.Error.Message);
+        }
+        Assert.Equal(quantity, item.Quantity); Assert.False(item.IsSelected);
+        Assert.Equal(0, f.Carts.Removals); Assert.Equal(0, f.Work.Commits);
+    }
+
     private static CartItem Second(CommerceFixture f)
     {
         var p = new Product

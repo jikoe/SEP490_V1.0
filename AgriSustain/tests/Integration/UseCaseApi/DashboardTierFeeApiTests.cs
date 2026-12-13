@@ -30,18 +30,54 @@ public sealed class DashboardTierFeeApiTests : IAsyncLifetime
         var response = await _api.As(_api.FarmerUserId, "Farmer").GetAsync("api/admin/dashboard");
 
         await ApiAssert.Status(response, HttpStatusCode.Forbidden);
+        string body = await response.Content.ReadAsStringAsync();
+        foreach (string metric in new[] { "gmv", "orders", "newUsers", "pendingWork", "pendingSummary" })
+        {
+            Assert.DoesNotContain($"\"{metric}\"", body, StringComparison.OrdinalIgnoreCase);
+        }
+        await ApiAssert.Status(await _api.Admin().GetAsync("api/admin/dashboard"), HttpStatusCode.OK);
     }
 
     [CommerceSqlFact(DisplayName = "[IT-ADM01-04] A range longer than 12 months is a field error on To (MSG-DB-01)")]
     public async Task Dashboard_RangeAbove12Months_FieldError()
     {
+        // Probe: if any dashboard query ran, the failing GMV section would be logged as unavailable.
+        _api.FinanceMetricFails = true;
+
         var response = await _api.Admin().GetAsync("api/admin/dashboard?from=2026-01-01&to=2027-01-01");
 
         var problem = await ApiAssert.Status(response, HttpStatusCode.BadRequest);
         ApiAssert.HasFieldError(problem, "To");
         var toErrors = problem.GetProperty("errors").EnumerateObject()
             .Single(x => string.Equals(x.Name, "To", StringComparison.OrdinalIgnoreCase)).Value;
-        Assert.Contains("không quá 12 tháng", toErrors[0].GetString());
+        Assert.Equal(AgriSustain.Application.Services.Administration.PlatformDashboardService.InvalidRangeMessage, Assert.Single(toErrors.EnumerateArray()).GetString());
+        Assert.False(problem.TryGetProperty("gmv", out _));
+        Assert.False(problem.TryGetProperty("orders", out _));
+        // The range check stops the request before the dashboard queries: the GMV probe never ran.
+        Assert.DoesNotContain(_api.Logs.Lines, line => line.Contains("Platform dashboard section"));
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT-ADM01-05] GMV unavailable: the other sections load, GMV is null and named in Unavailable; the next refresh succeeds (MSG-DB-03)")]
+    public async Task Dashboard_GmvFails_PartialThenRefreshRecovers()
+    {
+        _api.FinanceMetricFails = true;
+
+        var partial = await ApiAssert.Status(await _api.Admin().GetAsync("api/admin/dashboard"), HttpStatusCode.OK);
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, partial.GetProperty("gmv").ValueKind);
+        Assert.Equal(["Gmv"], partial.GetProperty("unavailable").EnumerateArray().Select(x => x.GetString()));
+        foreach (string section in new[] { "orders", "newUsers", "pendingSummary", "pendingWork" })
+        {
+            Assert.NotEqual(System.Text.Json.JsonValueKind.Null, partial.GetProperty(section).ValueKind);
+        }
+        Assert.Contains(_api.Logs.Lines, line => line.Contains("Platform dashboard section unavailable: Gmv"));
+
+        _api.FinanceMetricFails = false;
+        _api.Clock.Advance(TimeSpan.FromSeconds(60));
+        var refreshed = await ApiAssert.Status(await _api.Admin().GetAsync("api/admin/dashboard"), HttpStatusCode.OK);
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Number, refreshed.GetProperty("gmv").ValueKind);
+        Assert.Empty(refreshed.GetProperty("unavailable").EnumerateArray());
     }
 
     // ---------- UC-ADM-09 ----------
@@ -59,8 +95,12 @@ public sealed class DashboardTierFeeApiTests : IAsyncLifetime
 
         var problem = await ApiAssert.Problem(duplicate, HttpStatusCode.BadRequest, "TIER_DUPLICATE");
         ApiAssert.HasFieldError(problem, "Name");
+        // MSG-ST-02 under the Name field: "A subscription tier named {Name} already exists."
+        string nameError = problem.GetProperty("errors").EnumerateObject()
+            .Single(x => string.Equals(x.Name, "Name", StringComparison.OrdinalIgnoreCase)).Value.EnumerateArray().Single().GetString()!;
+        Assert.Matches("^Đã có gói tên (Gói Vàng|gói vàng)\\.$", nameError);
         await using var db = _api.Open();
-        Assert.Single(await db.B2bsubscriptionPackages.ToListAsync());
+        Assert.Equal("Gói Vàng", Assert.Single(await db.B2bsubscriptionPackages.ToListAsync()).PackageName);
     }
 
     [CommerceSqlFact(DisplayName = "[IT-ADM09-05] Editing a purchased tier changes the tier only; the active subscription keeps its snapshot (BR-ST-03)")]
@@ -154,15 +194,29 @@ public sealed class DashboardTierFeeApiTests : IAsyncLifetime
         var response = await _api.Admin().PostAsJsonAsync($"api/admin/subscription-tiers/{tierId}/delete",
             new SubscriptionTierChangeRequest(true, version));
 
-        await ApiAssert.Problem(response, HttpStatusCode.Conflict, "TIER_PURCHASED");
+        var problem = await ApiAssert.Problem(response, HttpStatusCode.Conflict, "TIER_PURCHASED");
+        // MSG-ST-05: "Tier {Name} has been purchased, so it cannot be deleted. Deactivate it instead."
+        Assert.Equal("Gói Gói Bạc đã có người mua nên không thể xóa. Hãy ngừng kích hoạt gói thay vì xóa.",
+            problem.GetProperty("title").GetString());
         await using var check = _api.Open();
-        Assert.Single(await check.B2bsubscriptionPackages.ToListAsync());
+        Assert.Equal(tierId, Assert.Single(await check.B2bsubscriptionPackages.ToListAsync()).PackageId);
+        Assert.Equal(tierId, Assert.Single(await check.B2bsubscriptions.ToListAsync()).PackageId);
+        Assert.DoesNotContain(await check.AuditLogs.Select(log => log.Action).ToListAsync(), action => action == "DeleteTier");
     }
 
     [CommerceSqlFact(DisplayName = "[IT-ADM09-04] A Retail customer cannot open tier management")]
     public async Task Tiers_RetailCustomer_Forbidden()
     {
-        await ApiAssert.Status(await _api.Buyer().GetAsync("api/admin/subscription-tiers"), HttpStatusCode.Forbidden);
+        await ApiAssert.Status(await _api.Admin().PostAsJsonAsync("api/admin/subscription-tiers", Tier("Gói Vàng")),
+            HttpStatusCode.OK);
+
+        var response = await _api.Buyer().GetAsync("api/admin/subscription-tiers");
+
+        await ApiAssert.Status(response, HttpStatusCode.Forbidden);
+        Assert.DoesNotContain("Gói Vàng", await response.Content.ReadAsStringAsync());
+        var adminView = await _api.Admin().GetAsync("api/admin/subscription-tiers");
+        await ApiAssert.Status(adminView, HttpStatusCode.OK);
+        Assert.Contains("Gói Vàng", await adminView.Content.ReadAsStringAsync());
     }
 
     // ---------- UC-FIN-05 ----------
@@ -219,9 +273,9 @@ public sealed class DashboardTierFeeApiTests : IAsyncLifetime
         Assert.Equal(FeePolicy.StateScheduled, policy.State(today));
         var actions = await check.AuditLogs.Where(x => x.EntityType == PlatformFeeService.AuditFeePolicy && x.EntityId == policyId)
             .OrderBy(x => x.AuditLogId).Select(x => x.Action).ToListAsync();
-        Assert.Equal("CreateFeePolicy", actions[0]);
-        Assert.Contains("SubmitFeePolicy", actions);
-        Assert.Contains(actions, a => a.StartsWith("Approve", StringComparison.Ordinal));
+        Assert.Equal(3, actions.Count);
+        Assert.Equal(("CreateFeePolicy", "SubmitFeePolicy"), (actions[0], actions[1]));
+        Assert.StartsWith("Approve", actions[2], StringComparison.Ordinal);
     }
 
     [CommerceSqlFact(DisplayName = "[IT-FIN05-03] A completed partial refund reverses the refunded share of the fees (BR-FEE-08)")]
@@ -292,19 +346,38 @@ public sealed class DashboardTierFeeApiTests : IAsyncLifetime
 
         await using var check = _api.Open();
         var refund = await check.RefundTransactions.SingleAsync();
+        // 5 of 10 kg of spinach after its 10 % voucher share: 5 × 15 000 × 0.9 = 67 500 ₫ of the 180 000 ₫ seller order.
+        Assert.Equal(67_500m, refund.Amount);
         decimal share = refund.Amount / 180_000m;
-        Assert.InRange(share, 0.01m, 0.99m);
+        Assert.Equal(0.375m, share);
         var fees = await check.OrderItemFees.ToListAsync();
         foreach (var fee in fees.Where(x => x.RefundMode == FeeType.RefundProportional))
         {
             Assert.Equal(decimal.Round(fee.Amount * share, 0, MidpointRounding.AwayFromZero), fee.ReversedAmount);
         }
+        var commission = fees.Where(x => x.FeeCode == "PLATFORM_COMMISSION").OrderBy(x => x.OrderItemId).ToList();
+        Assert.Equal([(7_500m, 2_813m), (2_500m, 938m)], commission.Select(x => (x.Amount, x.ReversedAmount)));
         Assert.Equal(0m, fees.Single(x => x.FeeCode == "SERVICE_FIXED").ReversedAmount);
+        // DBR-65: 0 <= ReversedAmount <= Amount; net fee kept = 10 000 - 3 751 commission + 3 000 service.
+        Assert.All(fees, x => Assert.InRange(x.ReversedAmount, 0m, x.Amount));
+        Assert.Equal(9_249m, fees.Sum(x => x.Amount - x.ReversedAmount));
     }
 
     [CommerceSqlFact(DisplayName = "[IT-FIN05-04] A Retail customer cannot open fee management")]
     public async Task Fees_RetailCustomer_Forbidden()
     {
-        await ApiAssert.Status(await _api.Buyer().GetAsync("api/finance/fees"), HttpStatusCode.Forbidden);
+        await CommissionTypeAsync();
+
+        var buyer = await _api.Buyer().GetAsync("api/finance/fees");
+
+        await ApiAssert.Status(buyer, HttpStatusCode.Forbidden);
+        Assert.DoesNotContain("PLATFORM_COMMISSION", await buyer.Content.ReadAsStringAsync());
+        // The same list opens for Finance Staff and the System Administrator.
+        foreach (var allowed in new[] { _api.Finance(), _api.Admin() })
+        {
+            var response = await allowed.GetAsync("api/finance/fees");
+            await ApiAssert.Status(response, HttpStatusCode.OK);
+            Assert.Contains("PLATFORM_COMMISSION", await response.Content.ReadAsStringAsync());
+        }
     }
 }

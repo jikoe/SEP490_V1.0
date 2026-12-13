@@ -26,6 +26,9 @@ public static class CartMessages
 
     public const string InvalidSelection = "Chọn 1–100 dòng sản phẩm hợp lệ.";
 
+    // MSG121 (UC-RC-01 AF11): access to another customer's cart is denied.
+    public const string AccessDenied = "Bạn không có quyền truy cập hoặc thực hiện thao tác này.";
+
     public static string Removed(int count) =>
         $"Đã xóa {count} sản phẩm khỏi giỏ hàng của bạn.";
 

@@ -670,6 +670,7 @@ public sealed class SqlUseCaseTests : IAsyncLifetime
         Assert.Equal("POINTS_INVALID", result.Error?.Code);
         Assert.Contains("tối đa 10000 điểm", result.Error!.Message);
         Assert.Empty(await _context.RetailCheckoutQuotes.ToListAsync());
+        Assert.Empty(await _context.Orders.ToListAsync());
     }
 
     [Fact(DisplayName = "[IT UC-RC-02 #10] Points above the balance are rejected (POINTS_INVALID)")]
@@ -697,6 +698,9 @@ public sealed class SqlUseCaseTests : IAsyncLifetime
         Assert.Empty(await _context.Orders.ToListAsync());
         Assert.Empty(await _context.VoucherRedemptions.ToListAsync());
         Assert.Single(await _context.CartItems.ToListAsync());
+        var batch = await _context.HarvestBatches.AsNoTracking().SingleAsync();
+        Assert.Equal((10m, 0m), (batch.AvailableQuantity, batch.ReservedQuantity));
+        Assert.Equal(1000, await new CheckoutRepository(_context).PointsAsync(2, default));
     }
 
     [Fact]

@@ -59,7 +59,8 @@ function render() {
     <section class="mkt-product-information"><a class="mkt-category-pill" href="index.html?categoryId=${product.categoryId}">${esc(product.category)}</a><h1>${esc(product.name)}</h1><p class="mkt-short-description">${product.region ? `Nông sản ${esc(product.region)} – ` : ''}${esc(product.supplier)}</p>${rating(product)}<div class="mkt-detail-price">${price(product)}</div>
     <ul class="mkt-highlights"><li>${icon()}Nguồn gốc: ${esc(product.region || 'Chưa cập nhật')}</li><li>${icon('shield')}${certificates.length ? `Chứng nhận: ${esc(product.certifications.join(', '))}` : detail.isFarmVerified ? 'Nhà cung cấp đã xác thực' : 'Xem thông tin nhà cung cấp'}</li><li>${icon('grid')}Còn ${Number(product.availableQuantity).toLocaleString('vi-VN')} ${esc(product.unit)} khả dụng</li>
     ${detail.wholesalePrice != null && detail.wholesaleMinQuantity != null ? `<li>${icon('card')}Giá sỉ: ${Utils.formatVND(detail.wholesalePrice)} / ${esc(product.unit)} từ ${detail.wholesaleMinQuantity} ${esc(product.unit)}</li>` : ''}</ul>
-    <form id="detail-buy"><fieldset id="detail-buy-fields" class="mkt-buy" ${maxQuantity < 1 ? 'disabled' : ''}>
+    <form id="detail-buy" novalidate><fieldset id="detail-buy-fields" class="mkt-buy" ${maxQuantity < 1 ? 'disabled' : ''}>
+      <p id="detail-quantity-error" class="mkt-quantity-error" role="alert" hidden></p>
       <div class="mkt-quantity"><button id="detail-quantity-minus" type="button" aria-label="Giảm số lượng" disabled>−</button>
       <input id="detail-quantity" name="quantity" aria-label="Số lượng" type="number" min="1" max="${maxQuantity || 1}" step="1" value="1" required>
       <button id="detail-quantity-plus" type="button" aria-label="Tăng số lượng">+</button></div>
@@ -83,17 +84,51 @@ function render() {
   const decrease = document.getElementById('detail-quantity-minus');
   const increase = document.getElementById('detail-quantity-plus');
   const buyFields = document.getElementById('detail-buy-fields');
+  const quantityError = document.getElementById('detail-quantity-error');
   let adding = false;
+  let lastValidQuantity = 1;
+  // UC-RC-01 AF1 → AF5: a blank, non-numeric, zero, negative or wrong-increment quantity shows MSG167
+  // above the quantity field and keeps the last valid quantity. A quantity above the stock is sent:
+  // the server lowers it to the maximum orderable amount and answers with MSG86 (AF6).
+  function showQuantityError(message, invalid = Boolean(message)) {
+    quantityError.textContent = message;
+    quantityError.hidden = !message;
+    if (invalid) quantityInput.setAttribute('aria-invalid', 'true');
+    else quantityInput.removeAttribute('aria-invalid');
+  }
+  function acceptQuantity() {
+    const raw = quantityInput.value.trim();
+    const quantity = Number(raw);
+    if (!raw || !Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity) || quantity > 999999999) {
+      showQuantityError(CART_MESSAGES.invalidQuantity(product.unit));
+      quantityInput.value = lastValidQuantity;
+      updateQuantityButtons();
+      return null;
+    }
+    showQuantityError('');
+    lastValidQuantity = quantity;
+    return quantity;
+  }
   function updateQuantityButtons() {
     const quantity = quantityInput.valueAsNumber;
     decrease.disabled = !(quantity > 1);
     increase.disabled = !Number.isFinite(quantity) || quantity >= maxQuantity;
   }
   quantityInput.addEventListener('input', updateQuantityButtons);
+  // Leaving the field validates it at once. When the field is left by pressing Add (or Enter), the
+  // submit validates instead: validating on blur would restore the last valid quantity before the
+  // submit reads it, and the message would move the button away from the pointer.
+  let submitting = false;
+  const addButton = document.getElementById('detail-add-cart');
+  addButton.addEventListener('pointerdown', () => { submitting = true; });
+  addButton.addEventListener('pointerleave', () => { submitting = false; });
+  quantityInput.addEventListener('keydown', event => { if (event.key === 'Enter') submitting = true; });
+  quantityInput.addEventListener('change', () => { if (!submitting) acceptQuantity(); });
   for (const [button, direction] of [[decrease, -1], [increase, 1]]) {
     button.addEventListener('click', () => {
       const current = Number.isFinite(quantityInput.valueAsNumber) ? quantityInput.valueAsNumber : 1;
       quantityInput.value = Math.max(1, Math.min(maxQuantity, Math.round(current) + direction));
+      acceptQuantity();
       updateQuantityButtons();
     });
   }
@@ -104,13 +139,22 @@ function render() {
       window.location.href = `../WholesaleBuyer/wholesale-order.html?productId=${product.id}`;
       return;
     }
-    if (adding || maxQuantity < 1 || !quantityInput.reportValidity()) return;
+    submitting = false;
+    if (adding || maxQuantity < 1) return;
+    const quantity = acceptQuantity();
+    if (quantity == null) { quantityInput.focus(); return; }
     adding = true;
     buyFields.disabled = true;
     const button = document.getElementById('detail-add-cart');
     button.textContent = 'Đang thêm…';
     try {
-      await addProduct(button, product.id, quantityInput.valueAsNumber);
+      const added = await addProduct(button, product.id, quantity);
+      // AF6: the cart line was lowered to the stock; MSG86 is shown in red above the quantity field
+      // and the field is kept within the orderable maximum.
+      if (added?.messages.length) showQuantityError(cleanMessage(added.messages.join(' ')), false);
+      // The field shows the quantity the server kept for this product (current stock, not the page's).
+      const line = added?.messages.length && added.items.find(item => item.productId === product.id);
+      if (line) quantityInput.value = lastValidQuantity = Number(line.quantity);
     } finally {
       adding = false;
       buyFields.disabled = false;

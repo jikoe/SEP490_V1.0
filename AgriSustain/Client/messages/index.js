@@ -91,7 +91,10 @@ const DefaultCartMessages = {
   addFailed: 'Không thể thêm sản phẩm vào giỏ hàng.',
   cannotProceed: 'Chưa thể tiến hành thanh toán. Vui lòng kiểm tra lại giỏ hàng.',
   loadCartError: 'Không thể tải giỏ hàng từ máy chủ.',
-  updateQuantityFailed: 'Không thể lưu số lượng. Vui lòng tải lại giỏ hàng để xem dữ liệu đã được lưu.'
+  updateQuantityFailed: 'Không thể lưu số lượng. Vui lòng tải lại giỏ hàng để xem dữ liệu đã được lưu.',
+  // MSG126 / MSG123 (UC-RC-01 AF11): service failure while loading or saving the cart.
+  loadFailed: 'Không thể tải giỏ hàng. Vui lòng thử lại. Dữ liệu chưa tải được không được hiển thị là giỏ trống.',
+  saveFailed: 'Không thể lưu giỏ hàng. Vui lòng tải lại để kiểm tra thông tin mới nhất trước khi thử lại.'
 };
 
 const DefaultCheckoutMessages = {

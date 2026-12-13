@@ -140,6 +140,104 @@ public sealed class SupportFinancePromotionApiTests : IAsyncLifetime
         Assert.StartsWith("Evidence Overdue", audit.Reason);
     }
 
+    [CommerceSqlFact(DisplayName = "[IT-CS01-10] JOB-11 full refund: Pending refund, buyer/farmer/finance told in-app and by email, never decided twice")]
+    public async Task Overdue_SellerSilent_NotifiesAllOnce()
+    {
+        await ApiAssert.Status(await _api.Support().PostAsJsonAsync($"{Complaint()}/request-info",
+            new RequestComplaintInfoRequest(ComplaintParties.Seller, "Gửi ảnh lô hàng")), HttpStatusCode.OK);
+        _api.Clock.Advance(TimeSpan.FromHours(49));
+
+        var processor = _api.Service(sp => sp.GetRequiredService<IComplaintEvidenceTimeoutProcessor>(), out var scope);
+        int resolved;
+        using (scope)
+        {
+            resolved = await processor.ResolveOverdueAsync(default);
+        }
+
+        Assert.Equal(1, resolved);
+        await using var db = _api.Open();
+        Assert.Equal(DisputeTicket.StatusRefundPending, (await db.DisputeTickets.SingleAsync()).TicketStatus);
+        Assert.Equal(180_000m, (await db.RefundTransactions.SingleAsync()).Amount);
+        var refund = await db.RefundTransactions.SingleAsync();
+        Assert.Equal(("Pending", (long?)_api.TicketId), (refund.RefundStatus, refund.DisputeTicketId));
+        // JOB-11: the RetailCustomer, the Farmer and, for a refund, Finance Staff are told in-app and by email.
+        var notices = await db.Notifications.Where(n => n.SentAt >= ApiHost.T0.UtcDateTime.AddHours(48))
+            .Select(n => new { n.UserId, n.DeliveryChannel }).ToListAsync();
+        foreach (long user in new[] { _api.OtherBuyerId, _api.FarmerUserId, _api.FinanceId })
+        {
+            Assert.Contains(notices, n => n.UserId == user && n.DeliveryChannel == "InApp");
+            Assert.Contains(notices, n => n.UserId == user && n.DeliveryChannel == "Email");
+        }
+        int noticeCount = await db.Notifications.CountAsync();
+
+        // A second run does not decide the same complaint again.
+        int again;
+        var second = _api.Service(sp => sp.GetRequiredService<IComplaintEvidenceTimeoutProcessor>(), out var secondScope);
+        using (secondScope)
+        {
+            again = await second.ResolveOverdueAsync(default);
+        }
+        Assert.Equal(0, again);
+        await using var check = _api.Open();
+        Assert.Single(await check.RefundTransactions.ToListAsync());
+        Assert.Single(await check.AuditLogs.Where(log => log.Action == "AutoResolveComplaint").ToListAsync());
+        Assert.Equal(noticeCount, await check.Notifications.CountAsync());
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT-CS01-11] JOB-11 decides at most 25 overdue complaints per run; the rest are decided on the next run")]
+    public async Task Overdue_BatchOf25_RestOnNextRun()
+    {
+        var now = ApiHost.T0.UtcDateTime;
+        await using (var db = _api.Open())
+        {
+            var farm = await db.FarmerProfiles.SingleAsync(x => x.UserId == _api.FarmerUserId);
+            for (int i = 1; i <= 30; i++)
+            {
+                var order = new Order
+                {
+                    BuyerUserId = _api.OtherBuyerId, OrderCode = $"RC-CS01-11-{i:00}", OrderType = "Retail", OrderDate = now.AddDays(-3),
+                    ShippingAddress = "Test address", OrderStatus = "Completed", RecipientNameSnapshot = "Buyer",
+                    RecipientPhoneSnapshot = "0912345678", CheckoutRequestKey = Guid.NewGuid().ToString("D"),
+                    TotalAmount = 50_000, FinalAmount = 50_000
+                };
+                var sellerOrder = new SellerOrder { FarmerProfileId = farm.FarmerProfileId, SellerOrderCode = $"SO-CS01-11-{i:00}",
+                    Status = "Completed", Subtotal = 50_000, FinalAmount = 50_000, DeliveredAt = now.AddDays(-2) };
+                order.SellerOrders.Add(sellerOrder);
+                var ticket = new DisputeTicket { SubmittedByUserId = _api.OtherBuyerId, SellerOrder = sellerOrder, DisputeReason = "Damaged",
+                    TicketStatus = DisputeTicket.StatusWaitingInfo, CreatedAt = now.AddDays(-2) };
+                // Only the buyer was asked and did not answer within 48 hours: every request is past its deadline.
+                ticket.DisputeEvidenceRequests.Add(new DisputeEvidenceRequest { RequestedPartyUserId = _api.OtherBuyerId,
+                    RequestedByUserId = _api.SupportId, RequestedAt = now.AddHours(-49).AddMinutes(-i), DueAt = now.AddHours(-1).AddMinutes(-i),
+                    RequestStatus = DisputeTicket.EvidenceRequestPending, Instructions = "Gửi ảnh" });
+                db.Orders.Add(order);
+                db.DisputeTickets.Add(ticket);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        async Task<int> RunAsync()
+        {
+            var processor = _api.Service(sp => sp.GetRequiredService<IComplaintEvidenceTimeoutProcessor>(), out var scope);
+            using (scope) return await processor.ResolveOverdueAsync(default);
+        }
+        async Task<(int Rejected, int Waiting)> CountAsync()
+        {
+            await using var db = _api.Open();
+            var batch = db.DisputeTickets.Where(x => x.SellerOrder!.SellerOrderCode.StartsWith("SO-CS01-11-"));
+            return (await batch.CountAsync(x => x.TicketStatus == DisputeTicket.StatusRejected),
+                await batch.CountAsync(x => x.TicketStatus == DisputeTicket.StatusWaitingInfo));
+        }
+
+        Assert.Equal(25, await RunAsync());
+        Assert.Equal((25, 5), await CountAsync());
+        Assert.Equal(5, await RunAsync());
+        Assert.Equal((30, 0), await CountAsync());
+        Assert.Equal(0, await RunAsync());
+        await using var check = _api.Open();
+        Assert.Equal(30, await check.AuditLogs.CountAsync(log => log.Action == "AutoResolveComplaint"));
+        Assert.Empty(await check.RefundTransactions.ToListAsync());
+    }
+
     [CommerceSqlFact(DisplayName = "[IT UC-CS-01 #11] Evidence that does not belong to the ticket is not served")]
     public async Task Evidence_NotOnTicket_NotFound()
     {
@@ -237,36 +335,31 @@ public sealed class SupportFinancePromotionApiTests : IAsyncLifetime
         return (refund.RefundTransactionId, buyer.UserId, contract.ContractNumber);
     }
 
-    [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #16] A contract-termination refund is listed with its contract and WholesaleBuyer, awaiting the account")]
-    public async Task Refunds_TerminationRefund_ListedWithContractSource()
+    [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #16] A contract-termination refund is not in the Process Refund queue (it is a UC-FIN-10 ticket)")]
+    public async Task Refunds_TerminationRefund_NotInProcessRefundQueue()
     {
-        var (refundId, _, contractNumber) = await TerminationRefundAsync();
+        var (refundId, _, _) = await TerminationRefundAsync();
 
         var response = await _api.Finance().GetAsync("api/finance/refunds?pageSize=50");
 
         var body = await ApiAssert.Status(response, HttpStatusCode.OK);
-        var item = body.GetProperty("items").EnumerateArray()
-            .Single(x => x.GetProperty("refundId").GetInt64() == refundId);
-        Assert.Equal(RefundSources.ContractTermination, item.GetProperty("sourceType").GetString());
-        Assert.Equal(contractNumber, item.GetProperty("orderCode").GetString());
-        Assert.Equal("Công ty Mua Sỉ", item.GetProperty("buyerName").GetString());
-        Assert.False(item.GetProperty("hasReceivingAccount").GetBoolean());
+        Assert.DoesNotContain(body.GetProperty("items").EnumerateArray(),
+            x => x.GetProperty("refundId").GetInt64() == refundId);
+        await ApiAssert.Problem(await _api.Finance().GetAsync($"api/finance/refunds/{refundId}"),
+            HttpStatusCode.NotFound, "REFUND_NOT_FOUND");
     }
 
-    [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #17] Remind Customer on a termination refund notifies the WholesaleBuyer, at most once per 24 hours")]
-    public async Task Refunds_TerminationRefund_RemindsWholesaleBuyer()
+    [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #17] Remind Customer of Process Refund does not act on a termination refund (UC-FIN-10)")]
+    public async Task Refunds_TerminationRefund_RemindNotHandledHere()
     {
-        var (refundId, buyerUserId, contractNumber) = await TerminationRefundAsync();
+        var (refundId, buyerUserId, _) = await TerminationRefundAsync();
 
-        await ApiAssert.Status(await _api.Finance().PostAsync($"api/finance/refunds/{refundId}/remind-account", null),
-            HttpStatusCode.OK);
-        var again = await _api.Finance().PostAsync($"api/finance/refunds/{refundId}/remind-account", null);
+        var response = await _api.Finance().PostAsync($"api/finance/refunds/{refundId}/remind-account", null);
 
-        await ApiAssert.Problem(again, HttpStatusCode.Conflict, "REFUND_REMINDER_TOO_SOON");
+        await ApiAssert.Problem(response, HttpStatusCode.NotFound, "REFUND_NOT_FOUND");
         await using var db = _api.Open();
-        var notices = await db.Notifications.Where(n => n.UserId == buyerUserId).ToListAsync();
-        Assert.Contains(notices, n => n.DeliveryChannel == "Email" && n.Title.Contains(contractNumber));
-        Assert.Contains(notices, n => n.DeliveryChannel != "Email" && n.Content.Contains(contractNumber));
+        Assert.Empty(await db.Notifications.Where(n => n.UserId == buyerUserId).ToListAsync());
+        Assert.Empty(await db.AuditLogs.Where(log => log.Action == "RemindRefundAccount").ToListAsync());
     }
 
     [CommerceSqlFact(DisplayName = "[IT UC-FIN-03 #03] Customer support cannot open the refund queue")]
@@ -778,6 +871,57 @@ public sealed class SupportFinancePromotionApiTests : IAsyncLifetime
         var refund = await check.RefundTransactions.SingleAsync();
         Assert.Equal(RefundTransaction.StatusProcessing, refund.RefundStatus);
         Assert.True(refund.ReceiverAccountProvidedAt > before);
+        var attempt = Assert.Single(await check.AuditLogs.Where(log => log.Action == "TransferAgain").ToListAsync());
+        Assert.Equal(refundId, attempt.EntityId);
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT-FIN03-15] Remind Customer on a Pending refund without an account: once per 24 hours (BR-RF-08)")]
+    public async Task RemindAccount_PendingWithoutAccount_OncePer24Hours()
+    {
+        long refundId = await RefundRequestAsync(startTransfer: false);
+        await using (var db = _api.Open())
+        {
+            await db.RefundTransactions.Where(refund => refund.RefundTransactionId == refundId)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(refund => refund.ReceiverBankCode, (string?)null)
+                    .SetProperty(refund => refund.ReceiverAccountNumber, (string?)null)
+                    .SetProperty(refund => refund.ReceiverAccountHolder, (string?)null)
+                    .SetProperty(refund => refund.ReceiverAccountProvidedAt, (DateTime?)null));
+        }
+        string url = $"api/finance/refunds/{refundId}/remind-account";
+        async Task<(int Reminders, int Notices)> CountAsync()
+        {
+            await using var db = _api.Open();
+            return (await db.AuditLogs.CountAsync(log => log.Action == "RemindRefundAccount" && log.EntityId == refundId),
+                await db.Notifications.CountAsync(n => n.UserId == _api.OtherBuyerId));
+        }
+        var start = await CountAsync();
+
+        var first = await ApiAssert.Status(await _api.Finance().PostAsync(url, null), HttpStatusCode.OK);
+        var afterFirst = await CountAsync();
+        var again = await _api.Finance().PostAsync(url, null);
+
+        Assert.Equal("Đã nhắc khách hàng cung cấp hoặc kiểm tra tài khoản nhận hoàn tiền qua thông báo và email.",
+            first.GetProperty("message").GetString());
+        Assert.Equal((1, start.Notices + 2), afterFirst);
+        await using (var db = _api.Open())
+        {
+            var sent = await db.Notifications.Where(n => n.UserId == _api.OtherBuyerId)
+                .OrderByDescending(n => n.NotificationId).Take(2).Select(n => n.DeliveryChannel).ToListAsync();
+            Assert.Contains("Email", sent);
+            Assert.Contains(sent, channel => channel != "Email");
+        }
+        var tooSoon = await ApiAssert.Problem(again, HttpStatusCode.Conflict, "REFUND_REMINDER_TOO_SOON");
+        Assert.Equal($"Đã nhắc khách hàng lúc {ApiHost.T0.UtcDateTime.AddHours(7):dd/MM/yyyy HH:mm}. "
+            + "Mỗi yêu cầu chỉ được nhắc tối đa 1 lần trong 24 giờ.", tooSoon.GetProperty("title").GetString());
+        Assert.Equal(afterFirst, await CountAsync());
+
+        // Two-sided boundary of the 24-hour interval: 1 second before is refused, exactly 24 hours is allowed.
+        _api.Clock.Advance(TimeSpan.FromHours(24) - TimeSpan.FromSeconds(1));
+        await ApiAssert.Problem(await _api.Finance().PostAsync(url, null), HttpStatusCode.Conflict, "REFUND_REMINDER_TOO_SOON");
+        _api.Clock.Advance(TimeSpan.FromSeconds(1));
+        await ApiAssert.Status(await _api.Finance().PostAsync(url, null), HttpStatusCode.OK);
+        Assert.Equal((2, start.Notices + 4), await CountAsync());
     }
 
     [CommerceSqlFact(DisplayName = "[IT-PS01-16] A refunded order does not give its voucher use back (BR-PV-10)")]
@@ -803,13 +947,32 @@ public sealed class SupportFinancePromotionApiTests : IAsyncLifetime
             voucherId = voucher.VoucherId;
         }
 
-        long refundId = await RefundRequestAsync();
-        await ApiAssert.Status(await _api.Finance().PostAsJsonAsync($"api/finance/refunds/{refundId}/complete",
+        // Full order refund: both seller orders of RC-COMPLAINT go through UC-CS-01 → UC-FIN-03.
+        long refundA = await RefundRequestAsync();
+        long ticketB;
+        await using (var db = _api.Open())
+        {
+            var sellerB = await db.SellerOrders.SingleAsync(order => order.SellerOrderCode == "SO-B");
+            var ticket = new DisputeTicket
+            {
+                SubmittedByUserId = _api.OtherBuyerId, SellerOrderId = sellerB.SellerOrderId, DisputeReason = "Damaged",
+                TicketStatus = DisputeTicket.StatusOpen, CreatedAt = ApiHost.T0.UtcDateTime
+            };
+            db.DisputeTickets.Add(ticket);
+            await db.SaveChangesAsync();
+            ticketB = ticket.DisputeTicketId;
+        }
+        long refundB = await RefundRequestAsync(ticketB);
+        await ApiAssert.Status(await _api.Finance().PostAsJsonAsync($"api/finance/refunds/{refundA}/complete",
             new CompleteRefundRequest(RefundMethods.GatewayRefund, "SEPAY-REFUND-01", null)), HttpStatusCode.OK);
+        await ApiAssert.Status(await _api.Finance().PostAsJsonAsync($"api/finance/refunds/{refundB}/complete",
+            new CompleteRefundRequest(RefundMethods.GatewayRefund, "SEPAY-REFUND-02", null)), HttpStatusCode.OK);
 
-        await using var db = _api.Open();
-        Assert.Equal(RefundTransaction.StatusCompleted, (await db.RefundTransactions.SingleAsync()).RefundStatus);
-        var saved = await db.Vouchers.Include(x => x.VoucherRedemptions).SingleAsync(x => x.VoucherId == voucherId);
+        await using var check = _api.Open();
+        Assert.All(await check.RefundTransactions.ToListAsync(), refund => Assert.Equal(RefundTransaction.StatusCompleted, refund.RefundStatus));
+        Assert.Equal(280_000m, await check.RefundTransactions.SumAsync(refund => refund.Amount));
+        Assert.Equal("Refunded", (await check.Orders.SingleAsync(x => x.OrderCode == "RC-COMPLAINT")).OrderStatus);
+        var saved = await check.Vouchers.Include(x => x.VoucherRedemptions).SingleAsync(x => x.VoucherId == voucherId);
         Assert.Equal(1, saved.UsedCount);
         Assert.Equal(VoucherRedemptionStatus.Applied, Assert.Single(saved.VoucherRedemptions).Status);
     }

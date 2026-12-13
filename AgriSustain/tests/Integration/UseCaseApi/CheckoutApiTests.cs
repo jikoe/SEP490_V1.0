@@ -61,12 +61,14 @@ public sealed class CheckoutApiTests : IAsyncLifetime
     {
         var quote = await _api.QuoteAsync();
         _api.Clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(quote.ExpiresAt, _api.Clock.GetUtcNow());
 
         var response = await _api.Buyer().PostAsJsonAsync("api/checkout/orders", Place(quote.Id));
 
         await ApiAssert.Problem(response, HttpStatusCode.Conflict, "QUOTE_EXPIRED");
         await using var db = _api.Open();
         Assert.Equal(0m, (await db.HarvestBatches.SingleAsync()).ReservedQuantity);
+        Assert.Empty(await db.Orders.Where(order => order.BuyerUserId == _api.BuyerId).ToListAsync());
     }
 
     [CommerceSqlFact(DisplayName = "[IT UC-RC-02 #16] Request key reused for another quote conflicts")]
@@ -95,7 +97,8 @@ public sealed class CheckoutApiTests : IAsyncLifetime
 
         var response = await _api.As(_api.OtherBuyerId, "RetailCustomer").GetAsync($"api/checkout/orders/{orderId}");
 
-        await ApiAssert.Problem(response, HttpStatusCode.NotFound, "NOT_FOUND");
+        var problem = await ApiAssert.Problem(response, HttpStatusCode.NotFound, "NOT_FOUND");
+        Assert.Equal("Không tìm thấy đơn hàng.", problem.GetProperty("title").GetString());
     }
 
     [CommerceSqlFact(DisplayName = "[IT UC-RC-02 #18] Shipping rate service down leaves the cart unchanged")]
@@ -139,7 +142,8 @@ public sealed class CheckoutApiTests : IAsyncLifetime
 
         var response = await _api.Buyer().PostAsJsonAsync("api/checkout/quotes", ApiHost.CheckoutInput());
 
-        await ApiAssert.Problem(response, HttpStatusCode.BadRequest, "SHIPPING_RATE_UNAVAILABLE");
+        var problem = await ApiAssert.Problem(response, HttpStatusCode.BadRequest, "SHIPPING_RATE_UNAVAILABLE");
+        Assert.Equal("Hiện chưa tính được phí giao hàng. Vui lòng thử lại.", problem.GetProperty("title").GetString());
         Assert.Empty(goship.Bodies);
         await using var db = _api.Open();
         Assert.Single(await db.CartItems.ToListAsync());
@@ -152,7 +156,8 @@ public sealed class CheckoutApiTests : IAsyncLifetime
         var response = await _api.Buyer().PostAsJsonAsync("api/checkout/quotes",
             ApiHost.CheckoutInput() with { PaymentMethod = "PayOS" });
 
-        ApiAssert.HasFieldError(await ApiAssert.Status(response, HttpStatusCode.BadRequest), "PaymentMethod");
+        var problem = await ApiAssert.Status(response, HttpStatusCode.BadRequest);
+        ApiAssert.HasFieldError(problem, "PaymentMethod");
         await using var db = _api.Open();
         Assert.Empty(await db.RetailCheckoutQuotes.ToListAsync());
     }
@@ -184,7 +189,10 @@ public sealed class CheckoutApiTests : IAsyncLifetime
     {
         var response = await _api.Buyer().PostAsJsonAsync("api/checkout/quotes", ApiHost.CheckoutInput(points: 1_500));
 
-        await ApiAssert.Problem(response, HttpStatusCode.BadRequest, "POINTS_INVALID");
+        // Balance 1 000 (seed); the 50 % cap of the 30 000 ₫ subtotal is 15 000, so the balance is the limit.
+        var problem = await ApiAssert.Problem(response, HttpStatusCode.BadRequest, "POINTS_INVALID");
+        Assert.Equal("Điểm thưởng vượt số dư hoặc mức giảm cho phép. Đơn này dùng tối đa 1000 điểm.",
+            problem.GetProperty("title").GetString());
         await using var db = _api.Open();
         Assert.Empty(await db.RetailCheckoutQuotes.ToListAsync());
     }
@@ -217,6 +225,63 @@ public sealed class CheckoutApiTests : IAsyncLifetime
         Assert.Empty(await check.Orders.Where(order => order.BuyerUserId == _api.BuyerId).ToListAsync());
         Assert.Empty(await check.VoucherRedemptions.ToListAsync());
         Assert.Single(await check.CartItems.ToListAsync());
+        var batch = await check.HarvestBatches.AsNoTracking().SingleAsync();
+        Assert.Equal((20m, 0m), (batch.AvailableQuantity, batch.ReservedQuantity));
+    }
+
+    [CommerceSqlFact(DisplayName = "[IT-RC02-19] Two selected lines: the order keeps the quoted total, gets a unique code, waits for SePay and leaves only unselected lines in the cart")]
+    public async Task CheckoutFlow_TwoSelectedLines_PlacesOrderAndClearsSelectedCart()
+    {
+        await using (var db = _api.Open())
+        {
+            var tomato = await db.Products.SingleAsync(x => x.ProductName == "Cà chua");
+            var rice = await db.Products.SingleAsync(x => x.ProductName == "Gạo");
+            var season = new AgriSustain.Domain.Entities.CropSeason
+            {
+                FarmerProfileId = tomato.FarmerProfileId, ProductId = tomato.ProductId, SeasonName = "Tomato season",
+                Status = "Harvesting", CropVariety = "Test variety", YieldUnit = "kg"
+            };
+            db.CropSeasons.Add(season);
+            db.ProductImages.Add(new AgriSustain.Domain.Entities.ProductImage { ProductId = tomato.ProductId,
+                ImageUrl = "https://example.test/tomato.png", IsPrimary = true });
+            await db.SaveChangesAsync();
+            db.HarvestBatches.Add(new AgriSustain.Domain.Entities.HarvestBatch
+            {
+                ProductId = tomato.ProductId, CropSeasonId = season.CropSeasonId, BatchCode = "TOMATO-01",
+                Status = "Available", ActualHarvestDate = DateOnly.FromDateTime(ApiHost.T0.UtcDateTime.AddDays(-1)),
+                StockEnteredAt = ApiHost.T0.UtcDateTime, HarvestYield = 10, AvailableQuantity = 10,
+                ExpirationDate = DateOnly.FromDateTime(ApiHost.T0.UtcDateTime.AddDays(10))
+            });
+            var cart = await db.Carts.SingleAsync(x => x.UserId == _api.BuyerId);
+            db.CartItems.AddRange(
+                new AgriSustain.Domain.Entities.CartItem { CartId = cart.CartId, ProductId = tomato.ProductId,
+                    Quantity = 3, IsSelected = true, AddedAt = ApiHost.T0.UtcDateTime },
+                new AgriSustain.Domain.Entities.CartItem { CartId = cart.CartId, ProductId = rice.ProductId,
+                    Quantity = 1, IsSelected = false, AddedAt = ApiHost.T0.UtcDateTime });
+            await db.SaveChangesAsync();
+        }
+
+        var quote = await _api.QuoteAsync();
+
+        Assert.Equal(2, quote.Lines.Count);
+        Assert.Equal(2 * 15_000m + 3 * 10_000m, quote.Subtotal);
+        Assert.Equal(quote.Subtotal + quote.DeliveryFee - quote.VoucherDiscount - quote.PointsDiscount, quote.Total);
+
+        var placed = await ApiAssert.Status(await _api.Buyer().PostAsJsonAsync("api/checkout/orders", Place(quote.Id)),
+            HttpStatusCode.Created);
+
+        string code = placed.GetProperty("code").GetString()!;
+        Assert.Matches("^RC-[0-9a-f]{32}$", code);
+        Assert.Equal(("PendingPayment", "SePay", quote.Total),
+            (placed.GetProperty("status").GetString(), placed.GetProperty("paymentMethod").GetString(),
+                placed.GetProperty("total").GetDecimal()));
+        await using var check = _api.Open();
+        var order = await check.Orders.SingleAsync(x => x.BuyerUserId == _api.BuyerId && x.OrderStatus == "PendingPayment");
+        Assert.Equal((code, quote.Total), (order.OrderCode, order.FinalAmount));
+        Assert.Equal(1, await check.Orders.CountAsync(x => x.OrderCode == code));
+        var left = Assert.Single(await check.CartItems.ToListAsync());
+        Assert.False(left.IsSelected);
+        Assert.Equal("Gạo", (await check.Products.SingleAsync(x => x.ProductId == left.ProductId)).ProductName);
     }
 
     /// <summary>The real Goship adapter on a stub HTTP handler that records each POST /rates body.</summary>

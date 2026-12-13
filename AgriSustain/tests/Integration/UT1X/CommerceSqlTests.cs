@@ -311,7 +311,9 @@ public sealed partial class CommerceSqlTests
     public async Task CartOwnership_BlocksForeignItemAndLeavesBothCartsUntouched()
     {
         await using var f = await CommerceDatabase.Create();
-        await Error(await f.As(f.OtherBuyerId, "RetailCustomer").PutAsJsonAsync($"api/cart/items/{f.CartItemId}/quantity", new QuantityRequest(10)), HttpStatusCode.NotFound);
+        // Report 3 UC-RC-01 AF11: MSG121 (403) for another customer's cart line, update and removal alike.
+        await Error(await f.As(f.OtherBuyerId, "RetailCustomer").PutAsJsonAsync($"api/cart/items/{f.CartItemId}/quantity", new QuantityRequest(10)), HttpStatusCode.Forbidden);
+        await Error(await f.As(f.OtherBuyerId, "RetailCustomer").PostAsJsonAsync("api/cart/remove-items", new RemoveCartItemsRequest([f.CartItemId])), HttpStatusCode.Forbidden);
         await using var db = f.Open(); Assert.Equal(2, (await db.CartItems.SingleAsync()).Quantity);
         Assert.Equal(1, await db.Carts.CountAsync());
     }

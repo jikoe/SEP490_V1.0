@@ -85,6 +85,9 @@ internal sealed class CartDouble : ICartRepository
             Offers.Values.Where(b => b.ProductId == productId).ToList());
     public void Add(Cart cart) { Adds++; cart.CartId = 601; Cart = cart; }
     public void Remove(CartItem item) { Removals++; }
+    public Task<bool> BelongsToAnotherCustomerAsync(long userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
+        Task.FromResult(Cart is not null && Cart.UserId != userId
+            && Cart.CartItems.Any(item => itemIds.Contains(item.CartItemId)));
 }
 
 internal sealed class OrderDouble : IOrderRepository

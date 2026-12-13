@@ -36,6 +36,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MailProbe = AgriSustain.UT2X.Infrastructure.MailProbe;
@@ -65,6 +66,15 @@ internal sealed class ApiHost : IAsyncDisposable
     public SequenceOtp Otp { get; } = new();
     public TestShipping Shipping { get; } = new();
     public LogSink Logs { get; } = new();
+
+    /// <summary>When true, IFinanceRepository.MetricAsync throws as if the finance query timed out (UC-ADM-01 MSG-DB-03).</summary>
+    public bool FinanceMetricFails { get; set; }
+
+    /// <summary>Every call to IAdministrationService ("Service.X") and IAdministrationRepository ("Repository.X"), in order (UC-ADM-03).</summary>
+    public ConcurrentQueue<string> AdministrationCalls { get; } = new();
+
+    /// <summary>Fails the save that writes an account action after its rows reached SQL Server, before commit (UC-ADM-03 MSG-UM-10).</summary>
+    public AccountCommitFault CommitFault { get; } = new();
     public HttpClient Client { get; private set; } = null!;
     public long AdminId, BuyerId, OtherBuyerId, FarmerUserId, OfficerId, SupportId, FinanceId, PromotionId, ResetUserId;
     public long CategoryId, SpinachId, BatchId, CartItemId, SellerOrderId, SpinachItemId, TicketId, FarmBId;
@@ -236,7 +246,10 @@ internal sealed class ApiHost : IAsyncDisposable
         services.AddScoped<IMarketplaceRepository, MarketplaceRepository>();
         services.AddScoped<IRefundRepository, RefundRepository>();
         services.AddScoped<IRefundProcessingService, RefundProcessingService>();
-        services.AddScoped<IFinanceRepository, FinanceRepository>();
+        services.AddScoped<FinanceRepository>();
+        services.AddScoped<IFinanceRepository>(sp => FaultProxy<IFinanceRepository>.Wrap(
+            sp.GetRequiredService<FinanceRepository>(),
+            method => FinanceMetricFails && method.Name == nameof(IFinanceRepository.MetricAsync)));
         services.AddScoped<IFinanceService, AgriSustain.Application.Services.Finance.FinanceService>();
         // UC-FIN-08 (customer provides the refund account), registered as in Program.cs.
         services.AddScoped<IRefundAccountRepository, RefundAccountRepository>();
@@ -280,6 +293,24 @@ internal sealed class ApiHost : IAsyncDisposable
         services.AddScoped<IPasswordResetService, PasswordResetService>();
 
         services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuth>("Test", _ => { });
+
+        // UC-ADM-03: the same service and repository, wrapped to record which calls were made.
+        services.AddScoped<AgriSustain.Application.Services.Administration.AdministrationService>();
+        services.AddScoped<IAdministrationService>(sp => FaultProxy<IAdministrationService>.Wrap(
+            sp.GetRequiredService<AgriSustain.Application.Services.Administration.AdministrationService>(),
+            _ => false, method => AdministrationCalls.Enqueue("Service." + method.Name)));
+        services.AddScoped<AdministrationRepository>();
+        services.AddScoped<IAdministrationRepository>(sp => FaultProxy<IAdministrationRepository>.Wrap(
+            sp.GetRequiredService<AdministrationRepository>(),
+            _ => false, method => AdministrationCalls.Enqueue("Repository." + method.Name)));
+        // UC-FAR-03 product listing, registered as in Program.cs (used by UC-ADM-05 #16).
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IFarmerProductRepository>(sp => sp.GetRequiredService<IProductRepository>());
+        services.AddScoped<FarmerProductService>();
+        services.AddScoped<ProductListingRules>();
+        // Same SQL Server options as production, plus the commit-failure switch (off unless a test turns it on).
+        services.RemoveAll<DbContextOptions<AgriSustainContext>>();
+        services.AddDbContext<AgriSustainContext>(options => options.UseSqlServer(_connection).AddInterceptors(CommitFault));
 
         // Edges replaced last so they win over the production registrations.
         services.AddSingleton<TimeProvider>(Clock);
@@ -528,4 +559,75 @@ internal sealed class TestAddressCatalog : IAddressCatalog
         Task.FromResult(address is { ProvinceCode: "100000", DistrictCode: "100300", WardCode: "19" }
             ? address with { Province = "Hà Nội", District = "Quận Hai Bà Trưng", Ward = "Phường Quỳnh Lôi", CatalogVersion = "test" }
             : null);
+}
+
+/// <summary>Forwards every call to the real implementation and throws for the calls selected by the test.</summary>
+public class FaultProxy<T> : System.Reflection.DispatchProxy where T : class
+{
+    private T _inner = null!;
+    private Func<System.Reflection.MethodInfo, bool> _fails = _ => false;
+    private Action<System.Reflection.MethodInfo>? _onCall;
+
+    public static T Wrap(T inner, Func<System.Reflection.MethodInfo, bool> fails,
+        Action<System.Reflection.MethodInfo>? onCall = null)
+    {
+        var proxy = Create<T, FaultProxy<T>>();
+        var self = (FaultProxy<T>)(object)proxy;
+        (self._inner, self._fails, self._onCall) = (inner, fails, onCall);
+        return proxy;
+    }
+
+    protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
+    {
+        _onCall?.Invoke(method!);
+        if (_fails(method!))
+        {
+            throw new TimeoutException($"Simulated timeout in {method!.Name}.");
+        }
+        try
+        {
+            return method!.Invoke(_inner, args);
+        }
+        catch (System.Reflection.TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+            throw;
+        }
+    }
+}
+
+/// <summary>
+/// When Enabled, the save that adds a User audit row runs its SQL inside the open transaction and then throws, so
+/// the account change, its audit row and its email row must all be rolled back by the caller (BR-UM-10).
+/// </summary>
+public sealed class AccountCommitFault : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+{
+    private bool _armed;
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Rows SQL Server reported written by the failing save, before it threw.</summary>
+    public int RowsWrittenBeforeFailure { get; private set; }
+
+    public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+        Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        _armed = Enabled && eventData.Context!.ChangeTracker.Entries<AuditLog>()
+            .Any(entry => entry.State == EntityState.Added && entry.Entity.EntityType == "User");
+        return base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    public override ValueTask<int> SavedChangesAsync(
+        Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesCompletedEventData eventData, int result,
+        CancellationToken cancellationToken = default)
+    {
+        if (_armed)
+        {
+            _armed = false;
+            RowsWrittenBeforeFailure = result;
+            throw new InvalidOperationException("Simulated database failure after the account rows were written.");
+        }
+        return base.SavedChangesAsync(eventData, result, cancellationToken);
+    }
 }

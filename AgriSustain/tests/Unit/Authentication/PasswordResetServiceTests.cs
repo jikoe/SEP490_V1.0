@@ -48,7 +48,7 @@ public sealed class PasswordResetServiceTests
     private static ResetPasswordRequest Reset(string token, string password = "NewPass123",
         string? confirm = null) => new("vana@gmail.com", token, password, confirm ?? password);
 
-    [Fact(DisplayName = "UTC-AUTH07-01 Registered e-mail receives a password-reset OTP")]
+    [Fact(DisplayName = "UTC-AUTH07-001 Registered e-mail receives a password-reset OTP")]
     public async Task RequestCode_RegisteredEmail_SendsOtp()
     {
         var result = await Service("482913").RequestCodeAsync(new(" VanA@Gmail.com "), default);
@@ -59,7 +59,7 @@ public sealed class PasswordResetServiceTests
         Assert.DoesNotContain("482913", result.Value);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-02 Unknown e-mail gets the same answer and no e-mail")]
+    [Fact(DisplayName = "UTC-AUTH07-002 Unknown e-mail gets the same answer and no e-mail")]
     public async Task RequestCode_UnknownEmail_SameAnswerNoEmail()
     {
         var known = await Service().RequestCodeAsync(new("vana@gmail.com"), default);
@@ -70,7 +70,7 @@ public sealed class PasswordResetServiceTests
         Assert.Single(_email.Sent);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-02b The hourly send limit keeps the neutral MSG-OTP-04 (GBR-04)")]
+    [Fact(DisplayName = "UTC-AUTH07-003 The hourly send limit keeps the neutral MSG-OTP-04 (GBR-04)")]
     public async Task RequestCode_HourlyLimit_StaysNeutral()
     {
         var service = Service();
@@ -88,7 +88,7 @@ public sealed class PasswordResetServiceTests
         Assert.Equal(EmailOtpVerifier.MaxSendsPerWindow, _email.Sent.Count);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-03 E-mail delivery failure keeps the neutral MSG-OTP-04 and stores no code (GBR-04)")]
+    [Fact(DisplayName = "UTC-AUTH07-004 E-mail delivery failure keeps the neutral MSG-OTP-04 and stores no code (GBR-04)")]
     public async Task RequestCode_DeliveryFailure_StaysNeutral()
     {
         _email.Succeeds = false;
@@ -101,7 +101,7 @@ public sealed class PasswordResetServiceTests
         Assert.Empty(_store.OtpChallenges);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-03b Resend inside the 60-second cooldown keeps the neutral answer and sends nothing (GBR-04)")]
+    [Fact(DisplayName = "UTC-AUTH07-005 Resend inside the 60-second cooldown keeps the neutral answer and sends nothing (GBR-04)")]
     public async Task ResendCode_Cooldown_StaysNeutral()
     {
         var service = Service();
@@ -116,7 +116,7 @@ public sealed class PasswordResetServiceTests
         Assert.Single(_email.Sent);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-04 Wrong or unknown code does not reveal the reset fields")]
+    [Fact(DisplayName = "UTC-AUTH07-010 Wrong or unknown code does not reveal the reset fields")]
     public async Task VerifyCode_WrongCode_NoGrant()
     {
         var service = Service();
@@ -131,7 +131,7 @@ public sealed class PasswordResetServiceTests
         Assert.DoesNotContain(_store.OtpChallenges.Keys, key => key.StartsWith(OtpPurposes.PasswordResetGrant));
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-05 A registration OTP cannot be used to reset the password")]
+    [Fact(DisplayName = "UTC-AUTH07-011 A registration OTP cannot be used to reset the password")]
     public async Task VerifyCode_RegistrationCode_Rejected()
     {
         _store.OtpChallenges[$"{OtpPurposes.Registration}|vana@gmail.com"] =
@@ -142,7 +142,7 @@ public sealed class PasswordResetServiceTests
         Assert.False(result.IsSuccess);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-06 Valid code and password reset the password and invalidate the token")]
+    [Fact(DisplayName = "UTC-AUTH07-013 Valid code and password reset the password and invalidate the token")]
     public async Task ResetPassword_Valid_UpdatesHashOnce()
     {
         var (service, token) = await VerifiedAsync();
@@ -158,7 +158,7 @@ public sealed class PasswordResetServiceTests
         Assert.Empty(_store.OtpChallenges);
     }
 
-    [Theory(DisplayName = "UTC-AUTH07-07 Weak password or mismatch keeps the old password")]
+    [Theory(DisplayName = "UTC-AUTH07-014/015/016 Weak password or mismatch keeps the old password")]
     [InlineData("short1A", null, "newPassword")]
     [InlineData("nouppercase1", null, "newPassword")]
     [InlineData("NewPass123", "NewPass124", "confirmPassword")]
@@ -173,7 +173,7 @@ public sealed class PasswordResetServiceTests
         Assert.Single(_store.OtpChallenges);                         // the user may correct and retry
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-08 New password equal to the current one is rejected")]
+    [Fact(DisplayName = "UTC-AUTH07-017 New password equal to the current one is rejected")]
     public async Task ResetPassword_SamePassword_Rejected()
     {
         var (service, token) = await VerifiedAsync();
@@ -184,7 +184,7 @@ public sealed class PasswordResetServiceTests
         Assert.Equal(0, _users.Saves);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-09 Forged or expired reset token is refused")]
+    [Fact(DisplayName = "UTC-AUTH07-018 Forged or expired reset token is refused")]
     public async Task ResetPassword_BadToken_Refused()
     {
         var (service, token) = await VerifiedAsync();
@@ -198,7 +198,7 @@ public sealed class PasswordResetServiceTests
         Assert.Equal("hash:OldPass123", _users.User.PasswordHash);
     }
 
-    [Fact(DisplayName = "UTC-AUTH07-10 Resend for an unknown e-mail answers like a known one")]
+    [Fact(DisplayName = "UTC-AUTH07-006 Resend for an unknown e-mail answers like a known one")]
     public async Task ResendCode_UnknownEmail_Generic()
     {
         var result = await Service().ResendCodeAsync(new("ghost@gmail.com"), default);
@@ -256,6 +256,87 @@ public sealed class PasswordResetServiceTests
         Assert.False(result.IsSuccess);
         Assert.Empty(_tokens.RevokedForUsers);
         Assert.Empty(_users.Notifications);
+    }
+
+    // Report 5.1 UTC-AUTH07-007/008/009: equivalence classes (empty, malformed) and the 255/256 length boundary.
+    [Theory(DisplayName = "UTC-AUTH07-007/008/009 Empty, malformed or over-long e-mail gets a field error and sends nothing")]
+    [InlineData("", "Email không được để trống.")]
+    [InlineData("vana@", "Định dạng email không hợp lệ.")]
+    [InlineData("over-long", "Email không được vượt quá 255 ký tự.")]
+    public async Task RequestCode_InvalidEmail_FieldError(string email, string message)
+    {
+        if (email == "over-long")
+        {
+            email = new string('a', 256 - "@gmail.com".Length) + "@gmail.com";   // 256 characters
+            Assert.Equal(256, email.Length);
+        }
+
+        var result = await Service().RequestCodeAsync(new(email), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("INVALID_INPUT", result.Error!.Code);
+        Assert.Equal([message], result.Error.Fields!["email"]);   // only the first failing rule is reported
+        Assert.Empty(_email.Sent);
+        Assert.Empty(_store.OtpChallenges);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-009 (255 side) A 255-character e-mail is accepted (upper boundary)")]
+    public async Task RequestCode_MaxLengthEmail_Accepted()
+    {
+        string email = new string('a', 255 - "@gmail.com".Length) + "@gmail.com";
+
+        var result = await Service().RequestCodeAsync(new(email), default);
+
+        Assert.Equal(255, email.Length);
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-012 Expired or locked code keeps its own error and opens no reset session")]
+    public async Task VerifyCode_ExpiredOrLocked_KeepsError()
+    {
+        var service = Service("123456", "654321");
+
+        // Case 1: the 5-minute code is checked 5 min 1 s after it was sent.
+        await service.RequestCodeAsync(new("vana@gmail.com"), default);
+        _clock.Advance(EmailOtpVerifier.OtpLifetime.Add(TimeSpan.FromSeconds(1)));
+        var expired = await service.VerifyCodeAsync(new("vana@gmail.com", "123456"), default);
+
+        // Case 2: a new code, 5 wrong attempts, then the correct code.
+        await service.RequestCodeAsync(new("vana@gmail.com"), default);
+        for (int i = 0; i < EmailOtpVerifier.MaxFailedAttempts; i++)
+        {
+            await service.VerifyCodeAsync(new("vana@gmail.com", "000000"), default);
+        }
+        var locked = await service.VerifyCodeAsync(new("vana@gmail.com", "654321"), default);
+
+        Assert.Equal("OTP_EXPIRED", expired.Error!.Code);
+        Assert.Equal("MAX_ATTEMPTS_EXCEEDED", locked.Error!.Code);
+        Assert.Equal(2, _email.Sent.Count);
+        Assert.DoesNotContain(_store.OtpChallenges.Keys, key => key.StartsWith(OtpPurposes.PasswordResetGrant));
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-019 A password of exactly 8 characters with upper, lower case and a digit is accepted")]
+    public async Task ResetPassword_EightCharacters_Accepted()
+    {
+        var (service, token) = await VerifiedAsync();
+
+        var result = await service.ResetPasswordAsync(Reset(token, "Abcdef12"), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.StartsWith("Đặt lại mật khẩu thành công", result.Value);
+        Assert.Equal("hash:Abcdef12", _users.User.PasswordHash);
+    }
+
+    [Fact(DisplayName = "UTC-AUTH07-020 The reset session is still valid exactly at its 10-minute expiry")]
+    public async Task ResetPassword_AtTokenExpiry_Accepted()
+    {
+        var (service, token) = await VerifiedAsync();
+        _clock.Advance(PasswordResetService.ResetTokenLifetime);
+
+        var result = await service.ResetPasswordAsync(Reset(token), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("hash:NewPass123", _users.User.PasswordHash);
     }
 
     private sealed class RefreshTokens : AgriSustain.Application.Interfaces.Services.IRefreshTokenService
