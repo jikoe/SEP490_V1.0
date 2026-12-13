@@ -120,7 +120,7 @@ public sealed class FarmerRevenueService(
             ["Thời điểm tạo", DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss")],
             [
                 "Bộ lọc",
-                $"Mùa vụ={filter.Season}; Kênh={filter.Channel}; Giai đoạn={filter.PaymentStage}; Trạng thái={filter.SettlementState}",
+                $"Mùa vụ={(filter.UnlinkedSeason ? "Chưa liên kết mùa vụ" : filter.Season?.ToString())}; Kênh={filter.Channel}; Giai đoạn={filter.PaymentStage}; Trạng thái={filter.SettlementState}",
             ],
             [
                 "Tổng doanh số",
@@ -157,6 +157,7 @@ public sealed class FarmerRevenueService(
                 "Đủ điều kiện",
                 "Đang giữ",
                 "Thực nhận",
+                "Bồi hoàn hủy đơn đặt trước",
                 "Lý do giữ",
                 "Mã chuyển khoản",
             ],
@@ -181,6 +182,7 @@ public sealed class FarmerRevenueService(
                     N(x.Eligible),
                     N(x.Held),
                     N(x.Payout),
+                    N(x.Kind == "PreOrderCompensation" ? x.EventAmount ?? 0 : 0),
                     x.HoldReason ?? "",
                     x.TransferReference ?? "",
                 }

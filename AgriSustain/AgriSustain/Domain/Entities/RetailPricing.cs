@@ -17,6 +17,16 @@ public static class RetailPricing
             ? product.WholesalePrice.Value : product.BaseRetailPrice;
     }
 
+    // A configured wholesale price must remain within the listed base retail price.
+    public static bool IsSellingPriceValid(Product product, decimal quantity)
+    {
+        decimal price = product.WholesaleMinQuantity is > 1
+            && quantity >= product.WholesaleMinQuantity && product.WholesalePrice.HasValue
+            ? product.WholesalePrice.Value
+            : product.BaseRetailPrice;
+        return price > 0 && price <= product.BaseRetailPrice;
+    }
+
     /// <summary>The last share receives the rounding remainder, preserving exact totals.</summary>
     public static IReadOnlyList<decimal> Split(decimal total, IReadOnlyList<decimal> weights)
     {

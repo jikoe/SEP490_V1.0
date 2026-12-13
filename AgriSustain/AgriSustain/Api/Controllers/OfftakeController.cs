@@ -10,8 +10,8 @@ namespace AgriSustain.Api.Controllers;
 public sealed class OfftakeController(IOfftakeService service, IActorContext actor) : ApiControllerBase
 {
     [HttpGet("contracts/catalog")]
-    public async Task<IActionResult> Catalog([FromQuery] string? keyword, CancellationToken ct) =>
-        ToActionResult(await service.CatalogAsync(keyword, ct));
+    public async Task<IActionResult> Catalog([FromQuery] string? keyword, CancellationToken ct, [FromQuery] int page = 1) =>
+        ToActionResult(await service.CatalogAsync(keyword, page, ct));
 
     [HttpPost("contracts")]
     public async Task<IActionResult> Propose([FromBody] OfftakeProposalRequest request,

@@ -40,6 +40,8 @@ public sealed record ContractBatchQuantity(long HarvestBatchId, decimal Quantity
 
 public sealed class ContractDelayRequest : ContractActionRequest
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; set; }
     public long MilestoneId { get; set; }
     public decimal Quantity { get; set; }
     public DateOnly ProposedDate { get; set; }

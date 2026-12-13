@@ -76,7 +76,7 @@ public sealed partial class OrderFulfillmentService
                     request.RequestKey!, now, cancellationToken);
                 result = new BuyerCancelResult("Cancelled",
                     refunded > 0
-                        ? $"Đã hủy phần đơn {target.SellerOrderCode}. Khoản hoàn {refunded:N0} ₫ đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu."
+                        ? $"Đã hủy phần đơn {target.SellerOrderCode}. Khoản hoàn {AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(refunded)} đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu."
                         : $"Đã hủy phần đơn {target.SellerOrderCode}.", refunded);
                 repository.Notify(target.FarmerProfile.UserId, "Khách đã hủy đơn",
                     $"Khách hàng đã hủy đơn {target.SellerOrderCode} trước khi bạn xác nhận. Lý do: {reason}. "
@@ -97,12 +97,12 @@ public sealed partial class OrderFulfillmentService
                 History(target, buyerId, target.Status, $"Khách yêu cầu hủy đơn đặt trước: {reason}", now);
                 repository.Notify(target.FarmerProfile.UserId, "Khách yêu cầu hủy đơn đặt trước",
                     $"Khách hàng yêu cầu hủy đơn đặt trước {target.SellerOrderCode} đã phân bổ. Lý do: {reason}. "
-                    + $"Nếu đồng ý: khách được hoàn {preview.Percent}% tiền hàng và phí giao ({preview.Refund:N0} ₫), "
-                    + $"bạn được bồi hoàn {preview.Compensation:N0} ₫, hàng đã phân bổ trả về kho đặt trước để phân bổ cho đơn khác. "
+                    + $"Nếu đồng ý: khách được hoàn {preview.Percent}% tiền hàng và phí giao ({AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(preview.Refund)}), "
+                    + $"bạn được bồi hoàn {AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(preview.Compensation)}, hàng đã phân bổ trả về kho đặt trước để phân bổ cho đơn khác. "
                     + "Vào Xử lý đơn hàng để đồng ý hoặc từ chối.", target.SellerOrderId);
                 result = new BuyerCancelResult("Requested",
                     $"Đã gửi yêu cầu hủy đơn đặt trước {order.OrderCode}. Nếu nông trại đồng ý, bạn được hoàn "
-                    + $"{preview.Percent}% tiền hàng và phí giao ({preview.Refund:N0} ₫); bạn sẽ nhận thông báo khi có kết quả.",
+                    + $"{preview.Percent}% tiền hàng và phí giao ({AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(preview.Refund)}); bạn sẽ nhận thông báo khi có kết quả.",
                     0);
                 break;
 
@@ -191,7 +191,7 @@ public sealed partial class OrderFulfillmentService
                 cancellationToken);
             repository.Notify(order.Order.BuyerUserId, "Yêu cầu hủy đã được đồng ý",
                 refunded > 0
-                    ? $"Nông trại đã đồng ý hủy đơn {order.SellerOrderCode}. Khoản hoàn {refunded:N0} ₫ đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu."
+                    ? $"Nông trại đã đồng ý hủy đơn {order.SellerOrderCode}. Khoản hoàn {AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(refunded)} đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu."
                     : $"Nông trại đã đồng ý hủy đơn {order.SellerOrderCode}.", order.SellerOrderId);
         }
         else
@@ -251,13 +251,13 @@ public sealed partial class OrderFulfillmentService
         });
         var unit = item.UnitSnapshot;
         repository.Notify(parent.BuyerUserId, "Yêu cầu hủy đơn đặt trước đã được đồng ý",
-            $"Nông trại đã đồng ý hủy đơn đặt trước {parent.OrderCode}. Yêu cầu hoàn {outcome.Refund:N0} ₫ "
+            $"Nông trại đã đồng ý hủy đơn đặt trước {parent.OrderCode}. Yêu cầu hoàn {AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(outcome.Refund)} "
             + $"({outcome.Percent}% tiền hàng và phí giao) đang chờ bộ phận Tài chính chuyển về tài khoản đã lưu"
             + (account is null ? "; bạn chưa có tài khoản nhận hoàn mặc định, vui lòng cập nhật." : "."),
             order.SellerOrderId);
         repository.Notify(order.FarmerProfile.UserId, "Đã hủy đơn đặt trước theo yêu cầu",
             $"Đơn đặt trước {parent.OrderCode} đã hủy. {item.Quantity:0.###} {unit} đã trả về kho đặt trước "
-            + $"(phân bổ lại cho đơn khác trong Phân bổ hàng). Bồi hoàn cho nông trại: {outcome.Compensation:N0} ₫.",
+            + $"(phân bổ lại cho đơn khác trong Phân bổ hàng). Bồi hoàn cho nông trại: {AgriSustain.Application.Services.PreOrders.PreOrderRules.Vnd(outcome.Compensation)}.",
             order.SellerOrderId);
         return outcome;
     }
@@ -310,8 +310,7 @@ public sealed partial class OrderFulfillmentService
             order.CancelRequestStatus = SellerOrder.CancelDeclined;
             order.CancelRespondedAt = now;
             repository.Notify(order.Order.BuyerUserId, "Yêu cầu hủy không thực hiện được",
-                $"Đơn {order.SellerOrderCode} đã được giao cho đơn vị vận chuyển nên không thể hủy. "
-                + "Bạn có thể khiếu nại sau khi nhận hàng.", order.SellerOrderId);
+                FarmerOrderMessages.CancelRequestAfterDispatch(order.SellerOrderCode), order.SellerOrderId);
         }
     }
 

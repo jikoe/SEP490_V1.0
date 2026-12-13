@@ -75,7 +75,7 @@ public sealed class FarmerRevenueTests
         filter.From = Day.AddDays(1);
         Assert.Equal("MSG111", (await service.GetRevenueAsync(10, filter, default)).Error?.Code);
         filter.From = Day;
-        filter.Channel = "PreOrder";
+        filter.Channel = "Auction";
         Assert.Equal("MSG120", (await service.GetRevenueAsync(10, filter, default)).Error?.Code);
         Assert.Equal("FORBIDDEN",
             (await service.GetTransactionDetailAsync(99, "sale", default)).Error?.Code);
@@ -175,7 +175,7 @@ public sealed class FarmerRevenueTests
     }
 
     [Theory]
-    [InlineData("PreOrder", null, null)]
+    [InlineData("Auction", null, null)]
     [InlineData(null, "Invalid stage", null)]
     [InlineData(null, null, "Invalid state")]
     public async Task InvalidBusinessFilterDoesNotQueryLedger(string? channel, string? stage, string? state)
@@ -201,6 +201,22 @@ public sealed class FarmerRevenueTests
 
         Assert.Equal("MSG111", result.Error?.Code);
         Assert.Null(repo.AsOf);
+    }
+
+    [Fact]
+    public async Task UT_FAR_09_019_PreOrderChannelIsValidAndFiltersEvents()
+    {
+        var preOrder = new FarmerRevenueEvent("pre-1", Midnight, "PO-1", "Sale", "PreOrder", 7, "Season", "Goods", "Verified", Sales: 25000, Receipts: 25000);
+        var retail = Row("ret-1", Midnight);
+        var service = new FarmerRevenueService(new RevenueRepository([preOrder, retail]), new());
+        var filter = Filter();
+        filter.Channel = "PreOrder";
+
+        var result = await service.GetRevenueAsync(10, filter, default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal("pre-1", Assert.Single(result.Value!.Items).Id);
+        Assert.Equal(25000, result.Value.Totals.Sales);
     }
 
     private static FarmerRevenueEvent Row(string id, DateTime at) =>

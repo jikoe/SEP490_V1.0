@@ -160,6 +160,8 @@ public sealed class RetailPreOrderService(
             return UseCaseResult<OrderDto>.Failure("QUOTE_EXPIRED",
                 "Bản tóm tắt đã hết hạn và đã được tính lại. Vui lòng xem lại trước khi đặt trước.", "Conflict");
         }
+        // BR-CAP-01: hold the season until commit so two orders cannot take the same remaining quantity.
+        await repository.LockCampaignSeasonAsync(acceptedQuote.Input.CampaignId, cancellationToken);
         var recalculated = await CalculateAsync(acceptedQuote.Input, currentFee, cancellationToken);
         if (!recalculated.IsSuccess)
         {
@@ -242,7 +244,7 @@ public sealed class RetailPreOrderService(
         if (request.ExpectedRefund is decimal expected && expected != refund)
         {
             return UseCaseResult<PreOrderCancelResult>.Failure("REFUND_CHANGED",
-                $"Số tiền hoàn đã thay đổi thành {refund:N0} đ ({percent}%). Vui lòng xem lại trước khi hủy.", "Conflict");
+                $"Số tiền hoàn đã thay đổi thành {PreOrderRules.Vnd(refund)} ({percent}%). Vui lòng xem lại trước khi hủy.", "Conflict");
         }
         var account = await repository.RefundAccountAsync(actor.UserId, cancellationToken);
         // A part kept for this pre-order goes back to the campaign's hold.
@@ -268,7 +270,7 @@ public sealed class RetailPreOrderService(
             }),
             PerformedByUserId = actor.UserId, OccurredAt = now, TraceId = actor.TraceId
         });
-        var content = $"MSG210: Đã hủy đơn đặt trước {order.OrderCode}. Yêu cầu hoàn {refund:N0} đ đã được gửi tới tài khoản nhận hoàn của bạn.";
+        var content = $"MSG210: Đã hủy đơn đặt trước {order.OrderCode}. Yêu cầu hoàn {PreOrderRules.Vnd(refund)} đã được gửi tới tài khoản nhận hoàn của bạn.";
         foreach (var notice in PreOrderCancellation.Notices(order.BuyerUserId, "Đơn đặt trước đã hủy", content, "Order",
                      order.OrderId, now, $"preorder-cancel:{order.OrderId}"))
         {
@@ -278,7 +280,7 @@ public sealed class RetailPreOrderService(
         {
             UserId = campaign.Product.FarmerProfile.UserId, Title = "Khách hủy đơn đặt trước",
             Content = $"Khách hàng đã hủy đơn đặt trước {order.OrderCode} ({reservation.Quantity:0.###} {item.UnitSnapshot}) "
-                + $"của chiến dịch {campaign.CampaignName}. Bồi hoàn cho nông trại: {compensation:N0} đ.",
+                + $"của chiến dịch {campaign.CampaignName}. Bồi hoàn cho nông trại: {PreOrderRules.Vnd(compensation)}.",
             NotificationType = PreOrderCancellation.InAppType, DeliveryChannel = "InApp", DeliveryStatus = "Sent",
             SentAt = now, RelatedRecordType = "PreOrderCampaign", RelatedRecordId = campaign.PreOrderCampaignId,
             PayloadJson = $"preorder-cancel-farmer:{order.OrderId}"
@@ -353,7 +355,7 @@ public sealed class RetailPreOrderService(
             {
                 refund = PreOrderProposal.ServeKept(order, item, account, actor.UserId, now,
                     "Khách nhận phần đã thu hoạch của đơn đặt trước, hoàn tiền phần thiếu");
-                content = $"Đơn đặt trước {order.OrderCode} sẽ được giao {kept:0.###} {unit} ngay. Phần thiếu được hoàn {refund:N0} đ.";
+                content = $"Đơn đặt trước {order.OrderCode} sẽ được giao {kept:0.###} {unit} ngay. Phần thiếu được hoàn {PreOrderRules.Vnd(refund)}.";
                 farmerContent = $"Khách nhận {kept:0.###}/{ordered:0.###} {unit} của đơn {order.OrderCode}; đơn đã sang Xử lý đơn hàng (Sẵn sàng giao).";
             }
             else
@@ -369,7 +371,7 @@ public sealed class RetailPreOrderService(
                         await fees.ReverseCancelledAsync(seller.SellerOrderId, cancellationToken);
                     }
                 }
-                content = $"Đã hủy đơn đặt trước {order.OrderCode} và hoàn {refund:N0} đ (100%, gồm phí giao).";
+                content = $"Đã hủy đơn đặt trước {order.OrderCode} và hoàn {PreOrderRules.Vnd(refund)} (100%, gồm phí giao).";
                 farmerContent = $"Khách hủy đơn {order.OrderCode} vì giao trễ; {kept:0.###} {unit} đã giữ được trả lại kho đặt trước.";
             }
             if (account is null)
@@ -503,9 +505,10 @@ public sealed class RetailPreOrderService(
         var now = clock.GetUtcNow().UtcDateTime;
         var allowed = PreOrderRules.Remaining(campaign, now);
         var season = campaign.CropSeason;
-        var seasonLeft = PreOrderCapacity.SeasonRemaining(season,
+        // BR-CAP-01: the part of the season reserved for this campaign belongs to it.
+        var seasonLeft = SeasonCapacity.CampaignAvailable(season,
             await repository.OfftakeCommitmentsAsync(season.CropSeasonId, cancellationToken),
-            await repository.SeasonCampaignsAsync(season.CropSeasonId, cancellationToken), null, false, now);
+            await repository.SeasonCampaignsAsync(season.CropSeasonId, cancellationToken), campaign, now);
         if (seasonLeft is null
             || !OfftakeContractRules.TryConvertQuantity(seasonLeft.Value, season.YieldUnit, campaign.Product.Unit,
                 out var seasonLeftInUnit))

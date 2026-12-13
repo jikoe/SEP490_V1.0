@@ -416,7 +416,7 @@ public sealed class CheckoutService(
             }
             var price = RetailPricing.UnitPrice(product,
                 item.Quantity);
-            if (price <= 0 || price > product.BaseRetailPrice)
+            if (!RetailPricing.IsSellingPriceValid(product, item.Quantity))
             {
                 return StockFailure(item);
             }

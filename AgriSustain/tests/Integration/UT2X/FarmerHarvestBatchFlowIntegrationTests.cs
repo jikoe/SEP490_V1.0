@@ -53,11 +53,11 @@ public sealed class FarmerHarvestBatchFlowIntegrationTests
             Version = detail.Version,
             Reason = "Correct expiry/quality note"
         };
-        var response = await f.Farmer().PutAsJsonAsync($"api/farmer/harvest-batches/{f.BatchId}", input with { ExpirationDate = FarmerTestData.Today.AddDays(10), QualityNotes = "Checked fresh" });
+        var response = await f.Farmer().PutAsJsonAsync($"api/farmer/harvest-batches/{f.BatchId}", input with { ExpirationDate = FarmerTestData.Today.AddDays(10) });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var result = (await response.Content.ReadFromJsonAsync<BatchResponse>())!;
         Assert.Equal(FarmManagementMessages.MSG100, result.Message);
-        Assert.Equal("Checked fresh", result.QualityNotes);
+        Assert.Equal(FarmerTestData.Today.AddDays(10), result.ExpirationDate);
         Assert.Equal(25, result.HarvestYield);
         Assert.Equal(detail.BatchCode, result.BatchCode);
         Assert.Contains(result.History, h => h.Action == "UpdateDetails");

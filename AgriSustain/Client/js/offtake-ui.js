@@ -102,9 +102,7 @@ export function termsMarkup(terms, paymentTerms) {
 }
 
 export function buyerDepositText(detail, format = money) {
-  return detail.deposit === 0
-    && ['Draft', 'PendingApproval', 'Negotiating', 'UnderNegotiation'].includes(detail.status)
-    ? 'Chờ nông dân nhập mức cọc' : format(detail.deposit);
+  return detail.deposit == null || detail.deposit === 0 ? 'Chưa đề xuất' : format(detail.deposit);
 }
 
 export function detailMarkup(detail, depositText = money(detail.deposit)) {
@@ -122,8 +120,10 @@ export function detailMarkup(detail, depositText = money(detail.deposit)) {
   ]);
   if (detail.proposedChanges) feedback.push(['Nội dung đề nghị thay đổi', detail.proposedChanges]);
   return '<h3>' + esc(detail.code) + '</h3><dl class="offtake-facts">' + facts(info) + '</dl>'
-    + (detail.versions?.length ? detailTable('Lịch sử phiên bản', ['Phiên bản', 'Ngày tạo', 'Trạng thái', 'Phản hồi'],
-      detail.versions.map(v => [v.version, localTime(v.createdAt), statusName(v.status), v.feedback || '—'])) : '')
+    + (detail.versions?.length ? detailTable('Lịch sử phiên bản',
+      ['Phiên bản', 'Ngày tạo', 'Trạng thái', 'Phản hồi', ...(detail.remainingResubmissions == null ? [] : ['Tiền cọc'])],
+      detail.versions.map(v => [v.version, localTime(v.createdAt), statusName(v.status), v.feedback || '—',
+        ...(detail.remainingResubmissions == null ? [] : [v.deposit == null ? 'Chưa đề xuất' : money(v.deposit)])])) : '')
     + detailTable('Sản phẩm', ['Sản phẩm', 'Số lượng', 'Giá / cơ chế giá'], detail.lines.map(line =>
       [line.product, number(line.quantity) + ' ' + line.unit, line.priceFormula || money(line.unitPrice)]))
     + (detail.version == null ? '' : termsMarkup(detail.terms, detail.paymentTerms))

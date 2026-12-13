@@ -248,6 +248,7 @@ function renderOrdersTable(items) {
           </td>
           <td>
             ${Utils.escapeHtml(itemsDesc || "Hàng nông sản")}
+            ${ord.orderType ? `<br /><small>${Utils.escapeHtml(Messages.order.orderTypes[ord.orderType] || ord.orderType)}</small>` : ""}
             <br />
             <span style="color: #1a7545; font-weight: 600;">
               ${orderPaymentDisplay.label(ord, "Đã xác minh thanh toán", "Chưa có thanh toán")}

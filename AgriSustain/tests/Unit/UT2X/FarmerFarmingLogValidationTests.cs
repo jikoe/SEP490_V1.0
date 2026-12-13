@@ -146,4 +146,36 @@ public sealed class FarmerFarmingLogValidationTests
     {
         rules.ValidateCorrection(101, FarmerTestData.Season(), new() { CropSeasonId = 201 }, FarmerTestData.Log() with { CorrectionReason = new string('r', 500) });
     }
+
+
+    [Fact]
+    public void UT_FAR_02_039_PerennialBlocksPlantingActivityType()
+    {
+        var season = FarmerTestData.Season("Caring");
+        season.CycleYear = FarmerTestData.Today.Year;
+        FarmerTestData.Reject(() => rules.ValidateActivity(101, season, FarmerTestData.Log() with { ActionType = "Gieo trồng" }), FarmManagementMessages.MSG97, "actionType");
+    }
+
+
+    [Fact]
+    public void UT_FAR_02_040_PerennialAllowsCaringAndPostHarvestCareStages()
+    {
+        var care = FarmerTestData.Season("Caring");
+        care.CycleYear = FarmerTestData.Today.Year;
+        rules.ValidateActivity(101, care, FarmerTestData.Log() with { ActionType = "Chăm sóc" });
+
+        var post = FarmerTestData.Season("PostHarvestCare");
+        post.CycleYear = FarmerTestData.Today.Year;
+        rules.ValidateActivity(101, post, FarmerTestData.Log() with { ActionType = "Chăm sóc" });
+    }
+
+
+    [Fact]
+    public void UT_FAR_02_041_PerennialRejectsActionDateOutsideCycleYear()
+    {
+        var season = FarmerTestData.Season("Caring");
+        season.CycleYear = FarmerTestData.Today.Year - 1;
+        season.PlantingDate = new(season.CycleYear.Value, 1, 1);
+        FarmerTestData.Reject(() => rules.ValidateActivity(101, season, FarmerTestData.Log() with { ActionType = "Chăm sóc", ActionDate = FarmerTestData.Today }), FarmManagementMessages.DateRange, "actionDate");
+    }
 }

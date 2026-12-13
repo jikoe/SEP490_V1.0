@@ -85,8 +85,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       ["Phí giao hàng", data.deliveryFee],
       ["Giảm giá được phân bổ", data.discountShare],
       ["Giá trị đơn đã hủy", data.finalAmount],
-      ["Thanh toán nguồn đã xác minh", data.verifiedPayment],
-      ["Các khoản hoàn khác đã giữ / đã hoàn", data.otherReserved],
+      [m.verifiedSourcePayment, data.verifiedPayment],
+      [m.verifiedSellerShare, data.verifiedSellerShare],
+      [m.otherSellerRefunds, data.otherReserved],
+      [m.remainingRefundable, data.remainingRefundable],
       ["Số tiền yêu cầu hoàn", data.amount],
     ]
       .map(
@@ -104,7 +106,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (plan) {
       $("#qr").src = plan.qrUrl;
       ui.kv("#transferData", [
-        ["Tài khoản nguồn", `${plan.sourceBankCode} · ${plan.sourceAccountNumber}`],
+        ["Tài khoản nguồn", `${plan.sourceBankName || plan.sourceBankCode} · ${plan.sourceAccountNumber}`],
         ["Ngân hàng nhận", plan.recipientBankCode],
         ["Tài khoản nhận", plan.recipientAccountNumber],
         ["Chủ tài khoản", data.recipient.accountHolder],

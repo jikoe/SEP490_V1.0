@@ -13,10 +13,11 @@ using Xunit;
 
 namespace AgriSustain.IntegrationTests.UT1X;
 
-/// <summary>UC-WB-07 shared delivery dispute (DSP): discussion, referral to Support, and the buyer side of UC-WB-06.</summary>
+/// <summary>Contract cancellation, delivery disputes and Finance settlement for UC-WB-05, UC-WB-07 and UC-FIN-10.</summary>
 public sealed class OfftakeDisputeSqlTests
 {
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-WB-07")]
     public async Task PartiesDiscussThenBuyerRefersDisputeToSupportUntilResolved()
     {
         await using var fixture = await CommerceDatabase.Create();
@@ -136,8 +137,11 @@ public sealed class OfftakeDisputeSqlTests
         // Support decides; the buyer sees the result and the final quantity per lot, the thread stays readable.
         support = fixture.As(setup.SupportId, "CustomerSupport");
         var version = Data(await support.GetFromJsonAsync<JsonElement>(supportUrl)).GetProperty("version").GetString();
-        using (var decided = await support.PostAsJsonAsync($"{supportUrl}/decision", new OfftakeDeliveryDecision(
+        using (var invalid = await support.PostAsJsonAsync($"{supportUrl}/decision", new OfftakeDeliveryDecision(
                    "Partial", "Chấp nhận 8 kg theo ảnh cân.", version, [new(setup.ItemId, 9, 8)])))
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using (var decided = await support.PostAsJsonAsync($"{supportUrl}/decision", new OfftakeDeliveryDecision(
+                   "WholesaleBuyer", "Chấp nhận 8 kg theo ảnh cân.", version, [new(setup.ItemId, 9, 8)])))
             Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync());
         await fixture.Edit(db =>
         {
@@ -154,9 +158,9 @@ public sealed class OfftakeDisputeSqlTests
         var detail = await Detail(client, url);
         var resolved = detail.Discrepancies.Single();
         Assert.Equal("Resolved", resolved.DisplayStatus);
-        Assert.Equal("Partial", resolved.Finding);
+        Assert.Equal("WholesaleBuyer", resolved.Finding);
         Assert.NotNull(resolved.Decision);
-        Assert.Equal(("Partial", "Chấp nhận 8 kg theo ảnh cân.", (DateTime?)now),
+        Assert.Equal(("WholesaleBuyer", "Chấp nhận 8 kg theo ảnh cân.", (DateTime?)now),
             (resolved.Decision.Finding, resolved.Decision.Reason, resolved.Decision.ResolvedAt));
         var decisionLot = Assert.Single(resolved.Decision.Lots);
         Assert.Equal((setup.ItemId, 9m, 8m), (decisionLot.ItemId, decisionLot.Received, decisionLot.Accepted));
@@ -169,6 +173,8 @@ public sealed class OfftakeDisputeSqlTests
     }
 
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-WB-07")]
+    [Trait("UseCase", "UC-FIN-10")]
     public async Task BuyerTerminatesImmediatelyAndDepositIsPaidToFarmerAfterDisputeSettles()
     {
         await using var fixture = await CommerceDatabase.Create();
@@ -212,7 +218,7 @@ public sealed class OfftakeDisputeSqlTests
             Assert.True(replied.IsSuccessStatusCode, await replied.Content.ReadAsStringAsync());
         client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
 
-        // UC-WB-06: termination needs a reason and takes effect at once, without the Farmer's approval.
+        // UC-WB-07: termination needs a reason and takes effect at once, without the Farmer's approval.
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{url}/termination",
             new OfftakeBuyerTerminationRequest("Immediate", " ", null, null, null))).StatusCode);
         using (var terminated = await client.PostAsJsonAsync($"{url}/termination",
@@ -262,6 +268,8 @@ public sealed class OfftakeDisputeSqlTests
     }
 
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-WB-07")]
+    [Trait("UseCase", "UC-FIN-10")]
     public async Task SupportDecisionReleasesHeldFarmerPayoutOnceAfterBuyerTermination()
     {
         await using var fixture = await CommerceDatabase.Create();
@@ -334,10 +342,12 @@ public sealed class OfftakeDisputeSqlTests
         var method = typeof(AgriSustain.Infrastructure.BackgroundWorkers.OfftakeContractNotificationWorker)
             .GetMethod("ApplyDeadlinesAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         await using var db = fixture.Open();
-        await (Task)method.Invoke(null, [db, fixture.Clock.GetUtcNow().UtcDateTime, CancellationToken.None])!;
+        await (Task)method.Invoke(null, [db, fixture.Clock.GetUtcNow().UtcDateTime, CancellationToken.None, false])!;
     }
 
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-WB-05")]
+    [Trait("UseCase", "UC-FIN-10")]
     public async Task BuyerCancelsAwaitingDepositAndPartialDepositIsRefunded()
     {
         await using var fixture = await CommerceDatabase.Create();
@@ -376,6 +386,7 @@ public sealed class OfftakeDisputeSqlTests
     }
 
     [Fact]
+    [Trait("UseCase", "UC-FIN-10")]
     public void FinanceQueryIncludesShortageSurplusWithoutATerminationRequest()
     {
         var options = new DbContextOptionsBuilder<AgriSustainContext>()
@@ -386,6 +397,7 @@ public sealed class OfftakeDisputeSqlTests
     }
 
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-FIN-10")]
     public async Task FinanceCanReconcileShortageSurplusRefund()
     {
         await using var fixture = await CommerceDatabase.Create(payoutGateway: new ShortageRefundGateway());
@@ -461,21 +473,30 @@ public sealed class OfftakeDisputeSqlTests
     }
 
     [CommerceSqlFact]
-    public async Task BuyerWithdrawsOwnViolationRequest()
+    [Trait("UseCase", "UC-WB-07")]
+    public async Task BuyerWithdrawsOwnLegacyViolationRequest()
     {
         await using var fixture = await CommerceDatabase.Create();
         var setup = await ArrangeShippedContract(fixture);
         var client = fixture.As(fixture.BuyerId, "WholesaleBuyer");
         var url = $"api/b2b/contracts/{setup.ContractId}";
-        var proof = await Upload(client, $"{url}/evidence");
-        using (var requested = await client.PostAsJsonAsync($"{url}/termination",
-                   new OfftakeBuyerTerminationRequest("Violation", "Nông dân giao thiếu nhiều đợt liên tiếp.", null, null, [proof])))
-            Assert.True(requested.IsSuccessStatusCode, await requested.Content.ReadAsStringAsync());
+        var request = new ContractTerminationRequest
+        {
+            B2bcontractId = setup.ContractId, RequestedByUserId = fixture.BuyerId,
+            RequestKind = "Violation", RequestStatus = "PendingReview",
+            Reason = "Nông dân giao thiếu nhiều đợt liên tiếp.", RequestedAt = fixture.Clock.GetUtcNow().UtcDateTime
+        };
+        await fixture.Edit(db =>
+        {
+            db.ContractTerminationRequests.Add(request);
+            return Task.CompletedTask;
+        });
 
-        using (var cancelled = await client.PostAsJsonAsync($"{url}/termination/cancel", new OfftakeTerminationCancel(null)))
+        var withdrawal = new OfftakeTerminationCancel(request.ContractTerminationRequestId);
+        using (var cancelled = await client.PostAsJsonAsync($"{url}/termination/cancel", withdrawal))
             Assert.True(cancelled.IsSuccessStatusCode, await cancelled.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict,
-            (await client.PostAsJsonAsync($"{url}/termination/cancel", new OfftakeTerminationCancel(null))).StatusCode);
+            (await client.PostAsJsonAsync($"{url}/termination/cancel", withdrawal)).StatusCode);
 
         await using var db = fixture.Open();
         Assert.Equal("Cancelled", (await db.ContractTerminationRequests.AsNoTracking()
@@ -487,6 +508,7 @@ public sealed class OfftakeDisputeSqlTests
     private sealed record Setup(long ContractId, long ShipmentId, long ItemId, long MilestoneId, long SupportId);
 
     [CommerceSqlFact]
+    [Trait("UseCase", "UC-WB-07")]
     public async Task BuyerCannotInspectLotShippedAfterContractExpiry()
     {
         await using var fixture = await CommerceDatabase.Create();

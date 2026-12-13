@@ -141,7 +141,9 @@ window.FarmerPaymentRequestsUI = class {
             </td>
             <td>
               <strong>${ui.escape(row.reference)}</strong
-              ><small>${ui.escape(ui.label(row.channel))} · ${ui.escape(row.product)}</small>
+              ><small>${ui.escape(ui.label(row.channel))} · ${ui.escape(
+                  row.isPreOrderCompensation ? SharedFeatureMessageText.preOrderCompensation : row.product,
+                )}</small>
             </td>
             <td>${ui.escape(row.holdReason || this.m.eligible)}</td>
             <td class="amount">${ui.money(row.gross)}</td>
@@ -237,7 +239,10 @@ window.FarmerPaymentRequestsUI = class {
       ["Chủ tài khoản", data.recipient.accountHolder],
       [
         "Nguồn thanh toán",
-        data.sources.map((row) => `${row.reference}: ${ui.money(row.gross)}`).join(" · "),
+        data.sources.map((row) => {
+          const kind = row.isPreOrderCompensation ? ` (${SharedFeatureMessageText.preOrderCompensation})` : "";
+          return `${row.reference}${kind}: ${ui.money(row.gross)}`;
+        }).join(" · "),
       ],
       ["Mã giao dịch", data.bankTransferRef],
       ["Thời điểm xác minh", ui.date(data.processedAt)],

@@ -28,9 +28,9 @@ public sealed class FarmerHarvestBatchValidationTests
 
 
     [Fact]
-    public void UT_FAR_04_022_QualityNotesTooLong()
+    public void UT_FAR_04_022_BatchCodeWhitespaceRejected()
     {
-        FarmerTestData.Reject(() => rules.ValidateHarvest(FarmerTestData.Season(), FarmerTestData.Product(), FarmerTestData.Harvest() with { QualityNotes = new string('q', 501) }), FarmManagementMessages.Field("qualityNotes"), "qualityNotes");
+        FarmerTestData.Reject(() => rules.ValidateHarvest(FarmerTestData.Season(), FarmerTestData.Product(), FarmerTestData.Harvest() with { BatchCode = "BATCH 01" }), FarmManagementMessages.MSG120, "batchCode");
     }
 
 
@@ -172,5 +172,37 @@ public sealed class FarmerHarvestBatchValidationTests
     public void UT_FAR_04_040_ProtectExpiryAllowsAfterDelivery()
     {
         rules.ProtectCommitments([new("Retail", 1, "kg", FarmerTestData.Today.AddDays(5))], FarmerTestData.Today.AddDays(6));
+    }
+
+
+    [Fact]
+    public void UT_FAR_04_041_PerennialBatchRequiresHarvestingStage()
+    {
+        var season = FarmerTestData.Season("Caring");
+        season.CycleYear = FarmerTestData.Today.Year;
+        FarmerTestData.Reject(() => rules.ValidateHarvest(season, FarmerTestData.Product(), FarmerTestData.Harvest()), FarmManagementMessages.HarvestStage, "cropSeasonId");
+
+        season.Status = "Harvesting";
+        rules.ValidateHarvest(season, FarmerTestData.Product(), FarmerTestData.Harvest());
+    }
+
+
+    [Fact]
+    public void UT_FAR_04_042_PerennialBatchRejectsHarvestDateOutsideCycleYear()
+    {
+        var season = FarmerTestData.Season("Harvesting");
+        season.CycleYear = FarmerTestData.Today.Year - 1;
+        season.PlantingDate = new(season.CycleYear.Value, 1, 1);
+        FarmerTestData.Reject(() => rules.ValidateHarvest(season, FarmerTestData.Product(), FarmerTestData.Harvest() with { ActualHarvestDate = FarmerTestData.Today }), FarmManagementMessages.DateRange, "actualHarvestDate");
+    }
+
+
+    [Fact]
+    public void UT_FAR_04_043_ReconcileStockProtectsPreOrderHeldQuantity()
+    {
+        var batch = FarmerTestData.Batch();
+        batch.PreOrderHeldQuantity = 3;
+        rules.ReconcileStock(batch, -7);
+        FarmerTestData.Reject(() => rules.ReconcileStock(batch, -7.001m), FarmManagementMessages.BatchAdjustmentBalance, "quantity");
     }
 }

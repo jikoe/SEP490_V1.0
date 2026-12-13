@@ -52,18 +52,25 @@
                   <input id="catalog-keyword" type="search" maxlength="100" placeholder="Nhập tên sản phẩm"
                     autocomplete="off" aria-controls="catalog-results">
                 </label>
-                <ul id="catalog-results" aria-label="Sản phẩm phù hợp" hidden></ul>
+                <ul id="catalog-results" aria-label="Sản phẩm phù hợp" hidden>
+                  <li id="catalog-pages" hidden>
+                    <button type="button" id="catalog-previous">Trang trước</button>
+                    <span id="catalog-page" aria-live="polite"></span>
+                    <button type="button" id="catalog-next">Trang sau</button>
+                  </li>
+                </ul>
               </div>
               <input id="proposal-product" type="hidden">
               <input id="proposal-farmer" type="hidden">
               <div class="offtake-product" id="proposal-product-card" hidden></div>
-              <div class="offtake-fields">
+              <small id="proposal-quantity-range" hidden></small>
+              <div class="offtake-fields offtake-product-fields">
                 <label>Số lượng dự kiến
-                  <small id="proposal-quantity-range"></small>
-                  <input name="quantity" type="number" min="0.001" step="0.001" required>
+                  <input name="quantity" type="number" min="0.001" step="0.001"
+                    aria-describedby="proposal-quantity-range" required>
                 </label>
-                <label>Đơn vị số lượng <input id="proposal-unit" readonly></label>
-                <label>Giá dự kiến <span id="proposal-price-unit">(VND)</span>
+                <label>Đơn vị tính <input id="proposal-unit" readonly></label>
+                <label><span>Giá dự kiến <span id="proposal-price-unit">(VND)</span></span>
                   <input name="unitPrice" type="number" min="0.01" step="0.01" required>
                 </label>
               </div>
@@ -83,18 +90,24 @@
                     <label>Hạn trả lời kể từ khi gửi (ngày)
                       <input name="replyDays" type="number" min="1" max="14" value="7" required aria-describedby="reply-days-hint">
                     </label>
-                    <small id="reply-days-hint">Có thể nhập từ 1 đến 14 ngày.</small>
+                    <small id="reply-days-hint">Từ 1 đến 14 ngày, tính từ ngày gửi và trong thời gian hiệu lực hợp đồng.</small>
                   </div>
                   <div>
                     <label>Hạn thanh toán nếu có cọc (ngày làm việc sau khi hai bên xác nhận)
                       <input name="depositDays" type="number" min="1" max="7" value="3" required aria-describedby="deposit-days-hint">
                     </label>
-                    <small id="deposit-days-hint">Có thể nhập từ 1 đến 7 ngày làm việc (thứ Hai đến thứ Sáu). Hạn cọc chậm nhất là ngày trước lần giao đầu tiên.</small>
+                    <small id="deposit-days-hint">Từ 1 đến 7 ngày làm việc (thứ Hai đến thứ Sáu). Khi gửi, hệ thống kiểm tra trường hợp hai bên xác nhận vào ngày cuối của hạn trả lời. Hạn cọc thực tế chậm nhất là ngày trước lần giao đầu tiên.</small>
                   </div>
                 </div>
               </fieldset>
-              <div id="proposal-articles"></div>
-              <button type="button" id="proposal-add-article">+ Thêm điều khoản</button>
+              <div class="offtake-proposal-terms-toolbar">
+                <button type="button" id="proposal-terms-mode" aria-controls="proposal-template-terms proposal-custom-terms">Tự soạn điều khoản</button>
+              </div>
+              <div id="proposal-template-terms"></div>
+              <fieldset id="proposal-custom-terms" class="offtake-custom-terms" aria-label="Điều khoản tự soạn" disabled hidden>
+                <div id="proposal-articles"></div>
+                <button type="button" id="proposal-add-article">+ Thêm điều khoản</button>
+              </fieldset>
             </section>
             <section data-step="2" aria-labelledby="review-title" hidden>
               <h2 id="review-title" tabindex="-1">3. Xem lại &amp; gửi</h2>
@@ -113,11 +126,6 @@
             <section class="panel offtake-card">
               <h2>Tóm tắt đề xuất</h2>
               <dl class="offtake-facts" id="proposal-summary"></dl>
-            </section>
-            <section class="panel offtake-card" id="proposal-support" hidden>
-              <h2>Cần hỗ trợ?</h2>
-              <p class="muted">Liên hệ đội ngũ AgriSustain để được hỗ trợ tạo đề xuất.</p>
-              <a id="proposal-support-link" class="offtake-button">Liên hệ ngay</a>
             </section>
           </aside>
         </div>

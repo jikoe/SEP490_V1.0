@@ -35,8 +35,7 @@ const FarmMessages = Object.freeze({
   MSG135: "Đã ghi nhận lô thu hoạch, cập nhật sản lượng thực tế và tính lại tồn khả dụng.",
   MSG136: "Chưa thể cấp QR: cần ngày thu hoạch hợp lệ và ít nhất một nhật ký của mùa vụ hoặc kỳ theo dõi năm.",
   MSG137: "Đã cấp QR cho lô thu hoạch; mã truy xuất được liên kết cố định với lô này.",
-  MSG138:
-    "Đã ghi nhận vấn đề hoặc điều chỉnh có lý do và lưu lịch sử. Hàng nghi vấn không được phân bổ mới; chưa có quyết định phê duyệt thu hồi.",
+  MSG138: "Đã lưu điều chỉnh số lượng và cập nhật tồn khả dụng của lô.",
   MSG139:
     "Lô hết hạn, bị thu hồi hoặc bị chặn không đủ điều kiện cấp/cung cấp nhãn QR hoặc phân bổ hàng mới.",
   retry: "Thử lại kết nối",
@@ -49,8 +48,17 @@ const FarmMessages = Object.freeze({
   confirmCorrection: "Lưu bản đính chính và lý do? Bản gốc sẽ được giữ nguyên.",
   confirmHarvest: "Xác nhận ghi nhận thu hoạch thực tế một lần cho lô này?",
   confirmUpdate: "Lưu thay đổi có lý do và giữ nguyên thông tin định danh lô?",
-  confirmIssue:
-    "Ghi nhận vấn đề và lý do? Thao tác này không phê duyệt thu hồi hoặc ghi đè tồn kho.",
+  confirmAdjustment: (quantity, unit) => `Xác nhận điều chỉnh ${quantity} ${unit}?`,
+  adjustmentQuantity: "Nhập số lượng điều chỉnh khác 0, tối đa 3 chữ số thập phân.",
+  adjustmentBalance: "Không thể giảm quá số lượng tồn khả dụng của lô.",
+  adjustmentHint: (quantity, unit) =>
+    `Tồn khả dụng: ${quantity} ${unit}. Nhập số dương để tăng hoặc số âm để giảm tồn.`,
+  adjustHarvestStock: "Điều chỉnh số lượng",
+  openHarvestDetails: "Xem chi tiết",
+  harvestedQuantity: "Đã thu hoạch",
+  availableHarvestStock: "Tồn khả dụng",
+  preOrderHeldStock: "Giữ cho đơn đặt trước",
+  batchHeldForPreOrders: "Đang giữ cho đơn đặt trước",
   noHistory: "Chưa có lịch sử thay đổi.",
   noProof: "Không có ảnh bằng chứng.",
   noCommitments: "Chưa có cam kết sản xuất / giao hàng liên quan.",
@@ -66,7 +74,7 @@ const FarmMessages = Object.freeze({
   labelContext: (farm, season) =>
     `Nguồn gốc: ${farm} · ${season}. Nhãn giữ nguyên mã truy xuất của lô.`,
   recordHarvest: "Ghi thu hoạch thực tế",
-  updateHarvest: "Lưu ghi chú / hạn sử dụng",
+  updateHarvest: "Lưu hạn sử dụng",
   createHarvestTitle: "Ghi nhận thu hoạch thực tế",
   harvestDetailsTitle: "Chi tiết lô thu hoạch",
   downloadFailed: "Không thể tạo tệp nhãn QR. Vui lòng thử lại.",
@@ -97,7 +105,7 @@ const FarmMessages = Object.freeze({
     Complete: "Hoàn thành mùa vụ",
     CancelOrFail: "Hủy mùa vụ / mất mùa",
     RecordActualHarvest: "Ghi thu hoạch thực tế",
-    UpdateDetails: "Cập nhật ghi chú / hạn dùng",
+    UpdateDetails: "Cập nhật hạn sử dụng",
     QuantityAdjustment: "Điều chỉnh số lượng",
     QualityIssue: "Ghi nhận vấn đề chất lượng",
     IssueQr: "Cấp mã QR",

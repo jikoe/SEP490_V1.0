@@ -830,6 +830,25 @@ public sealed class PreOrderStockHoldTests
         Assert.Equal((10m, 0m), (batch.AvailableQuantity, batch.PreOrderHeldQuantity));
     }
 
+    [Theory(DisplayName = "[BR-PRE-09] A batch that would not stay fresh even if shipped today is not kept")]
+    [InlineData("2026-12-10", false)]   // 04/12 + 2 days shipping + 5 days shelf life = 11/12
+    [InlineData("2026-12-11", true)]
+    public async Task TryHold_ByShelfLife(string expires, bool kept)
+    {
+        var batch = new HarvestBatch
+        {
+            HarvestBatchId = 950, ProductId = 20, CropSeasonId = 40, BatchCode = "B950", Status = "Available",
+            ActualHarvestDate = new DateOnly(2026, 12, 1), ExpirationDate = DateOnly.Parse(expires),
+            HarvestYield = 10m, AvailableQuantity = 10m
+        };
+        _world.Store.Batches.Add(batch);
+
+        var (campaign, held) = await new PreOrderStockHold(_world.Store)
+            .TryHoldAsync(batch, new DateOnly(2026, 12, 4), default);
+
+        Assert.Equal((100L, kept, kept ? 0m : 10m), (campaign!.PreOrderCampaignId, held, batch.AvailableQuantity));
+    }
+
     [Fact(DisplayName = "[UC-FAR-05] A Draft or cancelled campaign does not keep the harvest")]
     public void Hold_DraftCampaign_NotHeld()
     {
@@ -1051,6 +1070,17 @@ public sealed class PreOrderAllocateOrderTests
         var preview = (await _world.Farmer().AllocationPreviewAsync(100, default)).Value!;
 
         Assert.Equal([(second.OrderId, 1), (first.OrderId, 2)], preview.Queue!.Select(x => (x.OrderId, x.Position)));
+    }
+    [Fact(DisplayName = "[UC-FAR-05] The queue number stays the payment order after an earlier pre-order is allocated")]
+    public async Task Preview_KeepsPaymentNumber()
+    {
+        var (first, second) = await TwoPaidAsync();
+        HeldBatch(10m);
+        await _world.Farmer().AllocateOrderAsync(100, first.OrderId, Normal, default);
+
+        var preview = (await _world.Farmer().AllocationPreviewAsync(100, default)).Value!;
+
+        Assert.Equal([(second.OrderId, 2)], preview.Queue!.Select(x => (x.OrderId, x.Position)));
     }
 }
 

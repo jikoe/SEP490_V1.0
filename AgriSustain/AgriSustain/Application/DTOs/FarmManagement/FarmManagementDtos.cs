@@ -276,7 +276,10 @@ public sealed record BatchResponse(
     IReadOnlyList<FarmHistory> History,
     string Version,
     string? Message = null
-);
+)
+{
+    public decimal PreOrderHeldQuantity { get; init; }
+}
 
 public sealed record FarmLabelResponse(
     long HarvestBatchId,

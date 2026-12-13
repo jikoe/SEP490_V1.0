@@ -14,6 +14,12 @@ const OrderMessages = {
   confirmed: "Đã xác nhận đơn hàng.",
   confirmFailed: "Xác nhận đơn hàng thất bại.",
   confirmApiFailed: "Lỗi khi gọi API xác nhận đơn hàng.",
+  orderTypes: {
+    Retail: "Bán lẻ",
+    Wholesale: "Bán sỉ",
+    PreOrder: "Đặt hàng trước",
+    Contract: "Hợp đồng bao tiêu",
+  },
   readySuccess: "Đơn hàng sẵn sàng giao.",
   actionFailed: "Thao tác không thành công.",
   readyFailed: "Lỗi khi đánh dấu sẵn sàng giao.",

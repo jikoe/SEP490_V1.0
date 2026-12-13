@@ -42,7 +42,6 @@ public sealed class FarmerHarvestBatchRules(TimeProvider clock)
             FarmManagementMessages.MSG120,
             "batchCode"
         );
-        FarmState.Text(input.QualityNotes, 500, "qualityNotes", false);
         FarmState.Require(
             season.ProductId == product.ProductId
                 && season.FarmerProfileId == product.FarmerProfileId,
@@ -98,8 +97,9 @@ public sealed class FarmerHarvestBatchRules(TimeProvider clock)
     {
         var b = Balance(batch);
         FarmState.Require(
-            batch.HarvestYield + b.Adjustment + adjustment - b.Held - b.Shipped >= 0,
-            FarmManagementMessages.MSG103,
+            batch.HarvestYield + b.Adjustment + adjustment - b.Held - b.Shipped
+                - batch.PreOrderHeldQuantity >= 0,
+            adjustment == 0 ? FarmManagementMessages.MSG103 : FarmManagementMessages.BatchAdjustmentBalance,
             "quantity"
         );
     }

@@ -40,9 +40,11 @@ export function isWholesaleBuyer() {
 export function productCard(product) {
   const isB2B = isWholesaleBuyer();
   const root = typeof Utils !== 'undefined' && Utils.getRootPath ? Utils.getRootPath() : '../';
+  const soldOut = product.availableQuantity <= 0;
+  const action = soldOut ? `disabled data-preorder-product="${product.id}"` : `data-add-product="${product.id}"`;
   const buttonHtml = isB2B
     ? `<button type="button" class="mkt-primary mkt-list-add" onclick="window.location.href='${root}WholesaleBuyer/wholesale-order.html?productId=${product.id}'" ${product.availableQuantity <= 0 ? 'disabled' : ''}>${icon('cart')}${product.availableQuantity <= 0 ? 'Hết hàng' : 'Mua sỉ'}</button>`
-    : `<button type="button" class="mkt-primary mkt-list-add" data-add-product="${product.id}" ${product.availableQuantity <= 0 ? 'disabled' : ''}>${icon('cart')}${product.availableQuantity <= 0 ? 'Hết hàng' : 'Thêm vào giỏ hàng'}</button>`;
+    : `<button type="button" class="mkt-primary mkt-list-add" ${action}>${icon('cart')}${soldOut ? 'Hết hàng' : 'Thêm vào giỏ hàng'}</button>`;
 
   return `<article class="mkt-product-card"><a class="mkt-card-photo" href="product-detail.html?id=${product.id}">${productImage(product.imageUrl, product.name)}
     ${product.certifications?.length ? `<span class="mkt-cert-badge">${icon('shield')}${esc(product.certifications[0])}</span>` : ''}</a>

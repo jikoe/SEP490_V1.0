@@ -35,6 +35,7 @@ internal static class OfftakeContractNotices
                 "MSG-OC-19" => OfftakeWorkflowMessages.AccountRequired,
                 "MSG-OC-20" => OfftakeWorkflowMessages.Refunded,
                 "MSG-OC-25" => OfftakeWorkflowMessages.TerminationWithdrawn,
+                "MSG-OC-SHORTAGE-DECISION" => "Doanh nghiệp đã quyết định đề nghị chốt giao thiếu.",
                 "MSG-OC-30" => OfftakeWorkflowMessages.BuyerCancelled,
                 "MSG-OC-31" => OfftakeWorkflowMessages.FarmerPayoutReady,
                 _ => FarmerBusinessMessages.Text(code),

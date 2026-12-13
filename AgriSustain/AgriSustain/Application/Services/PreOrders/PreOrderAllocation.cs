@@ -67,6 +67,18 @@ public static class PreOrderAllocation
             .ToList();
 
     /// <summary>
+    /// Position of every paid pre-order of the campaign by payment time (1 = paid first). The number stays the same
+    /// after earlier pre-orders are allocated or cancelled, so the Farmer can match it with the customer.
+    /// </summary>
+    public static IReadOnlyDictionary<long, int> PaymentRanks(IEnumerable<Order> orders) =>
+        orders.Select(x => (x.OrderId, PaidAt: x.PaymentTransactions.Where(FinancePaymentRules.IsCaptured)
+                .Select(p => p.PaidAt).Min()))
+            .Where(x => x.PaidAt is not null)
+            .OrderBy(x => x.PaidAt).ThenBy(x => x.OrderId)
+            .Select((x, index) => (x.OrderId, Rank: index + 1))
+            .ToDictionary(x => x.OrderId, x => x.Rank);
+
+    /// <summary>
     /// Plans the allocation without changing anything: how much each queued pre-order receives from
     /// <paramref name="available"/> and how much is short.
     /// </summary>

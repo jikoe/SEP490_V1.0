@@ -78,8 +78,9 @@
     document.getElementById('qty-hint').textContent = `Đơn vị: ${c.unit}${c.maxPerCustomer != null ? ` · Tối đa ${qty(c.maxPerCustomer)} ${c.unit} mỗi khách (tính cả đơn đặt trước đang chờ)` : ''}.`;
     document.getElementById('po-policy').innerHTML = `<strong>Chính sách hủy</strong><br>
       Hủy trước hết ngày ${day(c.cutOffDate)}: hoàn 100%. Sau ngày đó: hoàn 90% tiền hàng (10% bồi hoàn cho nông trại).
-      Hoàn 100% nếu nông trại dời lịch giao hoặc đơn chưa được giao sau 7 ngày kể từ ${day(c.deliveryTo)}.
-      Không hủy được khi đơn đã được phân bổ hàng thu hoạch. Phí giao luôn được hoàn đủ khi hàng chưa gửi đi.`;
+      Hoàn 100% nếu nông trại dời lịch giao hoặc đơn bị trễ (chưa giao xong khung ${day(c.deliveryFrom)} – ${day(c.deliveryTo)}).
+      Khi đơn đã có hàng và đang chờ giao, bạn chỉ gửi được yêu cầu hủy: nông trại đồng ý thì hoàn 90% tiền hàng và toàn bộ phí giao
+      (100% nếu đơn đã trễ hoặc bị dời lịch). Đơn đã giao cho đơn vị vận chuyển thì không hủy được. Phí giao luôn được hoàn đủ khi hàng chưa gửi đi.`;
   }
 
   function invalidate() {

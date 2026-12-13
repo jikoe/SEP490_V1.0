@@ -46,7 +46,9 @@ public static class OfftakeProposalValidator
 
     public static string? ScheduleError(OfftakeProposalRequest proposal, DateOnly today)
     {
-        if ((proposal.ReplyDays ?? proposal.ResponseDays) is < 1 or > 14 || proposal.DepositDays is < 1 or > 7)
+        var replyDays = proposal.ReplyDays ?? proposal.ResponseDays ?? 7;
+        var depositDays = proposal.DepositDays ?? 3;
+        if (replyDays is < 1 or > 14 || depositDays is < 1 or > 7)
             return "Hạn phản hồi phải từ 1–14 ngày và hạn cọc từ 1–7 ngày làm việc.";
         if (proposal.ValidFrom.Year < 9999 && proposal.ValidUntil > proposal.ValidFrom.AddYears(1))
             return "Hợp đồng chỉ có hiệu lực tối đa 12 tháng.";
@@ -54,6 +56,21 @@ public static class OfftakeProposalValidator
             return "Ngày bắt đầu hiệu lực phải từ hôm nay trở đi.";
         if (proposal.DeliveryDate.DayNumber - proposal.ValidFrom.DayNumber < 3)
             return "Ngày giao hàng dự kiến phải cách ngày bắt đầu hiệu lực ít nhất 3 ngày.";
+
+        if (proposal.ValidUntil.DayNumber - today.DayNumber < replyDays)
+            return "Hạn trả lời vượt quá ngày hết hiệu lực hợp đồng. Hãy giảm số ngày trả lời hoặc đổi ngày hết hiệu lực.";
+
+        var day = today.AddDays(replyDays);
+        // Reserve the agreed working days even if both parties only confirm on the response deadline.
+        while (depositDays > 0 && day < proposal.ValidUntil)
+        {
+            day = day.AddDays(1);
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                depositDays--;
+        }
+        if (depositDays > 0)
+            return "Hạn cọc dự kiến vượt quá ngày hết hiệu lực nếu hai bên xác nhận vào ngày cuối của hạn trả lời. Hãy giảm số ngày hoặc đổi ngày hết hiệu lực.";
+
         return null;
     }
 
@@ -67,5 +84,5 @@ public static class OfftakeProposalValidator
     }
 
     internal static decimal Total(OfftakeProposalRequest proposal) =>
-        decimal.Round(proposal.Quantity * proposal.UnitPrice, 2, MidpointRounding.AwayFromZero);
+        decimal.Round(proposal.Quantity * proposal.UnitPrice, 0, MidpointRounding.AwayFromZero);
 }

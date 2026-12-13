@@ -19,6 +19,7 @@ public sealed class FarmerPaymentRequestService(
         FeatureResult<T>.Fail(
             code is "MSG173" or "MSG121" ? "FORBIDDEN"
                 : code == "MSG174" ? "CONFLICT"
+                : code == FinancePayoutMessages.ContractIncomplete ? "MSG172"
                 : code,
             FinancePayoutMessages.Text(code)
         );
@@ -64,6 +65,8 @@ public sealed class FarmerPaymentRequestService(
             return Fail<PayoutPreview>("MSG172");
         var all = rules.ValidateEligibleProceeds(context, null, DateTime.UtcNow);
         var selected = all.Where(x => input.SelectedSourceIds.Contains(x.Id)).ToList();
+        if (selected.Any(x => x.HoldCode == FinancePayoutMessages.ContractIncomplete))
+            return Fail<PayoutPreview>(FinancePayoutMessages.ContractIncomplete);
         if (selected.Count != input.SelectedSourceIds.Count || selected.Any(x => !x.Eligible))
             return Fail<PayoutPreview>("MSG172");
         return FeatureResult<PayoutPreview>.Ok(Preview(context, all, selected, true));
@@ -78,7 +81,9 @@ public sealed class FarmerPaymentRequestService(
         new(
             context.Farmer.FarmerProfileId,
             context.Farmer.FarmName,
-            rules.Recipient(context),
+            rules.Recipient(context) is { } recipient
+                ? recipient with { AccountNumber = RefundTransaction.Mask(recipient.AccountNumber)! }
+                : null,
             all,
             selected.Sum(x => x.Gross),
             selected.Sum(x => x.Commission),
@@ -148,6 +153,8 @@ public sealed class FarmerPaymentRequestService(
                     .ValidateEligibleProceeds(context, null, DateTime.UtcNow)
                     .Where(x => input.SelectedSourceIds.Contains(x.Id))
                     .ToList();
+                if (sources.Any(x => x.HoldCode == FinancePayoutMessages.ContractIncomplete))
+                    return Fail<PayoutActionResult>(FinancePayoutMessages.ContractIncomplete);
                 if (
                     sources.Count != input.SelectedSourceIds.Count
                     || rules.ValidateVerifiedRecipient(context, DateTime.UtcNow) != null
@@ -287,7 +294,7 @@ public sealed class FarmerPaymentRequestService(
                 recipient = new
                 {
                     bankCode = payout.RecipientBankCode,
-                    accountNumber = payout.RecipientAccountNumber,
+                    accountNumber = RefundTransaction.Mask(payout.RecipientAccountNumber),
                     accountHolder = payout.RecipientAccountHolder,
                 },
                 payout.BankTransferRef,
@@ -300,6 +307,8 @@ public sealed class FarmerPaymentRequestService(
                     reference = context
                         .Lines.FirstOrDefault(l => l.InvoiceLineId == x.InvoiceLineId)
                         ?.Invoice.InvoiceNumber,
+                    isPreOrderCompensation = context.Lines.Any(line =>
+                        line.InvoiceLineId == x.InvoiceLineId && FarmerPayoutRules.IsPreOrderCompensation(line)),
                     gross = x.GrossAmount,
                     commission = x.CommissionAmount,
                     deduction = x.GrossAmount - x.CommissionAmount - x.NetAmount,

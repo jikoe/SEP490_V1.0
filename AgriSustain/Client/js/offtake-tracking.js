@@ -228,6 +228,12 @@ function renderTabs(data) {
     else (['Mốc giao hàng', 'Thông tin vận chuyển'].includes(title) ? panels.delivery
       : title === 'Hóa đơn' ? panels.payment : panels.overview).push(node);
   }
+  if (data.remainingResubmissions != null && ['Draft', 'PendingApproval', 'Negotiating', 'UnderNegotiation', 'Rejected'].includes(data.status)) {
+    header.querySelector('dl')?.insertAdjacentHTML('beforeend', facts([
+      ...(data.awaitingTermsParty ? [['Bên cần phản hồi', data.awaitingTermsParty === 'Farmer' ? 'Nông dân' : 'Doanh nghiệp']] : []),
+      ['Lượt gửi lại còn lại', data.remainingResubmissions],
+    ]));
+  }
   if (data.goodsValue != null || data.depositRevisionReason) {
     header.querySelector('dl')?.insertAdjacentHTML('beforeend', facts([
       ...(data.goodsValue != null ? [['Tổng giá trị hàng hóa', money(data.goodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(data.depositRate)]] : []),
@@ -286,7 +292,7 @@ function renderDetail(id, data, focus = {}) {
   else if (focus.tab) activeTab = focus.tab;
   renderTabs(data);
   renderFulfillment(data);
-  if (data.status === 'Active') void renderSchedule(id, data);
+  if (['Active', 'Completed', 'Terminated'].includes(data.status)) void renderSchedule(id, data);
   if (['Active', 'Completed', 'Terminated', 'Cancelled'].includes(data.status)) {
     const refunds = document.createElement('section');
     tabPanel('payment').append(refunds);
@@ -300,7 +306,8 @@ function renderDetail(id, data, focus = {}) {
       + facts([['Phiên bản cần xác nhận', data.confirmationVersion], ['Tiền cọc', money(data.confirmationDeposit)],
         ['Tổng giá trị hàng hóa', money(data.confirmationGoodsValue)], ['Tỷ lệ cọc trên giá trị hàng', percent(rate)],
         ...(data.confirmationDepositReason ? [['Lý do phản hồi của nông dân', data.confirmationDepositReason]] : []),
-        ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)]])
+        ['Hạn phản hồi', localTime(data.confirmationDueAtUtc)],
+        ['Thời hạn thanh toán cọc sau xác nhận', data.depositWindowDays + ' ngày làm việc']])
       + '</dl>' + (rate != null && (rate < 10 || rate > 80)
         ? '<p class="offtake-note">Mức cọc phải từ 10% đến 80% tổng giá trị hàng hóa. Hãy đề nghị nông dân xem lại mức cọc.</p>' : '')
       + '<p>Mức cọc chính thức do nông dân đề xuất. Nếu chưa đồng ý, hãy gửi lý do để nông dân xem lại và gửi phiên bản mới.</p>'
@@ -315,9 +322,10 @@ function renderDetail(id, data, focus = {}) {
   const awaitingDeposit = !data.depositConfirmed && data.status === 'AwaitingDeposit' && data.deposit > 0;
   depositButton.hidden = !awaitingDeposit || data.depositOverdue;
   byId('close-rejected-proposal').hidden = data.status !== 'Rejected';
-  notice(depositNotice, data.depositConfirmed
+  notice(depositNotice, data.status === 'Expired' ? 'MSG-OC-09 – Đề xuất đã hết hạn phản hồi.'
+    : data.depositConfirmed
     ? 'Đặt cọc thành công. Hệ thống đã xác nhận nhận đủ tiền cọc.'
-    : data.depositOverdue ? 'Đã quá hạn đặt cọc ngày ' + date(data.depositDue)
+    : data.depositOverdue ? 'MSG-OC-10 – Đã quá hạn đặt cọc' + (data.depositDue ? ' ngày ' + date(data.depositDue) : '.')
     : awaitingDeposit && data.depositDue ? 'Vui lòng đặt cọc chậm nhất ngày ' + date(data.depositDue)
     : awaitingDeposit ? 'Đang chờ hệ thống xác nhận nhận đủ tiền cọc…' : '');
   const paidInvoices = data.invoices.filter(invoice => invoice.status === 'Paid' && invoice.number.startsWith('OFT-INV-'));
@@ -330,7 +338,7 @@ function renderDetail(id, data, focus = {}) {
   return awaitingDeposit || data.invoices.some(invoice => invoice.canPay);
 }
 
-// UC-WB-06: each schedule-change request names the delivery round it moves, its current date and what is left to deliver.
+// UC-WB-07: decide delivery proposals and keep their history visible.
 async function renderSchedule(id, data) {
   const panel = document.createElement('section');
   tabPanel('delivery').append(panel);
@@ -338,21 +346,29 @@ async function renderSchedule(id, data) {
   try {
     const rows = await request(path + '/' + id + '/schedule-proposals');
     if (!rows.length || !panel.isConnected) return;
-    panel.innerHTML = '<h3>Đề nghị đổi lịch giao</h3>' + rows.map(row => {
+    panel.innerHTML = '<h3>' + esc(workflow.deliveryRequestTitle) + '</h3>' + rows.map(row => {
       const milestone = data.milestones.find(item => item.id === row.milestoneId);
       const remaining = milestone ? Math.max(0, (milestone.quantity ?? 0) - milestone.delivered) : null;
-      return '<div><h4>Đợt giao cần đổi lịch' + (milestone ? ': ' + esc(milestone.title) : '') + '</h4>'
+      const shortage = row.proposalType === 'ShortageSettlement';
+      const title = shortage ? workflow.shortageProposal : workflow.rescheduleProposal;
+      const quantityLabel = value => value == null ? '—' : number(value) + (unit ? ' ' + unit : '');
+      return '<div><h4>' + esc(title + (milestone ? ' · ' + milestone.title : '')) + '</h4>'
         + '<dl class="offtake-facts">' + facts([
-          ['Ngày giao hiện tại', milestone ? date(milestone.dueDate) : '—'],
-          ['Lượng còn phải giao', remaining == null ? '—' : number(remaining) + ' ' + unit],
-          ['Ngày đề xuất mới', date(row.date)], ['Số lượng giao theo lịch mới', number(row.quantity) + ' ' + unit],
-          ['Lý do', row.reason], ['Trạng thái', workflow.scheduleStatus[row.status] ?? statusName(row.status)],
-          ...(row.decision ? [['Lý do quyết định', row.decision.reason]] : []),
+          [workflow.deliveryCommitment, quantityLabel(milestone?.quantity)],
+          [workflow.accepted, quantityLabel(milestone?.accepted)],
+          [workflow.currentDeliveryDate, milestone ? date(milestone.dueDate) : '—'],
+          ...(shortage ? [[workflow.shortageProposedQuantity, quantityLabel(row.quantity)]]
+            : [[workflow.remainingDelivery, quantityLabel(remaining)],
+              [workflow.proposedDeliveryDate, date(row.date)], [workflow.rescheduledQuantity, quantityLabel(row.quantity)]]),
+          [workflow.reasonLabel, row.reason], [workflow.stateLabel, workflow.scheduleStatus[row.status] ?? statusName(row.status)],
+          ...(row.decision ? [[workflow.decideDeliveryReason, row.decision.reason]] : []),
+          ...(row.settlementReason ? [[workflow.shortageSettlementNote, row.settlementReason]] : []),
         ]) + '</dl>'
-        + (row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
-          + '" data-approve="true">' + esc(workflow.approveSchedule)
+        + (data.status === 'Active' && row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
+          + '" data-proposal-type="' + esc(row.proposalType) + '" data-approve="true">' + esc(shortage ? workflow.approveShortage : workflow.approveSchedule)
           + '</button> <button type="button" data-schedule="' + esc(row.id)
-          + '" data-approve="false">' + esc(workflow.rejectSchedule) + '</button></p>' : '')
+          + '" data-proposal-type="' + esc(row.proposalType) + '" data-approve="false">' + esc(shortage ? workflow.rejectShortage : workflow.rejectSchedule)
+          + '</button></p>' : '')
         + '</div>';
     }).join('');
   } catch (error) {
@@ -364,10 +380,14 @@ function openReasonForm(button) {
   byId('contract-reason-form')?.remove();
   const returning = button.hasAttribute('data-return-deposit');
   const approve = button.dataset.approve === 'true';
-  const title = returning ? workflow.returnDeposit : approve ? workflow.approveSchedule : workflow.rejectSchedule;
+  const shortage = button.dataset.proposalType === 'ShortageSettlement';
+  const title = returning ? workflow.returnDeposit
+    : shortage ? (approve ? workflow.approveShortage : workflow.rejectShortage)
+      : (approve ? workflow.approveSchedule : workflow.rejectSchedule);
   const anchor = button.closest('section, div') ?? button;
   anchor.insertAdjacentHTML('afterend', '<form id="contract-reason-form" novalidate><h3>' + esc(title) + '</h3>'
-    + '<label>' + esc(returning ? 'Lý do đề nghị xem lại mức cọc' : 'Lý do quyết định lịch giao')
+    + '<label>' + esc(returning ? workflow.buyerDepositReturnTitle
+      : shortage ? workflow.shortageDecisionReason : workflow.scheduleReason)
     + ' <textarea name="reason" rows="3" maxlength="500" required></textarea></label>'
     + '<p id="contract-reason-notice" role="alert" class="offtake-notice" hidden></p><div class="offtake-actions">'
     + '<button type="button" data-cancel-reason>Hủy</button><button type="submit" class="primary">'
@@ -379,7 +399,7 @@ function openReasonForm(button) {
     event.preventDefault();
     const reason = field.value.trim();
     if (!reason || reason.length > 500) {
-      notice(byId('contract-reason-notice'), 'Vui lòng nhập lý do, tối đa 500 ký tự.', true);
+      notice(byId('contract-reason-notice'), workflow.enterReason, true);
       field.focus();
       return;
     }
@@ -461,9 +481,12 @@ function renderFulfillment(data) {
     for (const milestone of data.milestones.filter(m => m.delivered > 0 && m.accepted < m.quantity && m.status !== 'Delivered')) {
       delivery.push('<p class="offtake-note">' + esc(milestone.title
         + ' · Còn thiếu theo nghiệm thu: ' + number(milestone.quantity - milestone.accepted)) + '</p>');
-      if (milestone.canSettleShortage) {
+      if (milestone.canSettleShortage && milestone.shortageProposalId) {
         delivery.push('<div class="offtake-actions"><button type="button" data-settle-shortage="' + esc(milestone.id)
           + '">Chốt đợt giao theo thực tế (' + esc(number(milestone.accepted) + '/' + number(milestone.quantity)) + ')</button></div>');
+      } else {
+        delivery.push('<p class="muted">' + esc(milestone.shortageProposalId
+          ? workflow.shortageWaitingInspection : workflow.shortageWaitingApproval) + '</p>');
       }
     }
   }
@@ -770,11 +793,14 @@ function openShortageSettlement(milestone) {
     + '<p class="offtake-note">Dùng khi nông dân không đủ hàng giao tiếp và hai bên đã thỏa thuận đền bù bên ngoài. '
     + 'Hệ thống sẽ dừng nhận thêm hàng cho đợt này, lập hóa đơn theo đúng lượng đã nghiệm thu và tạo phiếu hoàn phần cọc dư (nếu có) về doanh nghiệp.</p>'
     + '<label>Lý do / ghi chú thỏa thuận * <textarea name="reason" rows="3" maxlength="500" required></textarea></label>'
+    + '<label><input type="checkbox" name="outsideSettlementConfirmed" required> '
+    + esc(workflow.shortageAgreement) + '</label>'
     + '<p id="shortage-settlement-notice" role="status" class="offtake-notice" hidden></p>'
     + '<div class="offtake-actions"><button type="button" data-close-subview>Quay lại</button>'
     + '<button type="submit" class="primary">Xác nhận chốt đợt giao</button></div></form>');
   const form = view.querySelector('form');
   const field = form.elements.reason;
+  const confirmation = form.elements.outsideSettlementConfirmed;
   const output = byId('shortage-settlement-notice');
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -786,14 +812,18 @@ function openShortageSettlement(milestone) {
       field.focus();
       return;
     }
-    if (!window.confirm('Xác nhận chốt ' + number(milestone.accepted) + unitLabel + ' cho đợt giao này? Không thể giao thêm sau khi chốt.')) return;
+    if (!confirmation.checked) {
+      notice(output, workflow.shortageAgreementRequired, true);
+      confirmation.focus();
+      return;
+    }
     const id = detailId;
     const { signal } = pendingDetail;
     submit.disabled = true;
     notice(output, 'Đang chốt đợt giao…');
     try {
       const result = await request(path + '/' + id + '/milestones/' + encodeURIComponent(milestone.id) + '/settle-shortage', {
-        method: 'POST', body: { reason }, signal,
+        method: 'POST', body: { reason, proposalId: milestone.shortageProposalId, outsideSettlementConfirmed: true }, signal,
       });
       if (signal.aborted) return;
       await openDetail(id, false, { tab: 'payment' });

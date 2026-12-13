@@ -32,7 +32,7 @@ public class OrderRefundService(
     /// <summary>
     /// Retail and pre-order purchases (no offtake contract) split one payment by the seller orders' own amounts.
     /// </summary>
-    private static bool SplitsByFarmAmount(SellerOrder order) =>
+    internal static bool SplitsByFarmAmount(SellerOrder order) =>
         !order.B2bcontractId.HasValue && order.Order.OrderType is "Retail" or "PreOrder";
 
     public decimal GetPendingAmount(SellerOrder order) =>
@@ -47,6 +47,20 @@ public class OrderRefundService(
                         or RefundTransaction.StatusNeedsReconciliation
             )
             .Sum(refund => refund.Amount);
+
+    internal static decimal VerifiedSellerShare(
+        SellerOrder order,
+        decimal paidAmount,
+        IReadOnlyCollection<PaymentInvoiceAllocation> allocations
+    )
+    {
+        decimal share = allocations.Count > 0
+            ? allocations.Sum(allocation => allocation.Amount)
+            : order.Order.SellerOrders.Count <= 1 || SplitsByFarmAmount(order)
+                ? paidAmount
+                : 0;
+        return Math.Max(0, Math.Min(order.FinalAmount, Math.Min(share, paidAmount)));
+    }
 
     /// <summary>
     /// Amount of the seller order still refundable. sellerAllocations are the invoice allocations of
@@ -67,13 +81,7 @@ public class OrderRefundService(
             .Select(allocation => allocation.PaymentInvoiceAllocationId)
             .ToHashSet();
         var refunds = payments.SelectMany(payment => payment.RefundTransactions).ToList();
-        decimal paidShare =
-            allocations.Count > 0 ? allocations.Sum(allocation => allocation.Amount)
-            : order.Order.SellerOrders.Count <= 1 ? payments.Sum(payment => payment.Amount)
-            // A retail checkout pays every farm in one transfer without invoice allocations; each seller order already
-            // stores its share (goods + its own delivery fee − its discount share), so that amount is what was paid.
-            : SplitsByFarmAmount(order) ? Math.Min(order.FinalAmount, payments.Sum(payment => payment.Amount))
-            : 0;
+        decimal paidShare = VerifiedSellerShare(order, payments.Sum(payment => payment.Amount), allocations);
         decimal committedShare = refunds
             .Where(refund =>
                 ConsumesBalance(refund)

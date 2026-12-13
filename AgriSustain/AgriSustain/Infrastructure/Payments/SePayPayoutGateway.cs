@@ -29,17 +29,7 @@ public sealed class SePayPayoutGateway(HttpClient client, IConfiguration configu
             || payout.NetAmount != decimal.Floor(payout.NetAmount)
         )
             return null;
-        // SePay's standard outgoing webhook does not support MB; require the read-API path for this source.
-        string normalizedBank = FarmerPayoutRules.BankKey(bank);
-        bool outgoingWebhook =
-            normalizedBank
-                is "TPB"
-                    or "TPBANK"
-                    or "STB"
-                    or "SACOMBANK"
-                    or "ICB"
-                    or "CTG"
-                    or "VIETINBANK";
+        bool outgoingWebhook = FarmerPayoutRules.SupportsOutgoingWebhook(bank);
         string? readToken =
             configuration["Payouts:SePayApiToken"] ?? configuration["Payment:SePay:ApiToken"];
         if (!outgoingWebhook && string.IsNullOrWhiteSpace(readToken))

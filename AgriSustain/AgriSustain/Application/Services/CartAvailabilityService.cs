@@ -63,7 +63,7 @@ public sealed class CartAvailabilityService(IOptions<QuantityOptions> options, T
                     item.Product.Unit,
                     batch.AvailableQuantity
                 );
-                if (normalized <= 0)
+                if (normalized <= 0 || !RetailPricing.IsSellingPriceValid(item.Product, normalized))
                 {
                     item.DeselectUnavailable();
                     messages.Add(CartMessages.Unavailable(item.Product.ProductName));

@@ -1,4 +1,4 @@
-﻿using Xunit;
+using Xunit;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.FarmManagement;
 using AgriSustain.Application.Interfaces;
@@ -24,9 +24,9 @@ public sealed class FarmerFarmingLogIntegrationTests
         var result = await f.Post<FarmingLogResponse>("api/farmer/farming-logs", f.Log());
         Assert.Equal(FarmManagementMessages.MSG94, result.Message);
         var saved = await f.Get<FarmingLogResponse>($"api/farmer/farming-logs/{result.CultivationLogId}");
-        Assert.Equal("Watered the field", saved.DetailDescription);
+        Assert.Equal("Planted the field", saved.DetailDescription);
         Assert.NotEmpty(saved.Recorder);
-        var page = await f.Get<PageResult<FarmingLogResponse>>($"api/farmer/farming-logs?seasonId={f.SeasonId}&activity={Uri.EscapeDataString("Tưới nước")}");
+        var page = await f.Get<PageResult<FarmingLogResponse>>($"api/farmer/farming-logs?seasonId={f.SeasonId}&activity={Uri.EscapeDataString("Gieo trồng")}");
         Assert.Single(page.Items);
         await using var db = f.Open();
         Assert.Single(await db.AuditLogs.ToListAsync());
@@ -43,7 +43,7 @@ public sealed class FarmerFarmingLogIntegrationTests
         Assert.Equal(original.CultivationLogId, correction.CorrectsLogId);
         Assert.Equal(FarmManagementMessages.MSG132, correction.Message);
         await using var db = f.Open();
-        Assert.Equal("Watered the field", (await db.CultivationLogs.FindAsync(original.CultivationLogId))!.DetailDescription);
+        Assert.Equal("Planted the field", (await db.CultivationLogs.FindAsync(original.CultivationLogId))!.DetailDescription);
         Assert.Equal(2, await db.CultivationLogs.CountAsync());
         await FarmerDatabase.Error(await f.Farmer().PostAsJsonAsync("api/farmer/farming-logs", f.Log()), HttpStatusCode.BadRequest, FarmManagementMessages.MSG133);
     }

@@ -464,7 +464,7 @@
           );
         }
         const selectedId = product?.farmCertificateId;
-        if (selectedId && !certificateOptions.some((c) => c.farmCertificateId === selectedId)) {
+        if (selectedId && !certificateOptions.some((c) => String(c.farmCertificateId) === String(selectedId))) {
           const label = product.certificate
             ? `${product.certificate.certificateType} · ${product.certificate.certificateNumber}`
             : `#${selectedId}`;
@@ -993,7 +993,7 @@
         if (requireCertificate && !certificateId) {
           errors.FarmCertificateId = MSG.certificateRequired;
         } else if (
-          certificateId &&
+          requireCertificate && certificateId &&
           !certificateOptions.some((c) => String(c.farmCertificateId) === certificateId)
         ) {
           errors.FarmCertificateId = MSG.certificateInvalid;

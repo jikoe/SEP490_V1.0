@@ -104,11 +104,11 @@ public sealed class OfftakeContractNotificationWorker(
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
-    private static async Task ApplyDeadlinesAsync(
-        AgriSustainContext db, DateTime now, CancellationToken ct)
+    internal static async Task ApplyDeadlinesAsync(
+        AgriSustainContext db, DateTime now, CancellationToken ct, bool proposalsOnly = false)
     {
         var ids = await db.B2bcontracts.AsNoTracking().Where(c =>
-                (c.Status == "AwaitingDeposit" && c.DepositDueAtUtc <= now)
+                (!proposalsOnly && ((c.Status == "AwaitingDeposit" && c.DepositDueAtUtc <= now)
                 || (c.Status == "Terminated"
                     && c.TerminationRequests.Any(t => t.RequestKind == "Unilateral"
                         && t.SettlementAmount == null)
@@ -119,7 +119,7 @@ public sealed class OfftakeContractNotificationWorker(
                         || !c.SellerOrders.SelectMany(o => o.Shipments).Any(sh => sh.ShippedAt != null
                             && sh.ShipmentItems.Any(i => i.ReconciliationStatus != "Accepted" && i.ReconciliationStatus != "Resolved"))
                         && !c.ContractVersions.SelectMany(v => v.ContractMilestones).SelectMany(m => m.Invoices)
-                            .Any(i => i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid")))
+                            .Any(i => i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid")))))
                 || c.ContractVersions.Any(v => v.VersionStatus == "Pending"
                     && v.ResponseDueAtUtc <= now
                     && (c.Status == "Active" && v.VersionNo > c.CurrentVersionNo
@@ -159,7 +159,7 @@ public sealed class OfftakeContractNotificationWorker(
                         "MSG-OC-09", $"expire:{id}:{version.VersionNo}", now, $"Phiên bản {version.VersionNo}."));
                     RecordDeadline(db, contract, "ProposalExpired", version.VersionNo, now);
                 }
-                if (contract.Status == "AwaitingDeposit" && contract.DepositDueAtUtc <= now
+                if (!proposalsOnly && contract.Status == "AwaitingDeposit" && contract.DepositDueAtUtc <= now
                     && OfftakeContractRules.DepositPaid(contract) < contract.DepositAmount)
                 {
                     contract.Status = "Cancelled";
@@ -191,7 +191,7 @@ public sealed class OfftakeContractNotificationWorker(
                 // UC-FIN-10: resume the deposit settlement once nothing blocks it any more. A buyer termination
                 // pays the Farmer as soon as no DSP case is open (Agreed or Resolved by Support); a Farmer
                 // termination refunds the buyer only after every delivery, invoice and DSP is settled.
-                if (contract.Status == "Terminated" &&
+                if (!proposalsOnly && contract.Status == "Terminated" &&
                     contract.ContractTerminationRequest is { SettlementAmount: null } request &&
                     request.RequestKind == "Unilateral" &&
                     !(request.RequestedByUserId == contract.FarmerProfile.UserId

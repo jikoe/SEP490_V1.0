@@ -59,7 +59,7 @@ public static class PreOrderProposal
             + $"(chậm {late} ngày so với khung giao)"
             + (string.IsNullOrWhiteSpace(reservation.ProposalNote) ? "." : $", lý do: {reservation.ProposalNote}.")
             + " Bạn có thể: chờ để nhận đủ hàng một lần"
-            + (kept > 0 ? $"; nhận ngay {kept:0.###} {unit} và được hoàn {PartialRefund(item):N0} đ phần thiếu" : "")
+            + (kept > 0 ? $"; nhận ngay {kept:0.###} {unit} và được hoàn {PreOrderRules.Vnd(PartialRefund(item))} phần thiếu" : "")
             + "; hoặc hủy đơn và được hoàn 100%. Vào Đơn đặt trước để chọn trong "
             + $"{PreOrderRules.ProposalReplyHours} giờ. Nếu bạn không chọn, "
             + (kept > 0 ? $"đơn sẽ được giao {kept:0.###} {unit} và hoàn tiền phần thiếu." : "đơn sẽ được hủy và hoàn 100%.");
@@ -72,7 +72,7 @@ public static class PreOrderProposal
         var kept = PreOrderAllocation.Allocated(item);
         return $"Đơn đặt trước {order.OrderCode} đã trễ khung giao ({campaign.DeliveryFrom:dd/MM} – {campaign.DeliveryTo:dd/MM/yyyy}), "
             + $"nông trại mới có {kept:0.###}/{item.Quantity:0.###} {unit} cho bạn. Bạn có thể hủy đơn và được hoàn 100%"
-            + (kept > 0 ? $", nhận ngay {kept:0.###} {unit} và được hoàn {PartialRefund(item):N0} đ phần thiếu" : "")
+            + (kept > 0 ? $", nhận ngay {kept:0.###} {unit} và được hoàn {PreOrderRules.Vnd(PartialRefund(item))} phần thiếu" : "")
             + $", hoặc tiếp tục chờ. Đến hết ngày {PreOrderRules.HardDeadline(campaign):dd/MM/yyyy} nếu vẫn chưa đủ hàng, "
             + (kept > 0 ? $"đơn sẽ được giao {kept:0.###} {unit} và hoàn tiền phần thiếu." : "đơn sẽ được hủy và hoàn 100%.");
     }

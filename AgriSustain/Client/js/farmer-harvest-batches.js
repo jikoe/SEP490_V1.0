@@ -71,12 +71,13 @@ document.addEventListener("DOMContentLoaded", () => {
     f.querySelector("[type=submit]").disabled = saving || ui.busy;
     $("#openBatchIssue").disabled = saving || ui.busy || !current;
     $("#generateQr").disabled = saving || ui.busy || !current?.qrEligible;
-    const quality = ui.value(issue, "issueType") === "quality";
-    el(issue, "affected").disabled = !quality;
-    el(issue, "affected").required = quality;
-    el(issue, "adjustment").disabled = quality;
-    el(issue, "adjustment").required = !quality;
     issue.querySelector("[type=submit]").disabled = saving || ui.busy || !current;
+  }
+
+  function batchStatus(batch) {
+    return batch.status === "Allocated" && batch.preOrderHeldQuantity > 0
+      ? ui.m.batchHeldForPreOrders
+      : ui.m.batch[batch.status] || batch.status;
   }
 
   function open(record) {
@@ -95,9 +96,8 @@ document.addEventListener("DOMContentLoaded", () => {
             harvest: record.actualHarvestDate,
             expiry: record.expirationDate,
             yield: record.harvestYield,
-            notes: record.qualityNotes,
           }
-        : { code: "", product: "", harvest: "", expiry: "", yield: "", notes: "" },
+        : { code: "", product: "", harvest: "", expiry: "", yield: "" },
     );
     seasonOptions(record?.cropSeasonId);
     el(f, "available").value = record
@@ -108,7 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ui.m.qrContext(
             ui.date(record.actualHarvestDate),
             record.logCount,
-            ui.m.batch[record.status] || record.status,
+            batchStatus(record),
             record.qrIdentity ? ui.m.qrPresent : ui.m.qrAbsent,
           ),
         ) +
@@ -116,6 +116,8 @@ document.addEventListener("DOMContentLoaded", () => {
         ui.commitments(record.commitments)
       : ui.escape(ui.m.qrPrerequisites);
     el(issue, "issueBatch").value = record?.batchCode || "";
+    $("#adjustmentHint").textContent = record
+      ? ui.m.adjustmentHint(ui.number(record.availableQuantity), record.unit) : "";
     $("#issueHistory").innerHTML = ui.history(record?.history || []);
     $('[data-preview="issueEvidence"]').replaceChildren();
     sync();
@@ -153,18 +155,21 @@ document.addEventListener("DOMContentLoaded", () => {
                   ${ui.date(b.expirationDate)}
                 </td>
                 <td>
-                  Thực tế ${ui.number(b.harvestYield)} ${ui.escape(b.unit)}<br />
+                  ${ui.escape(ui.m.harvestedQuantity)} ${ui.number(b.harvestYield)} ${ui.escape(b.unit)}<br />
                   Điều chỉnh ${ui.number(b.adjustmentQuantity)} · Giữ
                   ${ui.number(b.reservedQuantity)} · Đã xuất ${ui.number(b.shippedQuantity)}<br />
-                  <strong>Còn ${ui.number(b.availableQuantity)} ${ui.escape(b.unit)}</strong>
+                  ${b.preOrderHeldQuantity > 0
+                    ? `${ui.escape(ui.m.preOrderHeldStock)}: ${ui.number(b.preOrderHeldQuantity)} ${ui.escape(b.unit)}<br />`
+                    : ""}
+                  <strong>${ui.escape(ui.m.availableHarvestStock)}: ${ui.number(b.availableQuantity)} ${ui.escape(b.unit)}</strong>
                 </td>
-                <td><span class="pill">${ui.escape(ui.m.batch[b.status] || b.status)}</span></td>
+                <td><span class="pill">${ui.escape(batchStatus(b))}</span></td>
                 <td>
                   <button class="btn" type="button" data-open="${b.harvestBatchId}">
-                    Xem / ghi chú
+                    ${ui.escape(ui.m.openHarvestDetails)}
                   </button>
                   <button class="btn" type="button" data-issue="${b.harvestBatchId}">
-                    Ghi vấn đề
+                    ${ui.escape(ui.m.adjustHarvestStock)}
                   </button>
                 </td>
               </tr>`,
@@ -242,7 +247,6 @@ document.addEventListener("DOMContentLoaded", () => {
   el(f, "product").onchange = () => seasonOptions();
   el(f, "season").onchange = dates;
   el(f, "harvest").onchange = dates;
-  el(issue, "issueType").onchange = sync;
   $("#rows").onclick = (e) => {
     const button = e.target.closest("[data-open],[data-issue]");
     if (button)
@@ -274,7 +278,6 @@ document.addEventListener("DOMContentLoaded", () => {
         actualHarvestDate: harvest,
         actualYield: Number(ui.value(f, "yield")),
         expirationDate: expiry,
-        qualityNotes: ui.value(f, "notes"),
         reason: ui.value(f, "changeReason"),
         version: current?.version,
         _method: current ? "PUT" : "POST",
@@ -299,21 +302,26 @@ document.addEventListener("DOMContentLoaded", () => {
   issue.onsubmit = async (e) => {
     e.preventDefault();
     if (!current || saving || ui.busy || !ui.validate(issue)) return;
-    const quality = ui.value(issue, "issueType") === "quality";
-    const quantity = Number(ui.value(issue, quality ? "affected" : "adjustment"));
-    if (quantity === 0 || Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 0.0001) {
-      ui.fieldProblem(issue, "quantity", ui.m.MSG103);
+    const quantity = Number(ui.value(issue, "adjustment"));
+    if (!Number.isFinite(quantity) || quantity === 0 ||
+        Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 0.0001) {
+      ui.fieldProblem(issue, "quantity", ui.m.adjustmentQuantity);
+      return;
+    }
+    if (quantity < -current.availableQuantity) {
+      ui.fieldProblem(issue, "quantity", ui.m.adjustmentBalance);
       return;
     }
     saving = true;
     sync();
     try {
-      if (!(await ui.confirm(ui.m.confirmIssue))) return;
+      const delta = (quantity > 0 ? "+" : "") + ui.number(quantity);
+      if (!(await ui.confirm(ui.m.confirmAdjustment(delta, current.unit)))) return;
       const evidence = await ui.upload(el(issue, "issueEvidence"), "batch");
       const saved = await ui.command(
         "/" + current.harvestBatchId + "/issues",
         {
-          issueType: ui.value(issue, "issueType"),
+          issueType: "adjustment",
           quantity,
           reason: ui.value(issue, "issueReason"),
           evidenceUrls: evidence,

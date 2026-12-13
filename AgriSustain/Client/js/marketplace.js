@@ -66,6 +66,22 @@ async function loadOptions() {
     document.getElementById('mkt-retry-filters').onclick = loadOptions;
   }
 }
+async function showPreOrderAction(button, signal) {
+  const productId = button.dataset.preorderProduct;
+  try {
+    const campaign = await request(`/preorders/products/${productId}/campaign`, { signal });
+    if (signal.aborted || !campaign?.canPreOrder) return;
+    const link = document.createElement('a');
+    link.className = button.className;
+    link.href = Auth.isAuthenticated()
+      ? `preorder.html?${new URLSearchParams({ campaignId: campaign.campaignId })}`
+      : `product-detail.html?${new URLSearchParams({ id: productId })}`;
+    link.innerHTML = `${icon('cart')}Đặt trước`;
+    button.replaceWith(link);
+  } catch {
+    // Keep the out-of-stock button if campaign availability cannot be loaded.
+  }
+}
 async function fetchCatalogue() {
   catalogueController?.abort();
   const controller = new AbortController(); catalogueController = controller;
@@ -79,6 +95,9 @@ async function fetchCatalogue() {
     document.getElementById('mkt-empty-clear')?.addEventListener('click', clearFilters);
     bindImageFallback(grid);
     grid.querySelectorAll('[data-add-product]').forEach(button => button.addEventListener('click', () => addProduct(button, Number(button.dataset.addProduct))));
+    if (!Auth.isAuthenticated() || Auth.getUserRole() === 'RetailCustomer') {
+      grid.querySelectorAll('[data-preorder-product]').forEach(button => showPreOrderAction(button, controller.signal));
+    }
     const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
     const numbers = [...new Set([1, ...Array.from({ length: 5 }, (_, i) => result.page + i - 2).filter(value => value > 1 && value < pages), pages])];
     pagination.innerHTML = `<button type="button" data-page="${result.page - 1}" aria-label="Trang trước" ${result.page <= 1 ? 'disabled' : ''}>‹</button>${numbers.map(value => `<button type="button" data-page="${value}" ${value === result.page ? 'aria-current="page"' : ''}>${value}</button>`).join('')}<button type="button" data-page="${result.page + 1}" aria-label="Trang sau" ${result.page >= pages ? 'disabled' : ''}>›</button>`;

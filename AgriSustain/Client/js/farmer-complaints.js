@@ -287,6 +287,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ]);
     savedFiles($("#buyerEvidence"), data.buyerEvidence);
     selectedRequest = data.requests.find((item) => item.canRespond) || data.requests[0] || null;
+    $("#requestSelect").parentElement.hidden = data.requests.length < 2;
     $("#requestSelect").replaceChildren();
     data.requests.forEach((item) =>
       $("#requestSelect").add(
@@ -386,6 +387,7 @@ document.addEventListener("DOMContentLoaded", () => {
   requestLabel.append(requestSelect);
   $("#requestDetails").before(requestLabel);
   requestSelect.onchange = () => {
+    if (!current || saving) return;
     if (dirty() && !confirm(messages.discard)) {
       requestSelect.value = String(selectedRequest.id);
       return;

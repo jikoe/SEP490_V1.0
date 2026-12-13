@@ -17,8 +17,14 @@ public interface IPreOrderRepository
     /// <summary>Crop seasons of the farm, with their product.</summary>
     Task<IReadOnlyList<CropSeason>> FarmerSeasonsAsync(long farmerProfileId, CancellationToken cancellationToken);
 
-    /// <summary>Offtake contract lines that still commit the season (same rule as UC-FAR-08 capacity).</summary>
+    /// <summary>Offtake contract lines that hold capacity of the season (BR-CAP-01).</summary>
     Task<IReadOnlyList<ContractLine>> OfftakeCommitmentsAsync(long cropSeasonId, CancellationToken cancellationToken);
+
+    /// <summary>BR-CAP-01: takes an update lock on the season row until the current transaction ends.</summary>
+    Task LockSeasonAsync(long cropSeasonId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>BR-CAP-01: as <see cref="LockSeasonAsync"/>, for the season of a campaign.</summary>
+    Task LockCampaignSeasonAsync(long campaignId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Campaigns of the season, with product and reservations.</summary>
     Task<IReadOnlyList<PreOrderCampaign>> SeasonCampaignsAsync(long cropSeasonId, CancellationToken cancellationToken);
