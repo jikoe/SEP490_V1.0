@@ -89,7 +89,7 @@ public static class ContractPaymentRules
         {
             return ContractLineStatuses.Paid;
         }
-        return line.DueDate < today ? ContractLineStatuses.Overdue : status;
+        return !line.AwaitingInspection && line.DueDate < today ? ContractLineStatuses.Overdue : status;
     }
 
     /// <summary>Step 2 contract payment status.</summary>
@@ -413,7 +413,7 @@ public sealed class ContractPaymentService(
             return Result<ContractActionResultDto>.FailureResult(new Error("INVALID_STATE",
                 "Chỉ đánh dấu quá hạn cho đợt chưa thanh toán đủ và chưa bị đánh dấu quá hạn.", "Conflict"));
         }
-        if (line.DueDate >= Today)
+        if (line.AwaitingInspection || line.DueDate >= Today)
         {
             return Result<ContractActionResultDto>.FailureResult(new Error("NOT_DUE_YET",
                 "Đợt thanh toán này chưa đến hạn.", "Conflict"));

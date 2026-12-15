@@ -1,6 +1,6 @@
 import { statusName } from "./offtake-ui.js";
 import { esc } from "./page-ui.js";
-import { showCaseEvidence } from "./offtake-workflow-panels.js";
+import { showCaseEvidence, showFarmerDepositPayouts } from "./offtake-workflow-panels.js";
 import { offtakeWorkflowMessages as workflow } from "../messages/offtake-workflows.js";
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -179,6 +179,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       [workflow.caseDescription, ticket?.description],
       [workflow.shipped, item ? ui.number(item.shippedQuantity) + " " + item.unit : "—"],
       [workflow.accepted, item?.acceptedQuantity == null ? "—" : ui.number(item.acceptedQuantity) + " " + item.unit],
+      ...(shipment && !shipment.receivedAt && shipment.inspectionDueAt
+        ? [[workflow.inspectionDeadline, caseDate(shipment.inspectionDueAt)]] : []),
       [workflow.waitingParty, ticket?.waitingForParty ? workflow.party[ticket.waitingForParty] : "—"],
       [workflow.caseDeadline, caseDate(ticket?.evidenceDueAt)],
     ]);
@@ -187,9 +189,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("#proposed-quantity-field").hidden = $("#proposedQuantity").disabled;
     $("#discrepancyEvidence").required = Boolean(ticket?.evidenceRequired) || referral && !existing.selectedOptions.length;
     text("#case-file-label", workflow.evidence + ($("#discrepancyEvidence").required ? " *" : ""));
-    text("#discrepancyOutcome", ticket?.decision ? "" : ticket?.resolutionNotes
-      ? [workflow.deliveryFinding[ticket.finding], ticket.resolutionNotes].filter(Boolean).join(" · ")
-      : ui.m.noAgreement);
+    const outcomeText = ticket?.decision ? ""
+      : ticket?.resolutionNotes
+        ? [workflow.deliveryFinding[ticket.finding], ticket.resolutionNotes].filter(Boolean).join(" · ")
+        : ticket && !referred && ticket.bilateralResponseExpired
+          ? workflow.bilateralExpiredNote
+          : !ticket && shipment && !shipment.receivedAt
+            ? (shipment.canReferUninspected ? workflow.inspectionOverdue : workflow.inspectionWait48h)
+            : ui.m.noAgreement;
+    text("#discrepancyOutcome", outcomeText);
     $("#receivedEvidence").innerHTML = files.map((file, index) =>
       proof(file.disputeEvidenceId, workflow.evidenceFile + ' ' + (index + 1))).join(" ");
     $("#submitDiscrepancy").textContent = referred ? workflow.addCaseEvidence : referral ? workflow.referToSupport : workflow.replyCase;
@@ -347,8 +355,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         "Hóa đơn",
         row.invoices
           .map(
-            (item) =>
-              `${item.invoiceNumber}: ${money(item.totalAmount)} · ${statusLabel(item.invoiceStatus)}`,
+            (item) => [
+              `${item.invoiceNumber}: ${money(item.totalAmount)}`,
+              statusLabel(item.invoiceStatus),
+              item.isOverdue ? workflow.invoiceOverdueBadge : "",
+              item.supportRequested ? workflow.invoiceSupportRequested : "",
+            ].filter(Boolean).join(" · "),
           )
           .join("\n") || ui.m.noRecords,
       ],
@@ -362,6 +374,25 @@ document.addEventListener("DOMContentLoaded", async () => {
           .join("\n") || ui.m.noContractPayout,
       ],
     ]);
+    const overdueInvoices = (row.invoices || []).filter((item) => item.isOverdue);
+    $("#farmerInvoiceAlerts").innerHTML = overdueInvoices.length
+      ? overdueInvoices.map((item) =>
+        `<div class="summary"><strong>${esc(item.invoiceNumber)} · ${esc(workflow.invoiceOverdueBadge)}</strong>`
+        + `<p>Còn phải thanh toán: ${esc(money(item.outstandingAmount ?? item.totalAmount))}`
+        + (item.overdueReminderElapsed ? ` · ${esc(workflow.invoiceOverdue24hNote)}` : "")
+        + `</p>`
+        + (item.canRequestSupport
+          ? `<div class="actions"><button type="button" class="btn primary" data-invoice-support="${esc(item.id)}">${esc(workflow.requestInvoiceSupport)}</button></div>`
+          : item.supportRequested
+            ? `<p class="muted">${esc(workflow.invoiceSupportRequested)}</p>`
+            : "")
+        + `</div>`).join("")
+      : "";
+    if (["Active", "Completed", "Terminated", "Cancelled"].includes(row.status)) {
+      void showFarmerDepositPayouts($("#farmerDepositPayouts"), row.id);
+    } else {
+      $("#farmerDepositPayouts").replaceChildren();
+    }
     const history = [...row.history];
     const depositHistory = $("#deposit-return-history");
     depositHistory.replaceChildren();
@@ -475,9 +506,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("#scheduleProposals").innerHTML = items.length ? "<ul>" + items.map(item => {
       const milestone = row.milestones.find(m => m.id === item.milestoneId);
       const details = [
-        workflow.deliveryRequestType[item.kind], workflow.scheduleStatus[item.status],
+        workflow.deliveryRequestType[item.kind],
+        item.autoRejected ? workflow.proposalAutoRejected : workflow.scheduleStatus[item.status],
         ui.number(item.quantity) + " " + milestoneUnit(milestone ?? {}),
         item.date ? ui.date(item.date) : "",
+        item.status === "Pending" && item.responseDeadlineAt
+          ? workflow.proposalDeadline + " · " + caseDate(item.responseDeadlineAt) : "",
         item.reason ? workflow.reasonLabel + " · " + item.reason : "",
         item.decision ? workflow.decideDeliveryReason + " · " + item.decision.reason : "",
         item.decision && item.kind === "Reschedule"
@@ -549,7 +583,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const { shipment, ticket } = selectedCase();
     const canRespond = ticket ? ["Active", "Terminated"].includes(current?.status)
       && !["Resolved", "Closed", "Rejected"].includes(ticket.ticketStatus) : current?.status === "Active";
-    $("#submitDiscrepancy").disabled = busy || !shipment || !canRespond;
+    const blockedEarlyReferral = !ticket && shipment && !shipment.receivedAt && !shipment.canReferUninspected;
+    $("#submitDiscrepancy").disabled = busy || !shipment || !canRespond || blockedEarlyReferral;
     $("#accept-case").disabled = busy || !canRespond;
   }
 
@@ -959,6 +994,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
   $("#receivedEvidence").onclick = viewCaseEvidence;
   $("#case-conversation").onclick = viewCaseEvidence;
+  $("#farmerInvoiceAlerts").onclick = async (event) => {
+    const button = event.target.closest("[data-invoice-support]");
+    if (!button || !current || busy) return;
+    const note = window.prompt(workflow.invoiceSupportPrompt);
+    if (note === null) return;
+    if (note.trim().length > 500) {
+      ui.notice(ui.m.reason, true);
+      return;
+    }
+    const contractId = current.id;
+    busy = true;
+    button.disabled = true;
+    try {
+      const result = await ui.request(
+        `${base}/${contractId}/invoices/${button.dataset.invoiceSupport}/support-request`,
+        { method: "POST", body: { note: note.trim() || null } },
+      );
+      await detail(contractId, "history");
+      ui.notice(result.message);
+    } catch (error) {
+      ui.notice(error.message, true);
+    } finally {
+      busy = false;
+      syncButtons();
+    }
+  };
   for (const option of $("#contractStatus").options) {
     if (option.value) option.textContent = statusLabel(option.value);
   }

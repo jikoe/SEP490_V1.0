@@ -22,4 +22,8 @@ export const supportOfftakeDisputes = Object.freeze({
   requested: "Đang chờ bổ sung",
   answered: "Đã bổ sung",
   expired: "Đã hết hạn",
+  decisionReadyAt: "Đủ điều kiện kết luận từ",
+  slaDueAt: "Hạn SLA xử lý (72 giờ)",
+  slaOverdue: "Quá hạn SLA 72 giờ",
+  slaOverdueAlert: "Cảnh báo: Hồ sơ đã đủ điều kiện kết luận quá 72 giờ nhưng chưa có quyết định cuối cùng. Vui lòng ưu tiên xử lý.",
 });

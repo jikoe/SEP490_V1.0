@@ -8,6 +8,15 @@ export function date(value) {
   return value.length === 10 ? value.split('-').reverse().join('/')
     : localTime(value).match(/\d{2}\/\d{2}\/\d{4}/)?.[0] || '—';
 }
+function deadlineTime(value) {
+  if (!value) return '—';
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return localTime(value);
+  const vnOffset = 7 * 60 * 60 * 1000;
+  return (ms + vnOffset) % 86400000 === 0
+    ? localTime(new Date(ms - 1000).toISOString())
+    : localTime(value);
+}
 export const dateRange = (from, to) => from === to || !to ? date(from) : date(from) + ' – ' + date(to);
 export const facts = entries => entries.map(([label, value]) =>
   '<div><dt>' + esc(label) + '</dt><dd>' + esc(value ?? '—') + '</dd></div>').join('');
@@ -44,6 +53,7 @@ const statuses = {
   Confirmed: ['Đã xác nhận', 'green'],
   Approved: ['Đã phê duyệt', 'green'],
   Unpaid: ['Chưa thanh toán', 'warm'],
+  Overdue: ['Quá hạn thanh toán', 'red'],
   Paid: ['Đã thanh toán', 'green'],
   Delivered: ['Đã giao', 'green'],
   Received: ['Đã nhận', 'green'],
@@ -137,8 +147,8 @@ export function detailMarkup(detail, depositText = money(detail.deposit)) {
       detail.shipments.map(item => [item.trackingNumber, localTime(item.plannedAt),
         localTime(item.shippedAt), localTime(item.deliveredAt), statusName(item.status)]))
     + detailTable('Hóa đơn', ['Số hóa đơn', 'Ngày lập', 'Hạn thanh toán', 'Giá trị', 'Trạng thái'],
-      detail.invoices.map(item => [item.number, localTime(item.issuedAt), localTime(item.dueAt),
-        money(item.amount), statusName(item.status)]));
+      detail.invoices.map(item => [item.number, localTime(item.issuedAt), deadlineTime(item.dueAt),
+        money(item.amount), statusName(item.status) + (item.isOverdue ? ' · Quá hạn thanh toán' : '')]));
 }
 
 function detailTable(title, headings, rows) {

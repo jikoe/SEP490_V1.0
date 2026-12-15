@@ -74,26 +74,53 @@ public sealed class OfftakeDepositRefundService(
         const int pageSize = 20;
         var total = await query.CountAsync(ct);
         page = Math.Clamp(page, 1, Math.Max(1, (total + pageSize - 1) / pageSize));
-        var items = await query.OrderByDescending(x => x.RefundTransactionId)
+        var pageIds = await query.OrderByDescending(x => x.RefundTransactionId)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new
+            .Select(x => x.RefundTransactionId)
+            .ToListAsync(ct);
+        var loaded = pageIds.Count == 0
+            ? []
+            : await repository.Details().AsNoTrackingWithIdentityResolution()
+                .Where(x => pageIds.Contains(x.RefundTransactionId))
+                .ToListAsync(ct);
+        var byId = loaded.ToDictionary(x => x.RefundTransactionId);
+        var now = Now;
+        var rows = pageIds.Where(byId.ContainsKey).Select(id =>
+        {
+            var x = byId[id];
+            var contract = x.PaymentTransaction.B2bcontract!;
+            var accountConfirmed = x.HasReceivingAccount && x.ReceiverAccountProvidedAt.HasValue;
+            var fundsAvailable = FundsAvailable(x);
+            var createdAt = AsUtc(x.OfftakeCreatedAtUtc);
+            var accountConfirmationDueAt = x.RefundStatus == RefundTransaction.StatusPending && !accountConfirmed
+                ? createdAt?.Add(OfftakeContractRules.AccountConfirmationReminderWindow) : null;
+            var accountReminderOverdue = accountConfirmationDueAt is DateTime due && due <= now;
+            var accountConfirmedAt = AsUtc(x.ReceiverAccountProvidedAt);
+            var processingSlaDueAt = x.SettlementReadyAtUtc is DateTime provided
+                && (!x.IsPending || fundsAvailable)
+                && x.RefundStatus is RefundTransaction.StatusPending or RefundTransaction.StatusProcessing or RefundTransaction.StatusNeedsReconciliation
+                ? (DateTime?)OfftakeContractRules.AddWorkingDaysEndUtc(provided, OfftakeContractRules.FinanceRefundSlaWorkingDays) : null;
+            var isProcessingSlaOverdue = processingSlaDueAt is DateTime sla && sla <= now;
+            return new
             {
                 id = x.RefundTransactionId,
                 code = x.RefundCode,
                 contractId = x.PaymentTransaction.B2bcontractId,
-                contractNumber = x.PaymentTransaction.B2bcontract!.ContractNumber,
-                buyer = x.PaymentTransaction.B2bcontract.WholesaleBuyerProfile.CompanyName,
-                farmer = x.PaymentTransaction.B2bcontract.FarmerProfile.FarmName,
-                beneficiary = x.RequestKey.StartsWith(payout) ? "Farmer" : "WholesaleBuyer",
+                contractNumber = contract.ContractNumber,
+                buyer = contract.WholesaleBuyerProfile.CompanyName,
+                farmer = contract.FarmerProfile.FarmName,
+                beneficiary = x.PaysFarmer ? "Farmer" : "WholesaleBuyer",
                 x.Amount,
                 status = x.RefundStatus,
-                accountConfirmed = x.ReceiverAccountProvidedAt != null,
-            }).ToListAsync(ct);
-        var rows = items.Select(x => new
-        {
-            x.id, x.code, x.contractId, x.contractNumber, x.buyer, x.farmer, x.beneficiary, x.Amount, x.status,
-            x.accountConfirmed,
-            capabilities = Capabilities(finance, x.status, x.accountConfirmed),
+                accountConfirmed,
+                createdAt,
+                accountConfirmationDueAt,
+                accountReminderOverdue,
+                accountConfirmedAt,
+                processingSlaDueAt,
+                isProcessingSlaOverdue,
+                capabilities = Capabilities(finance, x.RefundStatus, accountConfirmed, fundsAvailable),
+            };
         });
         return FeatureResult<object>.Ok(new { items = rows, total, page, pageSize });
     }
@@ -152,8 +179,9 @@ public sealed class OfftakeDepositRefundService(
         }
 
         credit.PaymentStatus = "Success";
-        credit.ReconciledAt = Now;
-        var refunds = OfftakeTermination.QueueOverdueRefunds(contract, note!.Trim())
+        var now = Now;
+        credit.ReconciledAt = now;
+        var refunds = OfftakeTermination.QueueOverdueRefunds(contract, note!.Trim(), now)
             .Where(r => r.PaymentTransaction == credit).ToList();
         if (refunds.Count == 0)
         {
@@ -162,9 +190,9 @@ public sealed class OfftakeDepositRefundService(
 
         repository.Queue(refunds);
         repository.Notify(OfftakeContractNotices.Create(contract,
-            await repository.FinanceUsersAsync(ct), "MSG-OC-14", $"late-deposit-refund:{id}", Now));
+            await repository.FinanceUsersAsync(ct), "MSG-OC-14", $"late-deposit-refund:{id}", now));
         repository.Notify(OfftakeContractNotices.Create(contract,
-            [contract.WholesaleBuyerProfile.UserId], "MSG-OC-19", $"late-deposit-account:{id}", Now));
+            [contract.WholesaleBuyerProfile.UserId], "MSG-OC-19", $"late-deposit-account:{id}", now));
         await work.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return FeatureResult<object>.Ok(new { message = OfftakeWorkflowMessages.RefundReady });
@@ -188,6 +216,19 @@ public sealed class OfftakeDepositRefundService(
         var payment = refund.PaymentTransaction;
         var contract = payment.B2bcontract!;
         var accountConfirmed = refund.HasReceivingAccount && refund.ReceiverAccountProvidedAt.HasValue;
+        var fundsAvailable = FundsAvailable(refund);
+        var now = Now;
+        var createdAt = AsUtc(refund.OfftakeCreatedAtUtc);
+        var accountConfirmationDueAt = refund.RefundStatus == RefundTransaction.StatusPending && !accountConfirmed
+            ? createdAt?.Add(OfftakeContractRules.AccountConfirmationReminderWindow) : null;
+        var accountReminderOverdue = accountConfirmationDueAt is DateTime due && due <= now;
+        var accountConfirmedAt = refund.ReceiverAccountProvidedAt is DateTime confirmed
+            ? (DateTime?)DateTime.SpecifyKind(confirmed, DateTimeKind.Utc) : null;
+        var processingSlaDueAt = refund.SettlementReadyAtUtc is DateTime provided
+            && (!refund.IsPending || fundsAvailable)
+            && refund.RefundStatus is RefundTransaction.StatusPending or RefundTransaction.StatusProcessing or RefundTransaction.StatusNeedsReconciliation
+            ? (DateTime?)OfftakeContractRules.AddWorkingDaysEndUtc(provided, OfftakeContractRules.FinanceRefundSlaWorkingDays) : null;
+        var isProcessingSlaOverdue = processingSlaDueAt is DateTime sla && sla <= now;
         // UC-FIN-10: reopening a ticket that waits for the bank result shows the QR saved when it was opened,
         // with the same unique reference; a new reference is never generated here.
         var transfer = refund.AwaitsTransferResult
@@ -220,9 +261,15 @@ public sealed class OfftakeDepositRefundService(
             account = RefundTransaction.Mask(refund.ReceiverAccountNumber),
             refund.ReceiverAccountHolder,
             accountConfirmed,
+            createdAt,
+            accountConfirmationDueAt,
+            accountReminderOverdue,
+            accountConfirmedAt,
+            processingSlaDueAt,
+            isProcessingSlaOverdue,
             refund.GatewayReference,
             transfer,
-            capabilities = Capabilities(true, refund.RefundStatus, accountConfirmed),
+            capabilities = Capabilities(true, refund.RefundStatus, accountConfirmed, fundsAvailable),
             history = history.Select(x => new { x.Action, x.OccurredAt }),
         });
     }
@@ -261,7 +308,10 @@ public sealed class OfftakeDepositRefundService(
         refund.ReceiverBankCode = bank.BankCode;
         refund.ReceiverAccountNumber = bank.AccountNumber;
         refund.ReceiverAccountHolder = bank.AccountHolder;
-        refund.ReceiverAccountProvidedAt = Now;
+        var confirmedAt = Now;
+        refund.ReceiverAccountProvidedAt ??= confirmedAt;
+        if (FundsAvailable(refund))
+            refund.SettlementReadyAtUtc ??= confirmedAt;
         Record(id, AccountAction, null);
         await work.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -297,16 +347,9 @@ public sealed class OfftakeDepositRefundService(
             return Fail("INVALID", OfftakeWorkflowMessages.AccountRequired);
         }
 
-        var payment = refund.PaymentTransaction;
-        var applied = payment.ContractDepositAllocations
-            .Sum(a => a.PaymentInvoiceAllocations.Sum(x => x.Amount));
-        if (!OfftakeContractRules.Verified(payment.PaymentStatus) || !payment.PaidAt.HasValue
-            || !payment.PaymentPurpose.Contains("Deposit", StringComparison.OrdinalIgnoreCase)
-            || payment.RefundTransactions.Where(x => x.ReservesPayment).Sum(x => x.Amount) + applied
-                > payment.Amount)
-        {
+        if (!FundsAvailable(refund))
             return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);
-        }
+        refund.SettlementReadyAtUtc ??= Now;
 
         var plan = gateway.CreateQr(new FarmerPayout
         {
@@ -462,15 +505,29 @@ public sealed class OfftakeDepositRefundService(
         repository.ActiveAsync(actor.UserId, buyer ? "WholesaleBuyer" : "FinanceStaff", ct);
 
     /// <summary>UC-FIN-10: which actions the caller may take on a ticket; the UI shows buttons from this only.</summary>
-    private static object Capabilities(bool finance, string status, bool accountConfirmed) => new
+    private static object Capabilities(bool finance, string status, bool accountConfirmed, bool fundsAvailable) => new
     {
         confirmRefundAccount = !finance && status == RefundTransaction.StatusPending && !accountConfirmed,
-        openRefundQr = finance && status == RefundTransaction.StatusPending && accountConfirmed,
+        openRefundQr = finance && status == RefundTransaction.StatusPending && accountConfirmed && fundsAvailable,
         viewRefundQr = finance
             && status is RefundTransaction.StatusProcessing or RefundTransaction.StatusNeedsReconciliation,
         checkTransfer = finance
             && status is RefundTransaction.StatusProcessing or RefundTransaction.StatusNeedsReconciliation,
     };
+
+    private static DateTime? AsUtc(DateTime? value) =>
+        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
+
+    // Use the same financial checks at account confirmation, in the worker and at QR opening.
+    internal static bool FundsAvailable(RefundTransaction refund)
+    {
+        var payment = refund.PaymentTransaction;
+        var applied = payment.ContractDepositAllocations
+            .Sum(a => a.PaymentInvoiceAllocations.Sum(x => x.Amount));
+        return OfftakeContractRules.Verified(payment.PaymentStatus) && payment.PaidAt.HasValue
+            && payment.PaymentPurpose.Contains("Deposit", StringComparison.OrdinalIgnoreCase)
+            && payment.RefundTransactions.Where(x => x.ReservesPayment).Sum(x => x.Amount) + applied <= payment.Amount;
+    }
 
     private static string OperationKey(long id) => $"OCR{id}";
 

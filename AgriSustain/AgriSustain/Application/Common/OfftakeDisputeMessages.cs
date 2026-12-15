@@ -30,4 +30,7 @@ public static class OfftakeDisputeMessages
     public const string DuplicateRequest = "Bên được chọn đã có yêu cầu bổ sung bằng chứng chưa xử lý.";
     public const string EvidenceRequested = "Đã gửi yêu cầu bổ sung bằng chứng.";
     public const string ReconcileFirst = "Lô đã được ghi nhận vào hóa đơn hoặc dữ liệu chưa nhất quán. Cần đối soát trước khi điều chỉnh.";
+    public const string SupportDecisionSlaOverdue = "Hồ sơ khiếu nại giao hàng đã đủ điều kiện kết luận quá 72 giờ nhưng chưa được xử lý xong. Vui lòng ưu tiên xem xét và ban hành quyết định.";
+    public const string UninspectedTooEarly = "Chỉ được chuyển lô chưa kiểm nhận lên Bộ phận hỗ trợ sau 48 giờ kể từ thời điểm giao hàng.";
+    public const string BuyerMustInspectFirst = "Doanh nghiệp cần thực hiện kiểm nhận lô giao trước khi gửi khiếu nại lên Bộ phận hỗ trợ.";
 }

@@ -43,6 +43,7 @@ public sealed class OfftakeTerminationService(IOfftakeTerminationRepository repo
                         previous.RefundTransactions.Add(new RefundTransaction {
                             PaymentTransaction = payment, Amount = amount, ProcessedByUserId = actor.UserId,
                             Reason = "Hoàn theo thỏa thuận chấm dứt " + contract.ContractNumber,
+                            OfftakeCreatedAtUtc = now,
                             RefundStatus = RefundTransaction.StatusPending, RefundCode = $"RF-{Guid.NewGuid():N}",
                             RequestKey = $"termination:{previous.ContractTerminationRequestId}:{payment.PaymentTransactionId}"
                         });

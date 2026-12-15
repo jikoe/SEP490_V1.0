@@ -77,6 +77,8 @@ public sealed class RespondToTerminationRequest : ContractActionRequest
     public bool Accept { get; set; }
 }
 
+public sealed record OverdueInvoiceSupportRequest(string? Note);
+
 public sealed record ContractActionResult(
     long ContractId,
     string Status,

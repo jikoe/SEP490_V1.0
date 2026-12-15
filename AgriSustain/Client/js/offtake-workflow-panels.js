@@ -84,34 +84,61 @@ export async function showCaseEvidence(panel, id, uploadPath) {
   }
 }
 
-export async function showBuyerRefunds(panel, contractId) {
+function renderDepositTickets(panel, contractId, listUrl, confirmUrlBase, heading) {
   panel.replaceChildren();
   const section = document.createElement('div');
   panel.append(section);
-  try {
-    const data = await request('/b2b/offtake-refunds?contractId=' + encodeURIComponent(contractId));
-    if (!data.items.length) return;
-    section.innerHTML = '<h3>Hoàn tiền cọc cho doanh nghiệp</h3>' + data.items.map(x =>
-      '<p>' + esc(x.code) + ' · ' + esc(money(x.amount)) + ' · ' + esc((x.status === 'Pending' && x.accountConfirmed ? m.status.Ready : m.status[x.status]) || '—')
-      + (x.capabilities?.confirmRefundAccount
-        ? ' <button type="button" data-account="' + esc(x.id) + '">' + esc(m.confirmAccount) + '</button>'
-        : '') + '</p>').join('') + '<p role="status" hidden></p>';
+  return request(listUrl + '?contractId=' + encodeURIComponent(contractId)).then(data => {
+    if (!data.items?.length) return;
+    section.innerHTML = '<h3>' + esc(heading) + '</h3>' + data.items.map(x => {
+      const statusText = (x.status === 'Pending' && x.accountConfirmed ? m.status.Ready : m.status[x.status]) || '—';
+      const reminder = x.accountReminderOverdue
+        ? ' · ' + m.accountReminderOverdue
+        : (!x.accountConfirmed && x.accountConfirmationDueAt
+          ? ' · ' + m.accountConfirmationDeadline + ': ' + localTime(x.accountConfirmationDueAt)
+          : '');
+      return '<p>' + esc(x.code) + ' · ' + esc(money(x.amount)) + ' · ' + esc(statusText)
+        + (reminder ? ' <span class="muted">' + esc(reminder) + '</span>' : '')
+        + (x.capabilities?.confirmRefundAccount
+          ? ' <button type="button" class="btn" data-account="' + esc(x.id) + '">' + esc(m.confirmAccount) + '</button>'
+          : '') + '</p>';
+    }).join('') + '<p role="status" hidden></p>';
     section.addEventListener('click', async event => {
       const button = event.target.closest('[data-account]');
       if (!button) return;
       button.disabled = true;
       try {
-        await request('/b2b/offtake-refunds/' + button.dataset.account + '/confirm-account', {
+        await request(confirmUrlBase + '/' + button.dataset.account + '/confirm-account', {
           method: 'POST',
         });
-        if (section.isConnected) await showBuyerRefunds(panel, contractId);
+        if (section.isConnected) await renderDepositTickets(panel, contractId, listUrl, confirmUrlBase, heading);
       } catch (error) {
         showNotice(section.querySelector('[role="status"]'), error.message);
       } finally {
         button.disabled = false;
       }
     });
-  } catch (error) {
+  }).catch(error => {
     showNotice(section, error.message);
-  }
+  });
+}
+
+export function showBuyerRefunds(panel, contractId) {
+  return renderDepositTickets(
+    panel,
+    contractId,
+    '/b2b/offtake-refunds',
+    '/b2b/offtake-refunds',
+    'Hoàn tiền cọc cho doanh nghiệp',
+  );
+}
+
+export function showFarmerDepositPayouts(panel, contractId) {
+  return renderDepositTickets(
+    panel,
+    contractId,
+    '/farmer/offtake-deposit-payouts',
+    '/farmer/offtake-deposit-payouts',
+    m.farmerDepositPayoutsTitle,
+  );
 }

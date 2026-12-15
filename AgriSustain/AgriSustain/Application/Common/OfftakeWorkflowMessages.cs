@@ -65,4 +65,16 @@ public static class OfftakeWorkflowMessages
     public const string FarmerPayoutReady = "Đã tạo phiếu chi tiền cọc cho nông dân. Nông dân cần xác nhận tài khoản nhận tiền.";
     public const string FarmerPayoutReason = "Chi tiền cọc cho nông dân do doanh nghiệp chấm dứt hợp đồng.";
     public const string ContractExpired = "Hợp đồng đã hết hiệu lực giao hàng.";
+    public const string InspectionOverdue = "Lô giao đã quá 48 giờ kể từ khi nông dân xác nhận giao hàng nhưng doanh nghiệp chưa hoàn tất kiểm nhận. Vui lòng kiểm nhận ngay; nông dân đã có thể chuyển hồ sơ lên Bộ phận hỗ trợ nếu cần.";
+    public const string RescheduleAutoRejected = "Đề nghị đổi lịch giao hàng đã tự động bị từ chối do quá 24 giờ không nhận được phản hồi từ doanh nghiệp. Ngày giao hiện hành của đợt giao được giữ nguyên.";
+    public const string ShortageAutoRejected = "Đề nghị chốt giao thiếu đã tự động bị từ chối do quá 24 giờ không nhận được phản hồi từ doanh nghiệp. Số lượng cam kết hiện hành của đợt giao được giữ nguyên.";
+    public const string BilateralDisputeExpired = "Thời hạn 48 giờ trao đổi song phương cho khiếu nại giao hàng đã hết mà chưa có phản hồi. Các bên có thể chuyển hồ sơ khiếu nại kèm bằng chứng lên Bộ phận hỗ trợ để xem xét.";
+    public const string FinalInvoiceOverdue = "Hóa đơn thanh toán cuối của hợp đồng bao tiêu đã quá hạn. Vui lòng hoàn tất thanh toán ngay; nếu quá hạn từ 24 giờ chưa thanh toán, nông dân có thể gửi yêu cầu hỗ trợ công nợ.";
+    public const string RefundAccountReminder = "Phiếu hoàn/chi tiền cọc đã quá 72 giờ nhưng người thụ hưởng chưa xác nhận tài khoản ngân hàng mặc định. Tiền cọc tiếp tục được giữ an toàn cho đến khi tài khoản được xác nhận.";
+    public const string FinanceRefundSlaOverdue = "Phiếu hoàn/chi tiền cọc đã đủ điều kiện chuyển tiền quá 3 ngày làm việc nhưng chưa được hoàn tất. Vui lòng kiểm tra trạng thái và đối soát giao dịch đã có trước khi xử lý tiếp.";
+    public const string ScheduleProposalExpired = "Đề nghị giao hàng đã quá thời hạn phản hồi 24 giờ và đã tự động bị từ chối.";
+    public const string InvoiceFollowUpScope = " Bộ phận hỗ trợ sẽ liên hệ doanh nghiệp ngoài hệ thống để nhắc thanh toán. Yêu cầu này không mở khiếu nại giao hàng và không thay đổi công nợ.";
+    public const string InvoiceSupportRequested = "Đã gửi yêu cầu hỗ trợ công nợ hóa đơn quá hạn đến Bộ phận hỗ trợ và thông báo cho doanh nghiệp." + InvoiceFollowUpScope;
+    public const string InvoiceSupportNotEligible = "Chỉ được gửi yêu cầu hỗ trợ công nợ khi hóa đơn cuối đã quá hạn thanh toán từ 24 giờ và chưa được thanh toán đủ.";
+    public const string InvoiceSupportAlreadyRequested = "Hóa đơn quá hạn này đã được gửi yêu cầu hỗ trợ công nợ trước đó.";
 }

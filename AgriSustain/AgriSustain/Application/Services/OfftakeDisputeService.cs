@@ -18,6 +18,7 @@ public sealed class OfftakeDisputeService(
 {
     public const string MessageAction = "DeliveryDisputeMessage";
     public static readonly TimeSpan ReplyWindow = TimeSpan.FromHours(48);
+    public static readonly TimeSpan SupportDecisionSla = TimeSpan.FromHours(72);
 
     public async Task<FeatureResult<object>> ReferAsync(OfftakeDisputeReferral input, CancellationToken ct)
     {
@@ -69,6 +70,13 @@ public sealed class OfftakeDisputeService(
             var now = clock.GetUtcNow().UtcDateTime;
             if (ticket is null)
             {
+                if (OfftakeContractRules.CanInspect(shipment))
+                {
+                    if (actor.UserId != contract.FarmerProfile.UserId)
+                        return Fail("CONFLICT", OfftakeDisputeMessages.BuyerMustInspectFirst);
+                    if (OfftakeContractRules.InspectionDeadline(shipment.ShippedAt.Value) > now)
+                        return Fail("CONFLICT", OfftakeDisputeMessages.UninspectedTooEarly);
+                }
                 ticket = new DisputeTicket
                 {
                     B2bcontractId = contract.B2bcontractId, SubmittedByUserId = actor.UserId,
@@ -200,6 +208,41 @@ public sealed class OfftakeDisputeService(
 
     internal static bool InitialResponsePending(DisputeTicket ticket, DateTime now) =>
         ticket.SupportReferredAt is DateTime at && ticket.SupportResponseAt == null && at.Add(ReplyWindow) > now;
+
+    internal static bool BilateralResponseExpired(DisputeTicket ticket, DateTime now) =>
+        OfftakeContractRules.OpenDispute(ticket)
+        && !ticket.SupportReferredAt.HasValue
+        && DateTime.SpecifyKind(ticket.LastPartyReplyAt ?? ticket.CreatedAt, DateTimeKind.Utc).Add(ReplyWindow) <= now;
+
+    internal static DateTime? DecisionReadyAt(DisputeTicket ticket, DateTime now)
+    {
+        if (!OfftakeContractRules.OpenDispute(ticket) || ticket.SupportReferredAt is not DateTime referredRaw)
+            return null;
+        if (InitialResponsePending(ticket, now) || PendingEvidence(ticket, now).Any())
+            return null;
+        var referredAt = DateTime.SpecifyKind(referredRaw, DateTimeKind.Utc);
+        var initialDeadline = referredAt.Add(ReplyWindow);
+        var ready = ticket.SupportResponseAt is DateTime respondedRaw
+            && DateTime.SpecifyKind(respondedRaw, DateTimeKind.Utc) < initialDeadline
+            ? DateTime.SpecifyKind(respondedRaw, DateTimeKind.Utc)
+            : initialDeadline;
+        foreach (var req in ticket.DisputeEvidenceRequests)
+        {
+            var due = DateTime.SpecifyKind(req.DueAt ?? req.RequestedAt.Add(ReplyWindow), DateTimeKind.Utc);
+            var resolved = req.RespondedAt is DateTime answeredRaw
+                && DateTime.SpecifyKind(answeredRaw, DateTimeKind.Utc) < due
+                ? DateTime.SpecifyKind(answeredRaw, DateTimeKind.Utc)
+                : due;
+            if (resolved > ready) ready = resolved;
+        }
+        return ready;
+    }
+
+    internal static DateTime? DecisionSlaDueAt(DisputeTicket ticket, DateTime now) =>
+        DecisionReadyAt(ticket, now) is DateTime ready ? ready.Add(SupportDecisionSla) : null;
+
+    internal static bool IsDecisionSlaOverdue(DisputeTicket ticket, DateTime now) =>
+        DecisionSlaDueAt(ticket, now) is DateTime due && due <= now;
 
     internal static DateTime? PartyReplyDeadline(DisputeTicket ticket, DateTime now)
     {
