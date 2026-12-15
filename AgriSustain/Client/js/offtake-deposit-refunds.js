@@ -5,7 +5,9 @@ const $ = id => document.getElementById(id);
 const base = '/finance/offtake-refunds';
 const filter = $('refund-filter');
 const notice = $('refund-notice');
-const status = (key, confirmed) => (key === 'Pending' && confirmed ? msg.status.Ready : msg.status[key]) || '—';
+const status = (key, confirmed, canOpenQr = true) =>
+  (key === 'Pending' && confirmed ? (canOpenQr ? msg.status.Ready : msg.status.WaitingFunds) : msg.status[key]) || '—';
+const slaDeadline = value => value ? localTime(new Date(Date.parse(value) - 1000).toISOString()) : '—';
 const fact = (heading, value) => '<p><strong>' + esc(heading) + '</strong> ' + esc(value ?? '—') + '</p>';
 const sources = { Overdue: msg.overdue, Cancellation: msg.cancellation, Termination: msg.termination,
   ShortageSurplus: msg.shortageSurplus, FarmerPayout: msg.farmerPayout };
@@ -38,13 +40,17 @@ async function loadList(next = 1) {
   try {
     const data = await request(base + '?' + params);
     page = data.page;
-    $('refund-rows').innerHTML = data.items.map(item => '<tr><td>' + esc(item.code)
-      + '</td><td>' + esc(item.contractNumber) + '</td><td>'
-      + esc((msg.beneficiary[item.beneficiary] ?? '') + ' · '
-        + (item.beneficiary === 'Farmer' ? item.farmer : item.buyer)) + '</td><td>'
-      + esc(money(item.amount)) + '</td><td>' + esc(status(item.status, item.accountConfirmed))
-      + '</td><td><button class="cs-btn" type="button" data-id="' + esc(item.id)
-      + '">' + esc(msg.detail) + '</button></td></tr>').join('')
+    $('refund-rows').innerHTML = data.items.map(item => {
+      const slaTag = item.accountReminderOverdue ? ' · ' + msg.accountReminderShort
+        : item.isProcessingSlaOverdue ? ' · ' + msg.processingSlaOverdue : '';
+      return '<tr><td>' + esc(item.code)
+        + '</td><td>' + esc(item.contractNumber) + '</td><td>'
+        + esc((msg.beneficiary[item.beneficiary] ?? '') + ' · '
+          + (item.beneficiary === 'Farmer' ? item.farmer : item.buyer)) + '</td><td>'
+        + esc(money(item.amount)) + '</td><td>' + esc(status(item.status, item.accountConfirmed, item.capabilities?.openRefundQr) + slaTag)
+        + '</td><td><button class="cs-btn" type="button" data-id="' + esc(item.id)
+        + '">' + esc(msg.detail) + '</button></td></tr>';
+    }).join('')
       || '<tr><td colspan="6">' + esc(msg.empty) + '</td></tr>';
     $('refund-count').textContent = data.total ? page + ' / ' + Math.ceil(data.total / data.pageSize) : '';
     $('refund-prev').disabled = page < 2;
@@ -116,7 +122,11 @@ async function show(id) {
     + fact('Cọc đã xác minh', money(r.captured)) + fact('Cọc đã phân bổ cho nghĩa vụ', money(r.applied))
     + fact('Đã giữ cho phiếu khác', money(r.reserved)) + fact(msg.amount, money(r.amount))
     + fact(msg.receiver, r.accountConfirmed ? r.receiverBankCode + ' · ' + r.account : msg.accountRequired)
-    + fact('Trạng thái', status(r.status, r.accountConfirmed))
+    + fact('Trạng thái', status(r.status, r.accountConfirmed, r.capabilities?.openRefundQr))
+    + (!r.accountConfirmed && r.accountConfirmationDueAt ? fact(msg.accountConfirmationDeadline, localTime(r.accountConfirmationDueAt)) : '')
+    + (r.accountReminderOverdue ? '<p class="termination-error" role="alert">' + esc(msg.accountReminderOverdue) + '</p>' : '')
+    + (r.accountConfirmed && r.processingSlaDueAt ? fact(msg.processingSlaDeadline, slaDeadline(r.processingSlaDueAt)) : '')
+    + (r.isProcessingSlaOverdue ? '<p class="termination-error" role="alert">' + esc(msg.processingSlaOverdue) + '</p>' : '')
     + (r.gatewayReference ? fact('Tham chiếu ngân hàng', r.gatewayReference) : '');
   $('refund-history').innerHTML = r.history.map(h =>
     '<li>' + esc(localTime(h.occurredAt)) + ' · ' + esc(msg.activity[h.action] || '—') + '</li>').join('');

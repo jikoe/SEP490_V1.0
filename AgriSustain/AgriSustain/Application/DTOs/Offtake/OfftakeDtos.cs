@@ -235,6 +235,7 @@ public sealed record OfftakeDiscrepancy(
     public DateTime CreatedAt { get; init; }
     /// <summary>48-hour reminder deadline; passing it never settles the case.</summary>
     public DateTime? ResponseDueAt { get; init; }
+    public bool BilateralResponseExpired { get; init; }
     /// <summary>Farmer or WholesaleBuyer that owes the next reply, if any.</summary>
     public string? AwaitingParty { get; init; }
     /// <summary>Messages the parties exchanged on the case, oldest first.</summary>
@@ -367,6 +368,8 @@ public sealed record OfftakeShipment(
     public long Id { get; init; }
     public long SellerOrderId { get; init; }
     public bool CanInspect { get; init; }
+    public DateTime? InspectionDueAt { get; init; }
+    public bool InspectionOverdue { get; init; }
     public IReadOnlyList<OfftakeShipmentLine> Items { get; init; } = [];
 }
 
@@ -390,8 +393,13 @@ public sealed record OfftakeInvoice(
     string Status
 )
 {
+    public long Id { get; init; }
     public long? MilestoneId { get; init; }
     public bool CanPay { get; init; }
+    public DateTime? OverdueAtUtc { get; init; }
+    public bool IsOverdue { get; init; }
+    public bool OverdueReminderElapsed { get; init; }
+    public bool SupportRequested { get; init; }
 }
 
 public sealed record OfftakeConfirmation(

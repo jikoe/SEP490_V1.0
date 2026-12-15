@@ -30,20 +30,22 @@ internal static class OfftakeTermination
             });
     }
 
-    public static IReadOnlyList<RefundTransaction> QueueOverdueRefunds(B2bcontract contract, string reason) =>
-        QueueBuyerRefunds(contract, contract.WholesaleBuyerProfile.UserId, "OFD", "OFR", reason);
+    public static IReadOnlyList<RefundTransaction> QueueOverdueRefunds(
+        B2bcontract contract, string reason, DateTime? createdAtUtc = null) =>
+        QueueBuyerRefunds(contract, contract.WholesaleBuyerProfile.UserId, "OFD", "OFR", reason, createdAtUtc);
 
     /// <summary>
     /// UC-WB-07 / UC-FIN-10: when the buyer agrees to settle a short delivery at the actual accepted quantity,
     /// any deposit remaining after covering the accepted invoice is refunded back to the WholesaleBuyer.
     /// </summary>
     public static IReadOnlyList<RefundTransaction> QueueBuyerSurplusRefunds(
-        B2bcontract contract, long actor, string reason) =>
-        QueueBuyerRefunds(contract, actor, "OFS", "OFS", reason);
+        B2bcontract contract, long actor, string reason, DateTime? createdAtUtc = null) =>
+        QueueBuyerRefunds(contract, actor, "OFS", "OFS", reason, createdAtUtc);
 
     private static IReadOnlyList<RefundTransaction> QueueBuyerRefunds(
-        B2bcontract contract, long actor, string keyPrefix, string codePrefix, string reason)
+        B2bcontract contract, long actor, string keyPrefix, string codePrefix, string reason, DateTime? createdAtUtc = null)
     {
+        var createdAt = DateTime.SpecifyKind(createdAtUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
         var refunds = new List<RefundTransaction>();
         foreach (var source in RefundSources(contract))
         {
@@ -62,6 +64,7 @@ internal static class OfftakeTermination
                 RequestKey = key,
                 Amount = source.Amount,
                 Reason = reason,
+                OfftakeCreatedAtUtc = createdAt,
                 RefundStatus = RefundTransaction.StatusPending,
             };
             source.Payment.RefundTransactions.Add(refund);
@@ -88,13 +91,14 @@ internal static class OfftakeTermination
         return request;
     }
 
-    public static int QueueUnilateralFarmerRefunds(B2bcontract contract, ContractTerminationRequest request)
+    public static int QueueUnilateralFarmerRefunds(
+        B2bcontract contract, ContractTerminationRequest request, DateTime? createdAtUtc = null)
     {
         if (request.RequestKind != "Unilateral" || request.RequestedByUserId != contract.FarmerProfile.UserId
             || HasOutstandingSettlement(contract))
             return 0;
 
-        var refunds = QueueOverdueRefunds(contract, request.Reason);
+        var refunds = QueueOverdueRefunds(contract, request.Reason, createdAtUtc);
         foreach (var refund in refunds)
             request.RefundTransactions.Add(refund);
         if (refunds.Count > 0)
@@ -139,8 +143,9 @@ internal static class OfftakeTermination
     /// tickets. One ticket per deposit payment; the RequestKey keeps every portion from being processed twice.
     /// </summary>
     public static IReadOnlyList<RefundTransaction> QueueFarmerPayout(
-        B2bcontract contract, ContractTerminationRequest request, long actor, string reason)
+        B2bcontract contract, ContractTerminationRequest request, long actor, string reason, DateTime? createdAtUtc = null)
     {
+        var createdAt = DateTime.SpecifyKind(createdAtUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
         var payouts = new List<RefundTransaction>();
         foreach (var source in RefundSources(contract).ToList())
         {
@@ -160,6 +165,7 @@ internal static class OfftakeTermination
                 RequestKey = key,
                 Amount = source.Amount,
                 Reason = reason,
+                OfftakeCreatedAtUtc = createdAt,
                 RefundStatus = RefundTransaction.StatusPending,
             };
             request.RefundTransactions.Add(payout);
@@ -205,6 +211,7 @@ internal static class OfftakeTermination
                 RequestKey = key,
                 Amount = tranche,
                 Reason = request.Reason,
+                OfftakeCreatedAtUtc = now,
                 RefundStatus = "Pending",
             });
             amount -= tranche;

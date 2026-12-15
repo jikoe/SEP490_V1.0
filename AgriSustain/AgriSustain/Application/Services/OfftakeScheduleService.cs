@@ -78,6 +78,10 @@ public sealed class OfftakeScheduleService(
         var milestone = contract.ContractVersions.SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo)
             ?.ContractMilestones.FirstOrDefault(x => x.ContractMilestoneId == proposed.MilestoneId);
         var now = clock.GetUtcNow().UtcDateTime;
+        if (proposed.ResponseDeadlineAt <= now)
+        {
+            return Fail("CONFLICT", OfftakeWorkflowMessages.ScheduleProposalExpired);
+        }
         if (milestone?.DeliveryQuantity is not > 0 || milestone.MilestoneType != "DeliveryAndPayment")
         {
             return Fail("CONFLICT", OfftakeWorkflowMessages.Changed);

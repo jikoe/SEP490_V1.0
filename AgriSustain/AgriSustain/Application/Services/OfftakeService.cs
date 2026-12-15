@@ -350,7 +350,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
                     contract.ContractTerminationRequest!.RequestStatus = "Cancelled";
                     contract.ContractTerminationRequest.ResolvedAt = now;
                 }
-                refunds.AddRange(OfftakeTermination.QueueOverdueRefunds(contract, OfftakeWorkflowMessages.CancelRefund));
+                refunds.AddRange(OfftakeTermination.QueueOverdueRefunds(contract, OfftakeWorkflowMessages.CancelRefund, now));
                 foreach (var refund in refunds)
                 {
                     refund.PaymentTransaction.RefundTransactions.Add(refund);
@@ -849,7 +849,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             var refunds = allDelivered
                 ? OfftakeTermination.QueueBuyerSurplusRefunds(contract, actor.UserId,
                     $"Hoàn tiền cọc dư sau khi chốt đợt giao theo thực tế ({reason})".Length > 500
-                        ? reason : $"Hoàn tiền cọc dư sau khi chốt đợt giao theo thực tế ({reason})")
+                        ? reason : $"Hoàn tiền cọc dư sau khi chốt đợt giao theo thực tế ({reason})", now)
                 : [];
             if (refunds.Count > 0)
             {
@@ -947,7 +947,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         var request = OfftakeTermination.EndUnilaterally(contract, actor.UserId, reason, now);
         var held = await repository.HasOpenDeliveryDisputeAsync(contract.B2bcontractId, null, ct);
         var payouts = held ? [] : OfftakeTermination.QueueFarmerPayout(contract, request, actor.UserId,
-            OfftakeWorkflowMessages.FarmerPayoutReason);
+            OfftakeWorkflowMessages.FarmerPayoutReason, now);
         request.SettlementAmount = held ? null : payouts.Sum(p => p.Amount);
         foreach (var notice in OfftakeContractNotices.Create(contract,
                      [contract.FarmerProfile.UserId, actor.UserId], "MSG-OC-28",
@@ -982,7 +982,7 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
             || request.RequestedByUserId == contract.FarmerProfile.UserId)
             return;
         var payouts = OfftakeTermination.QueueFarmerPayout(contract, request, actor.UserId,
-            OfftakeWorkflowMessages.FarmerPayoutReason);
+            OfftakeWorkflowMessages.FarmerPayoutReason, now);
         if (payouts.Count == 0) return;
         request.SettlementAmount = (request.SettlementAmount ?? 0) + payouts.Sum(p => p.Amount);
         NotifyFarmerPayout(contract, await repository.OfftakeFinanceUsersAsync(ct), now);
@@ -1125,13 +1125,19 @@ public sealed class OfftakeService(IOfftakeRepository repository, IUseCaseUnitOf
         if (unbilledItems.Count == 0) return;
 
         var openInvoice = previousInvoices.SingleOrDefault(i => i.InvoiceStatus is "Issued" or "PartiallyPaid");
+        var refreshedDue = OfftakeContractRules.FinalInvoiceDeadline(now, milestone.DueDate);
+        if (openInvoice is not null
+            && refreshedDue > OfftakeContractRules.EffectiveInvoiceDeadline(openInvoice, milestone.DueDate))
+        {
+            openInvoice.DueAt = refreshedDue;
+        }
         var invoice = openInvoice ?? new Invoice
         {
             InvoiceNumber = milestone.Invoices.Count == 0
                 ? $"OFT-INV-{milestone.ContractMilestoneId}"
                 : $"OFT-INV-{milestone.ContractMilestoneId}-{milestone.Invoices.Count + 1}",
             IssuedAt = now,
-            DueAt = milestone.DueDate.ToDateTime(TimeOnly.MinValue),
+            DueAt = refreshedDue,
             InvoiceStatus = "Issued"
         };
         foreach (var item in unbilledItems)

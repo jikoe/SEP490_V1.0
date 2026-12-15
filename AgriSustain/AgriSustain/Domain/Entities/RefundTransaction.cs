@@ -39,6 +39,10 @@ public partial class RefundTransaction
 
     public string? ReceiverAccountHolder { get; set; }
 
+    // UTC. Null creation time is reserved for legacy tickets without a reliable timestamp.
+    public DateTime? OfftakeCreatedAtUtc { get; set; }
+    public DateTime? SettlementReadyAtUtc { get; set; }
+
     public DateTime? ReceiverAccountProvidedAt { get; set; }
 
     public virtual ContractDepositAllocation? ContractDepositAllocation { get; set; }

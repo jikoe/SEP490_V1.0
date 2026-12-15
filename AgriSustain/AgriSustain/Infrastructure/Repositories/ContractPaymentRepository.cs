@@ -311,7 +311,7 @@ public sealed class ContractPaymentRepository(
         var records = await LoadAsync(db.B2bcontracts.AsNoTracking().Where(c => contractIds.Contains(c.B2bcontractId)),
             cancellationToken);
         return records.SelectMany(r => r.Lines
-                .Where(l => l.DueDate < today && s_unpaid.Contains(l.PaymentStatus) && l.PaidAmount < l.Amount)
+                .Where(l => !l.AwaitingInspection && l.DueDate < today && s_unpaid.Contains(l.PaymentStatus) && l.PaidAmount < l.Amount)
                 .Select(l => (r.Contract, l)))
             .ToList();
     }
@@ -358,6 +358,9 @@ public sealed class ContractPaymentRepository(
             .Select(m => new
             {
                 m.B2bcontractId,
+                FinalInvoice = m.Invoices.Where(i => i.InvoiceNumber.StartsWith("OFT-INV-")
+                        && (i.InvoiceStatus == "Issued" || i.InvoiceStatus == "PartiallyPaid"))
+                    .OrderByDescending(i => i.InvoiceId).FirstOrDefault(),
                 Line = new ContractLineRecord(m.ContractMilestoneId, m.MilestoneTitle, m.MilestoneType, m.DueDate,
                     m.Amount, m.PaidAmount, m.PaymentStatus,
                     m.PaymentTransactions.Where(p => (p.PaymentPurpose == ContractPaymentRules.PaymentPurpose
@@ -376,8 +379,16 @@ public sealed class ContractPaymentRepository(
             })
             .ToListAsync(cancellationToken);
 
+        // The Finance view uses calendar days. Exact intraday expiry is handled by the offtake worker.
+        static ContractLineRecord WithInvoiceDate(ContractLineRecord line, Invoice? invoice)
+        {
+            if (invoice is null) return line;
+            var deadline = OfftakeContractRules.EffectiveInvoiceDeadline(invoice, line.DueDate);
+            return line with { DueDate = DateOnly.FromDateTime(deadline.AddHours(7).AddTicks(-1)) };
+        }
         return heads.Select(h => new ContractScheduleRecord(h,
-                lines.Where(l => l.B2bcontractId == h.ContractId).Select(l => l.Line).ToList()))
+                lines.Where(l => l.B2bcontractId == h.ContractId)
+                    .Select(l => WithInvoiceDate(l.Line, l.FinalInvoice)).ToList()))
             .ToList();
     }
 

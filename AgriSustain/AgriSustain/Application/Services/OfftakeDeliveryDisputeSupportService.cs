@@ -60,18 +60,64 @@ public sealed class OfftakeDeliveryDisputeSupportService(
         };
         int total = await active.CountAsync(ct);
         var page = Math.Min(input.Page, Math.Max(1, (total + PageSize - 1) / PageSize));
-        var rows = await active.OrderByDescending(x => x.Ticket.SupportReferredAt)
+        var paged = await active.OrderByDescending(x => x.Ticket.SupportReferredAt)
             .ThenByDescending(x => x.Ticket.DisputeTicketId)
             .Skip((page - 1) * PageSize).Take(PageSize)
             .Select(x => new
             {
-                id = x.Ticket.DisputeTicketId, x.Ticket.B2bcontract!.ContractNumber, x.Ticket.ShipmentId,
+                id = x.Ticket.DisputeTicketId,
+                x.Ticket.B2bcontract!.ContractNumber,
+                x.Ticket.ShipmentId,
                 referredAt = x.Ticket.SupportReferredAt,
                 party = x.Ticket.SupportReferredByUserId == x.Ticket.B2bcontract.FarmerProfile.UserId ? "Farmer" : "WholesaleBuyer",
                 status = x.Ticket.TicketStatus == "Open" ? "PendingReview"
                     : x.Ticket.TicketStatus == "Resolved" || x.Ticket.TicketStatus == "Closed"
                         || x.Ticket.TicketStatus == "Rejected" ? "Resolved" : x.Waiting ? "WaitingEvidence" : "UnderReview",
+                ticketStatus = x.Ticket.TicketStatus,
+                supportResponseAt = x.Ticket.SupportResponseAt,
+                evidenceRequests = x.Ticket.DisputeEvidenceRequests.Select(r => new
+                {
+                    r.RequestStatus,
+                    r.RequestedPartyUserId,
+                    r.RequestedAt,
+                    r.DueAt,
+                    r.RespondedAt,
+                }).ToList(),
             }).ToListAsync(ct);
+        var rows = paged.Select(x =>
+        {
+            var stub = new DisputeTicket
+            {
+                TicketStatus = x.ticketStatus,
+                SupportReferredAt = x.referredAt,
+                SupportResponseAt = x.supportResponseAt,
+            };
+            foreach (var r in x.evidenceRequests)
+            {
+                stub.DisputeEvidenceRequests.Add(new DisputeEvidenceRequest
+                {
+                    RequestStatus = r.RequestStatus,
+                    RequestedPartyUserId = r.RequestedPartyUserId,
+                    RequestedAt = r.RequestedAt,
+                    DueAt = r.DueAt,
+                    RespondedAt = r.RespondedAt,
+                });
+            }
+            var decisionReadyAt = OfftakeDisputeService.DecisionReadyAt(stub, now);
+            var slaDueAt = decisionReadyAt?.Add(OfftakeDisputeService.SupportDecisionSla);
+            return new
+            {
+                x.id,
+                x.ContractNumber,
+                x.ShipmentId,
+                x.referredAt,
+                x.party,
+                x.status,
+                decisionReadyAt,
+                slaDueAt,
+                isDecisionSlaOverdue = slaDueAt is DateTime due && due <= now,
+            };
+        }).ToList();
         return FeatureResult<object>.Ok(new { rows, total, page, pageSize = PageSize });
     }
 
@@ -97,6 +143,9 @@ public sealed class OfftakeDeliveryDisputeSupportService(
             party = ticket.SupportReferredByUserId == farmerId ? "Farmer" : "WholesaleBuyer",
             reason = messages.LastOrDefault(m => m.Kind == "Referral")?.Note ?? ticket.Description,
             dueAt = OfftakeDisputeService.PartyReplyDeadline(ticket, now),
+            decisionReadyAt = OfftakeDisputeService.DecisionReadyAt(ticket, now),
+            slaDueAt = OfftakeDisputeService.DecisionSlaDueAt(ticket, now),
+            isDecisionSlaOverdue = OfftakeDisputeService.IsDecisionSlaOverdue(ticket, now),
             waitingForParty = OfftakeDisputeService.WaitingParty(ticket, farmerId, now),
             canTake = ticket.TicketStatus == DisputeTicket.StatusOpen,
             canRequest = CanReview(ticket),

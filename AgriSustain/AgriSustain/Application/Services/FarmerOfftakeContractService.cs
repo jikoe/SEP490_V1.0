@@ -446,7 +446,7 @@ public sealed class FarmerOfftakeContractService(
                 if (milestone?.DeliveryQuantity is not > 0 || milestone.FulfillmentStatus == "Delivered")
                     return "MSG120";
                 if (OfftakeScheduleService.ReadSchedule(context.History)
-                    .Any(x => x.MilestoneId == input.MilestoneId && x.Status == "Pending"))
+                    .Any(x => x.MilestoneId == input.MilestoneId && x.Status == "Pending" && x.ResponseDeadlineAt > DateTime.UtcNow))
                     return "OfftakeRequestPending";
 
                 if (input.Kind == OfftakeScheduleService.Shortage)
@@ -659,7 +659,7 @@ public sealed class FarmerOfftakeContractService(
             foreach (var milestone in OfftakeContractRules.Milestones(context)
                 .Where(m => m.AcceptedQuantity > 0))
                 OfftakeService.FinalizeInspection(milestone, 0, now, false);
-            var refunds = OfftakeTermination.QueueUnilateralFarmerRefunds(contract, request);
+            var refunds = OfftakeTermination.QueueUnilateralFarmerRefunds(contract, request, now);
             if (refunds > 0)
             {
                 repository.Queue(OfftakeContractNotices.Create(contract, context.FinanceUsers,
@@ -749,7 +749,7 @@ public sealed class FarmerOfftakeContractService(
         if (context is null) return;
         ApplyCompletion(context, actor, now);
         if (context.Contract.Status == "Terminated" && context.Contract.ContractTerminationRequest is { } terminated
-            && OfftakeTermination.QueueUnilateralFarmerRefunds(context.Contract, terminated) > 0)
+            && OfftakeTermination.QueueUnilateralFarmerRefunds(context.Contract, terminated, now) > 0)
         {
             repository.Queue(OfftakeContractNotices.Create(context.Contract, context.FinanceUsers,
                 "MSG-OC-14", $"unilateral-refund:{id}", now));
@@ -914,6 +914,66 @@ public sealed class FarmerOfftakeContractService(
 
     private static string Hash(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    public async Task<FeatureResult<ContractActionResult>> RequestOverdueInvoiceSupportAsync(
+        long actor, long id, long invoiceId, string? note, CancellationToken ct)
+    {
+        if (!await Authorized(actor, ct))
+            return Fail<ContractActionResult>("MSG121");
+        var trimmed = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (trimmed is { Length: > 500 })
+            return Fail<ContractActionResult>("MSG109", "note");
+
+        return await repository.SaveAtomicAsync(actor, id, context =>
+        {
+            var contract = context.Contract;
+            if (contract.Status is not ("Active" or "Terminated"))
+                return Task.FromResult(Fail<ContractActionResult>("MSG131"));
+            var match = OfftakeContractRules.Milestones(context)
+                .SelectMany(m => m.Invoices.Select(inv => (Milestone: m, Invoice: inv)))
+                .SingleOrDefault(x => x.Invoice.InvoiceId == invoiceId);
+            if (match.Invoice is null || !OfftakeContractRules.IsUnpaidFinalInvoice(match.Invoice)
+                || match.Milestone.PaidAmount >= match.Milestone.Amount)
+                return Task.FromResult(Fail<ContractActionResult>("OfftakeInvoiceSupportNotEligible"));
+
+            var now = DateTime.UtcNow;
+            var reminderDueAt = OfftakeContractRules.EffectiveInvoiceDeadline(match.Invoice, match.Milestone.DueDate).Add(OfftakeContractRules.InvoiceOverdueReminderWindow);
+            if (reminderDueAt > now)
+                return Task.FromResult(Fail<ContractActionResult>("OfftakeInvoiceSupportNotEligible"));
+
+            if (context.History.Any(a => a.Action == OfftakeContractRules.OverdueInvoiceSupportAction
+                && OfftakeContractRules.ReadInvoiceId(a.NewValue) == invoiceId))
+                return Task.FromResult(Fail<ContractActionResult>("OfftakeInvoiceSupportAlreadyRequested"));
+
+            var outstanding = match.Milestone.Amount - match.Milestone.PaidAmount;
+            repository.Record(new AuditLog
+            {
+                EntityType = "FarmerOfftakeContract",
+                EntityId = id,
+                PerformedByUserId = actor,
+                Action = OfftakeContractRules.OverdueInvoiceSupportAction,
+                Reason = trimmed,
+                NewValue = JsonSerializer.Serialize(new
+                {
+                    invoiceId,
+                    invoiceNumber = match.Invoice.InvoiceNumber,
+                    milestoneId = match.Milestone.ContractMilestoneId,
+                    outstanding,
+                }),
+                OccurredAt = now,
+            });
+            var recipients = context.Reviewers.Select(r => r.UserId)
+                .Append(contract.WholesaleBuyerProfile.UserId);
+            var detail = $"Nông dân gửi yêu cầu hỗ trợ công nợ cho hóa đơn quá hạn {match.Invoice.InvoiceNumber} "
+                + $"(còn phải thanh toán {outstanding:N0} đ)."
+                + OfftakeWorkflowMessages.InvoiceFollowUpScope
+                + (trimmed is null ? "" : $" Ghi chú: {trimmed}");
+            repository.Queue(OfftakeContractNotices.Create(contract, recipients, "MSG-OC-38",
+                $"invoice-support:{invoiceId}", now, detail));
+            return Task.FromResult(FeatureResult<ContractActionResult>.Ok(new ContractActionResult(
+                id, contract.Status, OfftakeWorkflowMessages.InvoiceSupportRequested, OfftakeContractRules.Version(context))));
+        }, ct);
+    }
 
     public Task<bool> CanUploadAsync(long actor, CancellationToken ct) => Authorized(actor, ct);
 
@@ -1136,24 +1196,36 @@ public sealed class FarmerOfftakeContractService(
             }),
             shipments = contract
                 .SellerOrders.SelectMany(x => x.Shipments)
-                .Select(x => new
+                .Select(x =>
                 {
-                    id = x.ShipmentId,
-                    x.SellerOrderId,
-                    x.ContractMilestoneId,
-                    x.ShipmentStatus,
-                    x.ShippedAt,
-                    x.ReceivedAt,
-                    items = x.ShipmentItems.Select(i => new
+                    var due = x.ShippedAt is DateTime shipped
+                        ? (DateTime?)OfftakeContractRules.InspectionDeadline(shipped) : null;
+                    var inspectionOverdue = OfftakeContractRules.CanInspect(x) && due is DateTime d && d <= now;
+                    var hasTicket = context.Disputes.Any(d =>
+                        d.DisputeReason == "ContractDeliveryDiscrepancy" && MatchesShipment(d, x));
+                    return new
                     {
-                        id = i.ShipmentItemId,
-                        unit = i.OrderItemBatchAllocation.OrderItem.UnitSnapshot,
-                        i.ShippedQuantity,
-                        i.ReceivedQuantity,
-                        i.AcceptedQuantity,
-                        i.QualityResult,
-                        i.ReconciliationStatus,
-                    }),
+                        id = x.ShipmentId,
+                        x.SellerOrderId,
+                        x.ContractMilestoneId,
+                        x.ShipmentStatus,
+                        x.ShippedAt,
+                        x.ReceivedAt,
+                        inspectionDueAt = due,
+                        inspectionOverdue,
+                        canReferUninspected = contract.Status is "Active" or "Terminated"
+                            && inspectionOverdue && !hasTicket,
+                        items = x.ShipmentItems.Select(i => new
+                        {
+                            id = i.ShipmentItemId,
+                            unit = i.OrderItemBatchAllocation.OrderItem.UnitSnapshot,
+                            i.ShippedQuantity,
+                            i.ReceivedQuantity,
+                            i.AcceptedQuantity,
+                            i.QualityResult,
+                            i.ReconciliationStatus,
+                        }),
+                    };
                 }),
             depositHistory = contract.ContractVersions.Where(v => v.DepositReturnReason != null)
                 .OrderByDescending(v => v.VersionNo).Select(v => new { v.VersionNo, v.DepositReturnReason }),
@@ -1201,6 +1273,7 @@ public sealed class FarmerOfftakeContractService(
                 displayStatus = OfftakeDisputeService.PartyDisplayStatus(x, now),
                 waitingForParty = OfftakeDisputeService.WaitingParty(x, contract.FarmerProfile.UserId, now),
                 evidenceDueAt = Utc(OfftakeDisputeService.PartyReplyDeadline(x, now)),
+                bilateralResponseExpired = OfftakeDisputeService.BilateralResponseExpired(x, now),
                 evidenceRequired = OfftakeDisputeService.PendingEvidence(x, now)
                     .Any(e => e.RequestedPartyUserId == contract.FarmerProfile.UserId),
                 x.Description,
@@ -1253,13 +1326,38 @@ public sealed class FarmerOfftakeContractService(
                 x.ProviderTransactionReference,
             }),
             invoices = version
-                .ContractMilestones.SelectMany(x => x.Invoices)
-                .Select(x => new
+                .ContractMilestones.SelectMany(m => m.Invoices.Select(x => (Milestone: m, Invoice: x)))
+                .Select(pair =>
                 {
-                    x.InvoiceNumber,
-                    x.InvoiceStatus,
-                    x.TotalAmount,
-                    x.IssuedAt,
+                    var x = pair.Invoice;
+                    var unpaidFinal = OfftakeContractRules.IsUnpaidFinalInvoice(x)
+                        && pair.Milestone.Amount > pair.Milestone.PaidAmount;
+                    DateTime? overdueAt = x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
+                    ? OfftakeContractRules.EffectiveInvoiceDeadline(x, pair.Milestone.DueDate)
+                    : OfftakeContractRules.InvoiceOverdueAtUtc(x.DueAt, pair.Milestone.DueDate);
+                    var isOverdue = unpaidFinal && overdueAt is DateTime od && od <= now;
+                    var reminderElapsed = unpaidFinal && overdueAt is DateTime od2
+                        && od2.Add(OfftakeContractRules.InvoiceOverdueReminderWindow) <= now;
+                    var supportRequested = context.History.Any(a =>
+                        a.Action == OfftakeContractRules.OverdueInvoiceSupportAction
+                        && OfftakeContractRules.ReadInvoiceId(a.NewValue) == x.InvoiceId);
+                    return new
+                    {
+                        id = x.InvoiceId,
+                        milestoneId = x.ContractMilestoneId,
+                        x.InvoiceNumber,
+                        x.InvoiceStatus,
+                        x.TotalAmount,
+                        outstandingAmount = Math.Max(0, pair.Milestone.Amount - pair.Milestone.PaidAmount),
+                        x.IssuedAt,
+                        dueAt = x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal) ? overdueAt : Utc(x.DueAt),
+                        overdueAtUtc = overdueAt,
+                        isOverdue,
+                        overdueReminderElapsed = reminderElapsed,
+                        supportRequested,
+                        canRequestSupport = contract.Status is "Active" or "Terminated"
+                            && reminderElapsed && !supportRequested,
+                    };
                 }),
             payouts = context.Payouts.Select(x => new
             {

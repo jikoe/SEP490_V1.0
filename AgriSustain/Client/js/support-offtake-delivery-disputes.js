@@ -53,7 +53,8 @@ async function list(next = 1) {
     const rows = byId("dsp-rows");
     rows.innerHTML = found.rows.map(item => "<tr>" +
       ["DSP-" + item.id, item.contractNumber, item.shipmentId ? "SH-" + item.shipmentId : "—",
-        party(item.party), label(item.status)].map(cell => "<td>" + esc(cell) + "</td>").join("") +
+        party(item.party), label(item.status) + (item.isDecisionSlaOverdue ? " · " + msg.slaOverdue : "")]
+        .map(cell => "<td>" + esc(cell) + "</td>").join("") +
       '<td><button class="cs-btn" type="button" data-case="' + esc(item.id) + '">' + esc(msg.view) + "</button></td></tr>").join("");
     byId("dsp-range").textContent = found.total ? (found.page - 1) * found.pageSize + 1 + "–" +
       Math.min(found.page * found.pageSize, found.total) + " / " + found.total : msg.empty;
@@ -99,7 +100,9 @@ function render(data, retainInput) {
   byId("dsp-summary").innerHTML = fact("Mã DSP", "DSP-" + data.id) + fact("Hợp đồng", data.contractNumber)
     + fact("Chuyến giao", "SH-" + data.shipmentId) + fact("Bên gửi", party(data.party))
     + fact("Trạng thái", label(data.status)) + fact("Nội dung đề nghị", data.reason)
-    + (data.waitingForParty ? fact(workflow.waitingParty, party(data.waitingForParty)) + fact(workflow.caseDeadline, localTime(data.dueAt)) : "");
+    + (data.waitingForParty ? fact(workflow.waitingParty, party(data.waitingForParty)) + fact(workflow.caseDeadline, localTime(data.dueAt)) : "")
+    + (data.decisionReadyAt ? fact(msg.decisionReadyAt, localTime(data.decisionReadyAt)) + fact(msg.slaDueAt, localTime(data.slaDueAt)) : "")
+    + (data.isDecisionSlaOverdue ? '<p class="termination-error" role="alert">' + esc(msg.slaOverdueAlert) + "</p>" : "");
   byId("dsp-messages").innerHTML = data.messages.length ? data.messages.map(entry =>
     fact(party(entry.party) + " · " + localTime(entry.at), (entry.note ?? "") +
       (entry.quantity == null ? "" : " " + workflow.acceptanceProposal(qty(entry.quantity))))).join("") : "<p>" + esc(msg.noMessages) + "</p>";

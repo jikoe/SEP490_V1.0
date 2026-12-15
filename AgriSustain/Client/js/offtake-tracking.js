@@ -352,6 +352,7 @@ async function renderSchedule(id, data) {
       const shortage = row.proposalType === 'ShortageSettlement';
       const title = shortage ? workflow.shortageProposal : workflow.rescheduleProposal;
       const quantityLabel = value => value == null ? '—' : number(value) + (unit ? ' ' + unit : '');
+      const expired = row.status === 'Pending' && row.responseDeadlineAt && Date.parse(row.responseDeadlineAt) <= Date.now();
       return '<div><h4>' + esc(title + (milestone ? ' · ' + milestone.title : '')) + '</h4>'
         + '<dl class="offtake-facts">' + facts([
           [workflow.deliveryCommitment, quantityLabel(milestone?.quantity)],
@@ -360,11 +361,15 @@ async function renderSchedule(id, data) {
           ...(shortage ? [[workflow.shortageProposedQuantity, quantityLabel(row.quantity)]]
             : [[workflow.remainingDelivery, quantityLabel(remaining)],
               [workflow.proposedDeliveryDate, date(row.date)], [workflow.rescheduledQuantity, quantityLabel(row.quantity)]]),
-          [workflow.reasonLabel, row.reason], [workflow.stateLabel, workflow.scheduleStatus[row.status] ?? statusName(row.status)],
+          ...(row.status === 'Pending' && row.responseDeadlineAt
+            ? [[workflow.proposalDeadline, localTime(row.responseDeadlineAt)]] : []),
+          [workflow.reasonLabel, row.reason],
+          [workflow.stateLabel, row.autoRejected ? workflow.proposalAutoRejected : (workflow.scheduleStatus[row.status] ?? statusName(row.status))],
           ...(row.decision ? [[workflow.decideDeliveryReason, row.decision.reason]] : []),
           ...(row.settlementReason ? [[workflow.shortageSettlementNote, row.settlementReason]] : []),
         ]) + '</dl>'
-        + (data.status === 'Active' && row.status === 'Pending' ? '<p><button type="button" data-schedule="' + esc(row.id)
+        + (expired ? '<p class="offtake-note">' + esc(workflow.proposalAutoRejected) + '</p>' : '')
+        + (data.status === 'Active' && row.status === 'Pending' && !expired ? '<p><button type="button" data-schedule="' + esc(row.id)
           + '" data-proposal-type="' + esc(row.proposalType) + '" data-approve="true">' + esc(shortage ? workflow.approveShortage : workflow.approveSchedule)
           + '</button> <button type="button" data-schedule="' + esc(row.id)
           + '" data-proposal-type="' + esc(row.proposalType) + '" data-approve="false">' + esc(shortage ? workflow.rejectShortage : workflow.rejectSchedule)
@@ -512,6 +517,12 @@ function renderFulfillment(data) {
     const ticket = (data.discrepancies ?? []).find(item => item.shipmentId === shipment.id
       || (item.shipmentId == null && item.sellerOrderId === shipment.sellerOrderId));
     delivery.push('<section><h3>Lô giao #' + esc(shipment.id) + '</h3>'
+      + (shipment.canInspect && shipment.inspectionDueAt
+        ? '<p class="' + (shipment.inspectionOverdue ? 'offtake-note' : 'muted') + '">'
+          + esc(shipment.inspectionOverdue
+            ? workflow.inspectionOverdue
+            : workflow.inspectionDeadline + ': ' + localTime(shipment.inspectionDueAt)) + '</p>'
+        : '')
       + shipment.items.map(item => '<dl class="offtake-facts">' + facts([
         ['Sản phẩm', item.product], ['Mã lô', item.batch], ['Đã giao', number(item.shipped) + ' ' + item.unit],
         ['Thực nhận', item.received == null ? '—' : number(item.received) + ' ' + item.unit],
@@ -537,12 +548,19 @@ function renderFulfillment(data) {
           ['Trạng thái', disputeStatus(status)], ['Mở lúc', localTime(ticket.createdAt)],
           ...(['Resolved', 'Agreed'].includes(status) ? [] : [['Bên cần phản hồi tiếp', ticket.awaitingParty ? partyName(ticket.awaitingParty) : '—'],
             ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]]),
-        ]) + '</dl><button type="button" data-dispute="' + esc(ticket.id) + '">Xem hồ sơ</button></article>';
+        ]) + '</dl>'
+        + (!ticket.referred && ticket.bilateralResponseExpired
+          ? '<p class="offtake-note">' + esc(workflow.bilateralExpiredNote) + '</p>' : '')
+        + '<button type="button" data-dispute="' + esc(ticket.id) + '">Xem hồ sơ</button></article>';
     }).join('') : '<p class="muted">Chưa có khiếu nại giao hàng.</p>') + '</section>';
 
+  const overdueAlerts = (data.invoices ?? []).filter(item => item.isOverdue).map(invoice =>
+    '<p class="offtake-note">' + esc('Hóa đơn ' + invoice.number + ' · ' + workflow.invoiceOverdueBadge
+      + (invoice.overdueReminderElapsed ? ' · ' + workflow.invoiceOverdue24hNote : '')
+      + (invoice.supportRequested ? ' · ' + workflow.invoiceSupportRequested : '')) + '</p>');
   const pay = (data.invoices ?? []).filter(item => item.canPay).map(invoice => '<p><button type="button" data-pay-invoice="'
     + esc(invoice.milestoneId) + '">Thanh toán hóa đơn ' + esc(invoice.number) + '</button></p>');
-  tabPanel('payment').insertAdjacentHTML('beforeend', pay.join(''));
+  tabPanel('payment').insertAdjacentHTML('beforeend', overdueAlerts.join('') + pay.join(''));
 }
 
 // UC-WB-07: per-lot quantities of the shipment behind a DSP case. After the case is settled the received
@@ -625,7 +643,9 @@ function openDispute(ticketId) {
         ['Hạn nhắc phản hồi', localTime(ticket.responseDueAt)]] : []),
     ]) + '</dl>'
     + (open && ticket.referred ? '<p class="offtake-note">' + esc(workflow.referredNote) + '</p>'
-      : open ? '<p class="offtake-note">' + esc(workflow.invoiceHeldNote) + '</p>' : '')
+      : open ? '<p class="offtake-note">' + esc(workflow.invoiceHeldNote) + '</p>'
+        + (ticket.bilateralResponseExpired ? '<p class="offtake-note">' + esc(workflow.bilateralExpiredNote) + '</p>' : '')
+      : '')
     + (decision ? '<section><h4>Kết luận của Support</h4><dl class="offtake-facts">' + facts([
       ['Kết luận', workflow.deliveryFinding[decision.finding] ?? decision.finding],
       ['Căn cứ', decision.reason], ['Thời điểm quyết định', localTime(decision.resolvedAt)],

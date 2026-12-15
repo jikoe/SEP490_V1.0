@@ -287,7 +287,8 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                     || a.Action == OfftakeDisputeConversation.DecisionAction
                     || a.Action == OfftakeScheduleService.DecisionAction
                     || a.Action == OfftakeDeliveryProposals.ShortageAction
-                    || a.Action == OfftakeContractRules.ShortageSettledAction))
+                    || a.Action == OfftakeContractRules.ShortageSettledAction
+                    || a.Action == OfftakeContractRules.OverdueInvoiceSupportAction))
             .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.AuditLogId).ToListAsync(ct);
         var proposals = forFarmer ? [] : OfftakeDeliveryProposals.Read(history);
         var relatedTickets = forFarmer ? [] : await db.DisputeTickets.AsNoTracking().Where(t =>
@@ -356,10 +357,12 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
         var termsRejections = OfftakeService.TermsRejectionCount(contract);
         // The latest rejection has not yet consumed its resubmission.
         var resubmissionsUsed = Math.Max(0, termsRejections - (contract.Status is "Rejected" or "Closed" ? 1 : 0));
+        var detailNow = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         return new(contract.ContractNumber, contract.Status, partner,
             version?.VersionNo, terms, contract.PaymentTerms,
             forFarmer ? contract.DepositAmount : versionDeposit, contract.ValidFrom, contract.ValidUntil, lines, milestones,
-            Shipments(contract.SellerOrders, version, contract.Status is "Active" or "Terminated", contract.ValidUntil), Invoices(invoices, contract), confirmations)
+            Shipments(contract.SellerOrders, version, contract.Status is "Active" or "Terminated", contract.ValidUntil, detailNow),
+            Invoices(invoices, contract, detailNow, history), confirmations)
         {
             Termination = TerminationView.From(contract.ContractTerminationRequest, userId, forBuyer: !forFarmer),
             DepositDue = depositDue,
@@ -415,6 +418,7 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
                         ?.Shipments is { Count: 1 } shipments ? shipments.Single().ShipmentId : null),
                     CreatedAt = DateTime.SpecifyKind(t.CreatedAt, DateTimeKind.Utc),
                     ResponseDueAt = due,
+                    BilateralResponseExpired = OfftakeDisputeService.BilateralResponseExpired(t, now),
                     AwaitingParty = awaiting,
                     Messages = messages,
                     Referred = t.SupportReferredAt.HasValue,
@@ -703,34 +707,72 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
             x.ProductImages.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder)
                 .ThenBy(i => i.ProductImageId).Select(i => i.ImageUrl).FirstOrDefault()) { MinimumQuantity = x.WholesaleMinQuantity!.Value });
 
-    private static List<OfftakeInvoice> Invoices(IEnumerable<Invoice> invoices, B2bcontract? contract = null) =>
-        invoices.DistinctBy(x => x.InvoiceId).OrderBy(x => x.IssuedAt)
-            .Select(x => new OfftakeInvoice(x.InvoiceNumber, x.IssuedAt,
-                x.DueAt, x.TotalAmount, x.InvoiceStatus)
+    private static List<OfftakeInvoice> Invoices(
+        IEnumerable<Invoice> invoices,
+        B2bcontract? contract = null,
+        DateTime? nowUtc = null,
+        IEnumerable<AuditLog>? history = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var supportRequestedIds = history is null
+            ? []
+            : history.Where(a => a.Action == OfftakeContractRules.OverdueInvoiceSupportAction)
+                .Select(a => OfftakeContractRules.ReadInvoiceId(a.NewValue))
+                .OfType<long>()
+                .ToHashSet();
+        return invoices.DistinctBy(x => x.InvoiceId).OrderBy(x => x.IssuedAt)
+            .Select(x =>
             {
-                MilestoneId = x.ContractMilestoneId,
-                CanPay = (contract?.Status is "Active" or "Terminated") && x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
-                    && x.ContractMilestone is { } m && m.ContractVersionId == contract.ContractVersions
-                        .SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo)?.ContractVersionId
-                    && m.Amount > m.PaidAmount && x.InvoiceStatus is ("Issued" or "PartiallyPaid")
+                var unpaidFinal = OfftakeContractRules.IsUnpaidFinalInvoice(x)
+                    && x.ContractMilestone is { } ms && ms.Amount > ms.PaidAmount;
+                DateTime? overdueAt = x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
+                    ? OfftakeContractRules.EffectiveInvoiceDeadline(x, x.ContractMilestone?.DueDate)
+                    : OfftakeContractRules.InvoiceOverdueAtUtc(x.DueAt, x.ContractMilestone?.DueDate);
+                var isOverdue = unpaidFinal && overdueAt is DateTime od && od <= now;
+                var reminderElapsed = unpaidFinal && overdueAt is DateTime od2
+                    && od2.Add(OfftakeContractRules.InvoiceOverdueReminderWindow) <= now;
+                return new OfftakeInvoice(x.InvoiceNumber, x.IssuedAt,
+                    x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal) ? overdueAt : x.DueAt, x.TotalAmount, x.InvoiceStatus)
+                {
+                    Id = x.InvoiceId,
+                    MilestoneId = x.ContractMilestoneId,
+                    CanPay = (contract?.Status is "Active" or "Terminated") && x.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
+                        && x.ContractMilestone is { } m && m.ContractVersionId == contract.ContractVersions
+                            .SingleOrDefault(v => v.VersionNo == contract.CurrentVersionNo)?.ContractVersionId
+                        && m.Amount > m.PaidAmount && x.InvoiceStatus is ("Issued" or "PartiallyPaid"),
+                    OverdueAtUtc = overdueAt,
+                    IsOverdue = isOverdue,
+                    OverdueReminderElapsed = reminderElapsed,
+                    SupportRequested = supportRequestedIds.Contains(x.InvoiceId),
+                };
             }).ToList();
+    }
 
     private static List<OfftakeShipment> Shipments(IEnumerable<SellerOrder> orders, ContractVersion? version = null,
-        bool active = false, DateOnly? validUntil = null) =>
-        orders.SelectMany(x => x.Shipments).OrderBy(x => x.ShipmentId)
-            .Select(x => new OfftakeShipment(x.TrackingNumber, x.PlannedDeliveryAt,
-                x.ShippedAt, x.DeliveredAt, x.ShipmentStatus)
+        bool active = false, DateOnly? validUntil = null, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        return orders.SelectMany(x => x.Shipments).OrderBy(x => x.ShipmentId)
+            .Select(x =>
             {
-                Id = x.ShipmentId, SellerOrderId = x.SellerOrderId,
-                CanInspect = active && version != null && x.ContractMilestone?.ContractVersionId == version.ContractVersionId
-                    && OfftakeContractRules.CanInspect(x)
-                    && validUntil is { } until && OfftakeContractRules.ShippedWithinValidity(x, until),
-                Items = x.ShipmentItems.Select(i =>
+                var due = x.ShippedAt is DateTime shipped ? (DateTime?)OfftakeContractRules.InspectionDeadline(shipped) : null;
+                return new OfftakeShipment(x.TrackingNumber, x.PlannedDeliveryAt,
+                    x.ShippedAt, x.DeliveredAt, x.ShipmentStatus)
                 {
-                    var allocation = i.OrderItemBatchAllocation;
-                    return new OfftakeShipmentLine(i.ShipmentItemId, allocation.OrderItem.ProductNameSnapshot ?? "Sản phẩm",
-                        allocation.HarvestBatch.BatchCode, allocation.OrderItem.UnitSnapshot, i.ShippedQuantity,
-                        i.ReceivedQuantity, i.AcceptedQuantity, i.QualityResult, i.ReconciliationStatus);
-                }).ToList()
+                    Id = x.ShipmentId, SellerOrderId = x.SellerOrderId,
+                    CanInspect = active && version != null && x.ContractMilestone?.ContractVersionId == version.ContractVersionId
+                        && OfftakeContractRules.CanInspect(x)
+                        && validUntil is { } until && OfftakeContractRules.ShippedWithinValidity(x, until),
+                    InspectionDueAt = due,
+                    InspectionOverdue = OfftakeContractRules.CanInspect(x) && due is DateTime deadline && deadline <= now,
+                    Items = x.ShipmentItems.Select(i =>
+                    {
+                        var allocation = i.OrderItemBatchAllocation;
+                        return new OfftakeShipmentLine(i.ShipmentItemId, allocation.OrderItem.ProductNameSnapshot ?? "Sản phẩm",
+                            allocation.HarvestBatch.BatchCode, allocation.OrderItem.UnitSnapshot, i.ShippedQuantity,
+                            i.ReceivedQuantity, i.AcceptedQuantity, i.QualityResult, i.ReconciliationStatus);
+                    }).ToList()
+                };
             }).ToList();
+    }
 }

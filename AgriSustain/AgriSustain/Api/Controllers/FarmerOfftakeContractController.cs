@@ -98,6 +98,14 @@ public sealed class FarmerOfftakeContractController(
     public async Task<IActionResult> FulfillmentProgress(long id, CancellationToken ct) =>
         Respond(await service.GetFulfillmentProgressAsync(actor.UserId, id, ct));
 
+    [HttpPost("{id:long}/invoices/{invoiceId:long}/support-request")]
+    public async Task<IActionResult> RequestOverdueInvoiceSupport(
+        long id,
+        long invoiceId,
+        [FromBody] OverdueInvoiceSupportRequest? request,
+        CancellationToken ct
+    ) => Respond(await service.RequestOverdueInvoiceSupportAsync(actor.UserId, id, invoiceId, request?.Note, ct));
+
     [HttpGet("{id:long}/evidence/{evidenceId:long}")]
     public async Task<IActionResult> Evidence(long id, long evidenceId, CancellationToken ct)
     {

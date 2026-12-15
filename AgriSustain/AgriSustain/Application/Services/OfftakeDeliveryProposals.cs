@@ -14,8 +14,9 @@ internal static class OfftakeDeliveryProposals
     {
         var rows = history.OrderByDescending(x => x.AuditLogId).ToList();
         var decisions = rows.Where(x => x.Action == OfftakeScheduleService.DecisionAction)
-            .Select(x => Parse<OfftakeScheduleService.ScheduleOutcome>(x.NewValue))
-            .OfType<OfftakeScheduleService.ScheduleOutcome>().ToLookup(x => x.RequestId);
+            .Select(x => (Entry: Parse<OfftakeScheduleService.ScheduleOutcome>(x.NewValue), Auto: x.PerformedByUserId == null))
+            .Where(x => x.Entry is not null)
+            .ToLookup(x => x.Entry!.RequestId);
         var settlements = rows.Where(x => x.Action == OfftakeContractRules.ShortageSettledAction)
             .Select(x => (Entry: Parse<Settlement>(x.NewValue), x.Reason))
             .Where(x => x.Entry is not null)
@@ -31,7 +32,8 @@ internal static class OfftakeDeliveryProposals
                 continue;
 
             var shortage = row.Action == ShortageAction || input.Kind == OfftakeScheduleService.Shortage;
-            var decision = decisions[row.AuditLogId].FirstOrDefault();
+            var decisionRow = decisions[row.AuditLogId].FirstOrDefault();
+            var decision = decisionRow.Entry;
             var settlement = settlements[row.AuditLogId].FirstOrDefault(x => x.Entry!.MilestoneId == input.MilestoneId);
             var status = settlement.Entry is not null ? "Applied"
                 : decision is null ? "Pending" : decision.Approve ? "Approved" : "Rejected";
@@ -40,8 +42,14 @@ internal static class OfftakeDeliveryProposals
             if (status == "Pending" && !milestonesWithPendingProposal.Add(input.MilestoneId))
                 status = "Superseded";
 
+            var submittedAt = DateTime.SpecifyKind(row.OccurredAt, DateTimeKind.Utc);
             results.Add(new(row.AuditLogId, input.MilestoneId, shortage ? ShortageType : RescheduleType,
-                shortage ? null : input.ProposedDate, input.Quantity, row.Reason, status, decision, settlement.Reason));
+                shortage ? null : input.ProposedDate, input.Quantity, row.Reason, status, decision, settlement.Reason)
+            {
+                SubmittedAt = submittedAt,
+                ResponseDeadlineAt = OfftakeContractRules.ProposalResponseDeadline(submittedAt),
+                AutoRejected = decision is { Approve: false } && decisionRow.Auto,
+            });
         }
 
         return results;
@@ -72,6 +80,9 @@ internal static class OfftakeDeliveryProposals
         string? SettlementReason)
     {
         public string Kind => ProposalType == ShortageType ? OfftakeScheduleService.Shortage : RescheduleType;
+        public DateTime SubmittedAt { get; init; }
+        public DateTime ResponseDeadlineAt { get; init; }
+        public bool AutoRejected { get; init; }
     }
 
     private sealed record Submission(ProposalInput? Input);

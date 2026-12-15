@@ -103,3 +103,4 @@ desktop.ini
 *.sql
 !AgriSustain/Infrastructure/Data/20261201-offtake-reply-deadline.sql
 !AgriSustain/Infrastructure/Data/20261202-offtake-termination.sql
+!AgriSustain/Infrastructure/Data/20261215-offtake-deadlines.sql

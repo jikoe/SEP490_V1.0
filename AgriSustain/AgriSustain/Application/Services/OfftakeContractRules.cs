@@ -14,6 +14,94 @@ public sealed class OfftakeContractRules
     public const string AmendmentHeading = "\n\nĐề xuất sửa đổi:\n";
     public const string DepositTitle = "Đặt cọc";
     public const string ShortageSettledAction = "ShortageSettled";
+    public const string OverdueInvoiceSupportAction = "OverdueInvoiceSupportRequest";
+    public static readonly TimeSpan InspectionWindow = TimeSpan.FromHours(48);
+    public static readonly TimeSpan ProposalResponseWindow = TimeSpan.FromHours(24);
+    public static readonly TimeSpan InvoiceOverdueReminderWindow = TimeSpan.FromHours(24);
+    public static readonly TimeSpan AccountConfirmationReminderWindow = TimeSpan.FromHours(72);
+    public const int FinanceRefundSlaWorkingDays = 3;
+
+    public static DateTime InspectionDeadline(DateTime shippedAt) =>
+        DateTime.SpecifyKind(shippedAt, DateTimeKind.Utc).Add(InspectionWindow);
+
+    public static DateTime ProposalResponseDeadline(DateTime submittedAt) =>
+        DateTime.SpecifyKind(submittedAt, DateTimeKind.Utc).Add(ProposalResponseWindow);
+
+    /// <summary>End of the Nth Vietnam working day (skipping Saturday and Sunday) after startUtc.</summary>
+    public static DateTime AddWorkingDaysEndUtc(DateTime startUtc, int workingDays)
+    {
+        var day = DateOnly.FromDateTime(DateTime.SpecifyKind(startUtc, DateTimeKind.Utc).AddHours(7));
+        int remaining = workingDays;
+        while (remaining > 0)
+        {
+            day = day.AddDays(1);
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                remaining--;
+        }
+        return day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+    }
+
+    public static DateTime FinalInvoiceDeadline(DateTime issuedAt, DateOnly deliveryDate)
+    {
+        var minimum = DateTime.SpecifyKind(issuedAt, DateTimeKind.Utc).AddHours(24);
+        var agreed = deliveryDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+        return minimum > agreed ? minimum : agreed;
+    }
+
+    // Older invoices stored the milestone's date at midnight without a time zone.
+    public static DateTime EffectiveInvoiceDeadline(Invoice invoice, DateOnly? deliveryDate)
+    {
+        var minimum = DateTime.SpecifyKind(invoice.IssuedAt, DateTimeKind.Utc).AddHours(24);
+        if (invoice.DueAt is not DateTime due)
+            return deliveryDate.HasValue ? FinalInvoiceDeadline(invoice.IssuedAt, deliveryDate.Value) : minimum;
+        if (due.TimeOfDay == TimeSpan.Zero && deliveryDate == DateOnly.FromDateTime(due))
+            return FinalInvoiceDeadline(invoice.IssuedAt, deliveryDate.Value);
+        var dueUtc = DateTime.SpecifyKind(due, DateTimeKind.Utc);
+        return dueUtc > minimum ? dueUtc : minimum;
+    }
+
+    public static string FormatVietnamDeadline(DateTime utcDeadline)
+    {
+        var local = DateTime.SpecifyKind(utcDeadline, DateTimeKind.Utc).AddHours(7);
+        if (local.TimeOfDay == TimeSpan.Zero)
+            local = local.AddSeconds(-1);
+        return local.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+    }
+
+    public static DateTime? InvoiceOverdueAtUtc(DateTime? dueAt, DateOnly? milestoneDueDate = null)
+    {
+        if (dueAt is { } d)
+        {
+            if (d.TimeOfDay == TimeSpan.Zero)
+                return DateOnly.FromDateTime(d).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+            return DateTime.SpecifyKind(d, DateTimeKind.Utc);
+        }
+        return milestoneDueDate is { } md
+            ? md.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7)
+            : null;
+    }
+
+    public static bool IsUnpaidFinalInvoice(Invoice invoice) =>
+        invoice.InvoiceNumber.StartsWith("OFT-INV-", StringComparison.Ordinal)
+        && invoice.InvoiceStatus is "Issued" or "PartiallyPaid";
+
+    public static long? ReadInvoiceId(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("invoiceId", out var property)
+                && property.TryGetInt64(out var id)
+                ? id : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     public static bool IsShortageSettled(ContractMilestone milestone, IEnumerable<AuditLog> history) =>
         milestone.FulfillmentStatus == "Delivered"

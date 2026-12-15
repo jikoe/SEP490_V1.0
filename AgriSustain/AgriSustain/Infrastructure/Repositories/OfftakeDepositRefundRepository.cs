@@ -39,6 +39,7 @@ public sealed class OfftakeDepositRefundRepository(AgriSustainContext db)
 
     public IQueryable<RefundTransaction> Details() =>
         Requests()
+            .Include(x => x.ContractTerminationRequest)
             .Include(x => x.PaymentTransaction).ThenInclude(x => x.RefundTransactions)
             .Include(x => x.PaymentTransaction).ThenInclude(x => x.ContractDepositAllocations)
                 .ThenInclude(x => x.PaymentInvoiceAllocations)
