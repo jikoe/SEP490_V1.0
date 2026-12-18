@@ -508,8 +508,13 @@ function renderFulfillment(data) {
       ]) + '</dl>' + (season.behindSchedule ? '<p class="offtake-note">Mùa vụ đã quá ngày dự kiến thu hoạch.</p>' : '')
       + season.logs.map(log => '<p>' + esc(date(log.date) + ' · ' + log.activity + (log.description ? ' · ' + log.description : '')) + '</p>').join('')
     ).join('') + (data.deliveryEvents ?? []).map(event => '<p class="offtake-note">' + esc(
-      'Báo chậm hoặc thiếu hàng · ' + date(event.at) + ' · ' + (event.reason ?? '')
-      + (event.proposedDate ? ' · Đề xuất giao ' + number(event.quantity) + ' ngày ' + date(event.proposedDate) : '')
+      (event.action === 'ShortageProposal' ? 'Đề nghị chốt giao thiếu · ' : 'Báo chậm hoặc thiếu hàng · ')
+      + date(event.at) + (event.reason ? ' · ' + event.reason : '')
+      + (event.proposedDate && !String(event.proposedDate).startsWith('0001-')
+        ? ' · Đề xuất giao ' + number(event.quantity) + ' ngày ' + date(event.proposedDate)
+        : event.action === 'ShortageProposal' && event.quantity != null
+          ? ' · Tổng số lượng đề nghị chốt: ' + number(event.quantity)
+          : '')
     ) + '</p>').join('') + '</section>');
   }
   for (const shipment of data.shipments ?? []) {

@@ -390,10 +390,15 @@ public sealed class OfftakeRepository(AgriSustainContext db, TimeProvider? clock
              DepositWindowDays = forFarmer || version is null ? null
                  : OfftakeService.ReadSnapshot(canConfirm ? confirmationProposal : version)?.DepositDays ?? 3,
             Production = forFarmer ? [] : await ProductionAsync(versionLines, ct),
-            DeliveryEvents = history.Where(a => a.Action == "Delay").Select(a =>
+            DeliveryEvents = history.Where(a => a.Action is "Delay" or OfftakeDeliveryProposals.ShortageAction).Select(a =>
             {
                 var input = ReadAction<ContractDelayRequest>(a);
-                return new OfftakeContractEvent(a.Action, a.OccurredAt, a.Reason, input?.ProposedDate, input?.Quantity);
+                var isShortage = a.Action == OfftakeDeliveryProposals.ShortageAction
+                    || string.Equals(input?.Kind, OfftakeScheduleService.Shortage, StringComparison.OrdinalIgnoreCase);
+                var proposedDate = !isShortage && input?.ProposedDate is DateOnly d && d != default ? d : (DateOnly?)null;
+                return new OfftakeContractEvent(
+                    isShortage ? OfftakeDeliveryProposals.ShortageAction : a.Action,
+                    a.OccurredAt, a.Reason, proposedDate, input?.Quantity);
             }).ToList(),
             Discrepancies = relatedTickets.Select(t =>
             {
