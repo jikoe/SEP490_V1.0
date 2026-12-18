@@ -456,8 +456,9 @@ public sealed class FarmerOfftakeContractService(
                     return "MSG120";
                 if (input.Quantity <= 0 || input.Quantity != milestone.DeliveryQuantity.Value - milestone.DeliveredQuantity)
                     return "OfftakeWholeRemainder";
-                if (input.ProposedDate < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))
-                    || input.ProposedDate < context.Contract.ValidFrom || input.ProposedDate > context.Contract.ValidUntil)
+                if (input.ProposedDate is not DateOnly proposedDate
+                    || proposedDate < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))
+                    || proposedDate < context.Contract.ValidFrom || proposedDate > context.Contract.ValidUntil)
                     return "OfftakeRescheduleDate";
                 return "MSG145";
             },

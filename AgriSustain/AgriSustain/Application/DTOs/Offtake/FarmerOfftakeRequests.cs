@@ -44,7 +44,8 @@ public sealed class ContractDelayRequest : ContractActionRequest
     public string? Kind { get; set; }
     public long MilestoneId { get; set; }
     public decimal Quantity { get; set; }
-    public DateOnly ProposedDate { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? ProposedDate { get; set; }
 }
 
 public sealed class ContractDiscrepancyResponseRequest : ContractActionRequest

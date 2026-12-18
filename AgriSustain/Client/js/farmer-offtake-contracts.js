@@ -413,12 +413,14 @@ document.addEventListener("DOMContentLoaded", async () => {
           } catch {
             /* Historical notes may be plain text. */
           }
+          const validDate = input?.ProposedDate && !String(input.ProposedDate).startsWith("0001-")
+            && input?.Kind !== "Shortage" ? ui.date(input.ProposedDate) : "";
           const description = [
             item.reason,
             input?.ProposedChanges,
             input?.SettlementProposal,
             input?.ProposedResolution,
-            input?.Quantity ? `${ui.number(input.Quantity)} · ${input.ProposedDate || ""}` : null,
+            input?.Quantity ? [ui.number(input.Quantity), validDate].filter(Boolean).join(" · ") : null,
           ]
             .filter(Boolean)
             .join(" · ");
