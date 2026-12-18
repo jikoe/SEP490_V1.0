@@ -114,13 +114,19 @@ public sealed class OrderAutoCompleteServiceTests
         Assert.Equal("Shipping", order.OrderStatus);
     }
 
-    [Fact(DisplayName = "UTC-AC05 Another farm has not dispatched yet: order is not completed")]
-    public async Task FarmNotDispatched_BlocksCompletion()
+    [Theory(DisplayName = "UTC-AC05 Another farm has not dispatched yet: the shipped farm part completes, the order stays open")]
+    [InlineData("ReadyToShip")]
+    [InlineData("Pending")]
+    public async Task FarmNotDispatched_OnlyShippedPartCompletes(string otherStatus)
     {
-        var order = Add(6, Farm(61, "Shipping", Now.AddDays(-4)), Farm(62, "ReadyToShip", null));
+        var order = Add(6, Farm(61, "Shipping", Now.AddDays(-4)), Farm(62, otherStatus, null));
 
-        Assert.Equal(0, await Service().CompleteDueOrdersAsync(default));
-        Assert.Equal("Shipping", order.OrderStatus);
+        Assert.Equal(1, await Service().CompleteDueOrdersAsync(default));
+        Assert.Equal("Completed", order.SellerOrders.First().Status);
+        Assert.Equal(otherStatus, order.SellerOrders.Last().Status);
+        Assert.Equal("Processing", order.OrderStatus);
+        Assert.Null(order.CompletedAt);
+        Assert.Equal("Một phần đơn hàng đã tự động hoàn tất", Assert.Single(_repository.Notifications).Title);
     }
 
     [Fact(DisplayName = "UTC-AC06 A refunded farm part is left as it is; the delivered part completes")]
@@ -160,7 +166,9 @@ public sealed class OrderAutoCompleteServiceTests
     {
         for (long id = 1; id <= 60; id++)
         {
-            Add(id, Farm(id * 10, "Shipping", Now.AddDays(-4)), Farm(id * 10 + 1, "Preparing", null));
+            var disputed = Farm(id * 10, "Shipping", Now.AddDays(-4));
+            disputed.DisputeTickets.Add(new DisputeTicket { TicketStatus = DisputeTicket.StatusOpen });
+            Add(id, disputed, Farm(id * 10 + 1, "Preparing", null));
         }
         var due = Add(61, Farm(611, "Shipping", Now.AddDays(-4)));
 

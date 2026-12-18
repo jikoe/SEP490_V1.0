@@ -275,7 +275,9 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             CancelRequestReason: so.CancelRequestReason,
             ConfirmDeadline: ConfirmDeadline(so),
             DispatchDeadline: rules?.DispatchDeadline(so) is { } dispatchBy ? Utc(dispatchBy) : null,
-            CancelResponseDeadline: rules?.CancelResponseDeadline(so) is { } answerBy ? Utc(answerBy) : null))
+            CancelResponseDeadline: rules?.CancelResponseDeadline(so) is { } answerBy ? Utc(answerBy) : null,
+            // UC-RC-04: each farm ships its own parcel, so receipt is confirmed per farm part.
+            CanConfirmReceived: AgriSustain.Application.Services.Orders.OrderTrackingService.CanConfirmReceipt(so)))
         .ToList();
 
     private static OrderItemDetailDto Item(OrderItem oi) => new(

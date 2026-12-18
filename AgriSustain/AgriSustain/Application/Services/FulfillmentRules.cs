@@ -294,5 +294,11 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
         {
             parent.OrderStatus = "Processing";
         }
+        else if (statuses.Any(x => x == "Pending")
+            && statuses.Any(x => x is "Delivered" or "Received" or "Completed"))
+        {
+            // One farm's parcel was received while another farm has not confirmed yet: the order is still in progress.
+            parent.OrderStatus = "Processing";
+        }
     }
 }
