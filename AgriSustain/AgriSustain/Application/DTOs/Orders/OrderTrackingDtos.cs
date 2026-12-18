@@ -41,7 +41,8 @@ public sealed record SellerOrderGroupDto(
     string? CancelRequestReason = null,
     DateTimeOffset? ConfirmDeadline = null,
     DateTimeOffset? DispatchDeadline = null,
-    DateTimeOffset? CancelResponseDeadline = null);
+    DateTimeOffset? CancelResponseDeadline = null,
+    bool CanConfirmReceived = false);
 
 public sealed record OrderItemDetailDto(
     long OrderItemId,

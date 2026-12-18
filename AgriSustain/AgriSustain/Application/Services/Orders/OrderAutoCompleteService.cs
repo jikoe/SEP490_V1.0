@@ -21,41 +21,44 @@ public sealed class OrderAutoCompleteService(IOrderAutoCompleteRepository reposi
     public int WaitingDays => Math.Max(1, configuration?.GetValue("Orders:AutoCompleteDaysAfterDelivery", 3) ?? 3);
 
     /// <summary>
-    /// The latest time a live farm parcel of the order counts as delivered: the later of its last dispatch and the
-    /// order's expected delivery date. Null while a receivable farm part has no dispatch time.
+    /// When a farm's parcel counts as delivered: the later of its last dispatch and the order's expected delivery
+    /// date. Null while the part has no dispatch time.
     /// </summary>
-    public static DateTime? DeliveredMoment(Order order)
+    public static DateTime? DeliveredMoment(Order order, SellerOrder seller)
     {
-        var parcels = order.SellerOrders
-            .Where(seller => seller.Status is "Shipping" or "InTransit" or "Delivered" or "Received")
-            .Select(seller => seller.Shipments.Max(shipment => shipment.ShippedAt))
-            .ToList();
-        if (parcels.Count == 0 || parcels.Any(shippedAt => shippedAt is null))
+        if (seller.Shipments.Max(shipment => shipment.ShippedAt) is not { } lastDispatch)
         {
             return null;
         }
 
-        DateTime lastDispatch = parcels.Max()!.Value;
         return order.ExpectedDeliveryDate is { } expected && expected > lastDispatch ? expected : lastDispatch;
     }
 
     /// <summary>
-    /// The order could be confirmed by the RetailCustomer now (same checks as Confirm Received, including no open
-    /// complaint or refusal at the door) and its waiting period after delivery has ended.
+    /// Farm parts of the order the RetailCustomer could confirm now (same checks as Confirm Received, including no
+    /// open complaint or refusal at the door on that part) whose waiting period after delivery has ended. Each farm
+    /// ships its own parcel, so a farm that has not dispatched yet does not hold back another farm's part.
     /// </summary>
-    public static bool IsDue(Order order, DateTime now, int waitingDays) =>
-        order.OrderType == "Retail"
-        && OrderTrackingService.CanConfirmReceipt(order)
-        && !OrderTrackingService.HasOpenComplaint(order)
-        && DeliveredMoment(order) is { } deliveredAt
-        && deliveredAt.AddDays(waitingDays) <= now;
+    public static IReadOnlyList<SellerOrder> DueParts(Order order, DateTime now, int waitingDays) =>
+        order.OrderType != "Retail"
+            ? []
+            : order.SellerOrders
+                .Where(seller => OrderTrackingService.CanConfirmReceipt(seller)
+                    && !OrderTrackingService.HasOpenComplaint(seller)
+                    && DeliveredMoment(order, seller) is { } deliveredAt
+                    && deliveredAt.AddDays(waitingDays) <= now)
+                .ToList();
+
+    /// <summary>The order has at least one farm part that is due (see <see cref="DueParts"/>).</summary>
+    public static bool IsDue(Order order, DateTime now, int waitingDays) => DueParts(order, now, waitingDays).Count > 0;
 
     /// <summary>
-    /// Completes up to 25 due orders in one transaction: delivered farm parts and the order become Completed with
-    /// the receipt time (so the 48-hour complaint window and the payout wait start now), a status-history row records
-    /// the system as the actor, and the RetailCustomer gets an in-system notice.
+    /// Completes the due farm parts of up to 25 orders in one transaction: those parts become Completed with the
+    /// receipt time (so the 48-hour complaint window and the payout wait start now), the order becomes Completed once
+    /// no part still waits for the RetailCustomer, a status-history row records the system as the actor, and the
+    /// RetailCustomer gets an in-system notice.
     /// </summary>
-    /// <returns>Number of orders completed.</returns>
+    /// <returns>Number of orders with at least one farm part completed.</returns>
     public async Task<int> CompleteDueOrdersAsync(CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken);
@@ -70,19 +73,26 @@ public sealed class OrderAutoCompleteService(IOrderAutoCompleteRepository reposi
             foreach (var order in page)
             {
                 afterOrderId = order.OrderId;
-                if (completed >= MaxPerRun || !IsDue(order, now, days))
+                IReadOnlyList<SellerOrder> due = completed >= MaxPerRun ? [] : DueParts(order, now, days);
+                if (due.Count == 0)
                 {
                     continue;
                 }
 
-                OrderTrackingService.ApplyReceipt(order, null, now, SystemReceiptReason);
+                OrderTrackingService.ApplyReceipt(order, due, null, now, SystemReceiptReason);
+                bool whole = order.OrderStatus == "Completed";
+                string farms = string.Join(", ", due.Select(seller => seller.SellerNameSnapshot ?? seller.SellerOrderCode));
                 repository.AddNotification(new Notification
                 {
                     UserId = order.BuyerUserId,
-                    Title = "Đơn hàng đã tự động hoàn tất",
-                    Content = $"Đơn hàng #{order.OrderCode} đã được giao từ {days} ngày trước nhưng bạn chưa xác nhận "
-                        + "đã nhận hàng, nên hệ thống đã chuyển đơn sang Hoàn thành. Nếu có vấn đề với sản phẩm, "
-                        + "bạn vẫn có thể gửi khiếu nại trong 48 giờ tới.",
+                    Title = whole ? "Đơn hàng đã tự động hoàn tất" : "Một phần đơn hàng đã tự động hoàn tất",
+                    Content = whole
+                        ? $"Đơn hàng #{order.OrderCode} đã được giao từ {days} ngày trước nhưng bạn chưa xác nhận "
+                            + "đã nhận hàng, nên hệ thống đã chuyển đơn sang Hoàn thành. Nếu có vấn đề với sản phẩm, "
+                            + "bạn vẫn có thể gửi khiếu nại trong 48 giờ tới."
+                        : $"Phần đơn của {farms} trong đơn hàng #{order.OrderCode} đã được giao từ {days} ngày trước "
+                            + "nhưng bạn chưa xác nhận đã nhận hàng, nên hệ thống đã chuyển phần này sang Hoàn thành. "
+                            + "Nếu có vấn đề với sản phẩm, bạn vẫn có thể gửi khiếu nại trong 48 giờ tới.",
                     NotificationType = "Order",
                     DeliveryChannel = "InApp",
                     DeliveryStatus = "Sent",
