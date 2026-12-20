@@ -1,4 +1,7 @@
 const FarmMessages = Object.freeze({
+  chooseOrchard: "Chọn vườn",
+  createOrchard: "+ Tạo vườn mới",
+  duplicateOrchard: "Tên vườn đã tồn tại. Vui lòng chọn lại vườn trong danh sách.",
   MSG89: "Đã tạo kế hoạch mùa vụ thành công.",
   MSG90: "Đã cập nhật mùa vụ thành công.",
   MSG91: "Đã hoàn thành và chốt sản lượng thực tế từ các lô thu hoạch.",

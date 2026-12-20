@@ -262,15 +262,38 @@ public sealed class FarmerCropSeasonService(
         long? seasonId,
         CancellationToken ct)
     {
+        var name = input.NewOrchardName?.Trim() ?? string.Empty;
+        if (input.CycleYear is not { } year)
+        {
+            FarmState.Require(
+                !input.FarmOrchardId.HasValue && string.IsNullOrEmpty(name),
+                FarmManagementMessages.OrchardSelection,
+                "cycleYear"
+            );
+            return null;
+        }
+
+        if (input.FarmOrchardId is not { } orchardId)
+        {
+            FarmState.Require(name.Length is > 0 and <= 150, FarmManagementMessages.OrchardName, "newOrchardName");
+            FarmState.Require(
+                !await repo.OrchardNameExistsAsync(farm.FarmerProfileId, name, ct),
+                FarmManagementMessages.DuplicateOrchard,
+                "newOrchardName"
+            );
+            return new FarmOrchard
+            {
+                FarmerProfileId = farm.FarmerProfileId,
+                ProductId = product.ProductId,
+                Name = name,
+            };
+        }
+
         FarmState.Require(
-            input.FarmOrchardId.HasValue == input.CycleYear.HasValue
-                && string.IsNullOrWhiteSpace(input.NewOrchardName),
+            string.IsNullOrEmpty(name),
             FarmManagementMessages.OrchardSelection,
             "farmOrchardId"
         );
-        if (input.FarmOrchardId is not { } orchardId || input.CycleYear is not { } year)
-            return null;
-
         var orchard = Owned(await repo.FindOrchardAsync(farm.FarmerProfileId, orchardId, ct));
         FarmState.Require(
             orchard.ProductId == product.ProductId,

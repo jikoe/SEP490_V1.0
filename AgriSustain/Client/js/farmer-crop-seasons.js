@@ -43,9 +43,11 @@ document.addEventListener("DOMContentLoaded", () => {
       ui.optionsData.orchards || [],
       "farmOrchardId",
       (orchard) => orchard.name,
-      "Chọn vườn",
+      ui.m.chooseOrchard,
     );
-    named(f, "orchard").value = selected ?? "";
+    const select = named(f, "orchard");
+    select.add(new Option(ui.m.createOrchard, "new"), 1);
+    select.value = selected ?? (ui.optionsData.orchards?.length ? "" : "new");
   }
 
   function sync() {
@@ -56,12 +58,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const perennial = ui.value(f, "kind") === "perennial";
     for (const [id, visible] of [
       ["orchard", perennial],
+      ["newOrchardName", perennial && ui.value(f, "orchard") === "new"],
       ["cycleYear", perennial],
     ]) {
       const input = named(f, id);
       input.closest(".field").hidden = !visible;
       input.disabled = !visible || !planned;
     }
+    const orchard = ui.value(f, "orchard");
+    named(f, "product").disabled = !planned || (perennial && !!orchard && orchard !== "new");
     f.querySelector('label[for="plant"]').textContent = perennial
       ? "Ngày bắt đầu chăm sóc *"
       : "Ngày trồng *";
@@ -236,8 +241,9 @@ document.addEventListener("DOMContentLoaded", () => {
     },
   };
   $("#newSeason").onclick = () => open(null);
-  named(f, "kind").onchange = sync;
-  named(f, "orchard").onchange = () => {
+  named(f, "kind").onchange = named(f, "orchard").onchange = () => {
+    ui.clearError(named(f, "newOrchardName"));
+    if (ui.value(f, "kind") !== "perennial") return sync();
     const orchard = (ui.optionsData.orchards || []).find(
       (item) => String(item.farmOrchardId) === ui.value(f, "orchard"),
     );
@@ -258,8 +264,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (current && current.status !== "Planned") return ui.notice(ui.m.MSG131, true);
     const perennial = ui.value(f, "kind") === "perennial";
     const orchard = perennial ? ui.value(f, "orchard") : "";
+    const newOrchardName = orchard === "new" ? ui.value(f, "newOrchardName") : null;
+    if (newOrchardName && ui.optionsData.orchards?.some(
+      (x) => x.name.trim().toLowerCase() === newOrchardName.toLowerCase(),
+    )) return ui.fieldProblem(f, "newOrchardName", ui.m.duplicateOrchard);
     const body = {
-      farmOrchardId: orchard ? Number(orchard) : null,
+      farmOrchardId: orchard && orchard !== "new" ? Number(orchard) : null,
+      newOrchardName,
       cycleYear: perennial ? Number(ui.value(f, "cycleYear")) : null,
       seasonName: ui.value(f, "name"),
       productId: Number(ui.value(f, "product")),
@@ -277,6 +288,16 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const saved = await ui.command(current ? "/" + current.cropSeasonId : "", body, f, "plan");
       if (saved) {
+        if (newOrchardName && saved.farmOrchardId) {
+          const orchards = (ui.optionsData.orchards ??= []);
+          if (!orchards.some((x) => x.farmOrchardId === saved.farmOrchardId)) {
+            orchards.push({
+              farmOrchardId: saved.farmOrchardId,
+              productId: saved.productId,
+              name: saved.orchardName || newOrchardName,
+            });
+          }
+        }
         open(saved);
         await load(true);
         if (isNew) ui.go("list");

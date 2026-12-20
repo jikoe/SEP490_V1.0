@@ -282,30 +282,10 @@ public sealed class FarmerHarvestBatchService(
                 Match(input.Version, before.Version);
                 rules.ValidateQrEligibility(b);
                 bool created = b.TraceabilityQrcode is null;
+                var target = TraceabilityUrl(b.BatchCode);
                 if (created)
                 {
                     string identity = "AGRI-" + Guid.NewGuid().ToString("N");
-                    // The public lookup page is owned by another feature; use its configured URL when available.
-                    string? template = config["FarmerManagement:TraceabilityUrlTemplate"];
-                    string baseUrl =
-                        config["EmailSettings:FrontendBaseUrl"] ?? "http://localhost:5173";
-                    string target = string.IsNullOrWhiteSpace(template)
-                        ? baseUrl.TrimEnd('/')
-                            + "/Guest/trace.html?code="
-                            + Uri.EscapeDataString(identity)
-                        : template.Replace(
-                            "{code}",
-                            Uri.EscapeDataString(identity),
-                            StringComparison.Ordinal
-                        );
-                    FarmState.Require(
-                        target.Length <= 500
-                            && (
-                                Uri.TryCreate(target, UriKind.Absolute, out var uri)
-                                && uri.Scheme is "http" or "https"
-                            ),
-                        FarmManagementMessages.MSG123
-                    );
                     b.TraceabilityQrcode = TraceabilityQrcode.IssueForBatchOnce(
                         b,
                         identity,
@@ -326,6 +306,7 @@ public sealed class FarmerHarvestBatchService(
 
                 return labels.RenderLabel(
                     b,
+                    target,
                     created ? FarmManagementMessages.MSG137 : FarmManagementMessages.MSG99
                 );
             },
@@ -344,10 +325,28 @@ public sealed class FarmerHarvestBatchService(
                 var b = Owned(await repo.LoadOwnedContextAsync(actor, id, ct));
                 rules.ValidateQrEligibility(b);
                 FarmState.Require(b.TraceabilityQrcode is not null, FarmManagementMessages.MSG136);
-                return labels.RenderLabel(b, FarmManagementMessages.MSG99);
+                return labels.RenderLabel(b, TraceabilityUrl(b.BatchCode), FarmManagementMessages.MSG99);
             },
             ct
         );
+
+    // Build labels from the public batch code, including QR records saved with legacy URLs.
+    private string TraceabilityUrl(string batchCode)
+    {
+        var template = config["FarmerManagement:TraceabilityUrlTemplate"];
+        if (string.IsNullOrWhiteSpace(template))
+            template = "https://agrisustain.eastasia.cloudapp.azure.com/Guest/trace.html?code={code}";
+
+        var target = template.Replace("{code}", Uri.EscapeDataString(batchCode), StringComparison.Ordinal);
+        FarmState.Require(
+            template.Contains("{code}", StringComparison.Ordinal)
+                && target.Length <= 500
+                && Uri.TryCreate(target, UriKind.Absolute, out var uri)
+                && uri.Scheme is "http" or "https",
+            FarmManagementMessages.MSG123
+        );
+        return target;
+    }
 
     private async Task<BatchResponse> Map(HarvestBatch batch, CancellationToken ct)
     {
@@ -406,7 +405,7 @@ public sealed class FarmerHarvestBatchService(
             batch.QualityNotes,
             batch.CropSeason.CultivationLogs.Count,
             batch.TraceabilityQrcode?.QrcontentString,
-            batch.TraceabilityQrcode?.TargetUrl,
+            batch.TraceabilityQrcode is null ? null : TraceabilityUrl(batch.BatchCode),
             rules.IsEligible(batch) && batch.CropSeason.CultivationLogs.Count > 0,
             await repo.CommitmentsAsync(batch.CropSeasonId, batch.HarvestBatchId, ct),
             FarmState.History(history),

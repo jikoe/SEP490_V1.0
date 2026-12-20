@@ -119,7 +119,9 @@ public static class FarmManagementMessages
 
     public const string CycleStart = "Ngày bắt đầu chăm sóc phải thuộc năm theo dõi.";
 
-    public const string OrchardSelection = "Vui lòng chọn vườn có sẵn của nông trại cho cây lâu năm.";
+    public const string OrchardSelection = "Vui lòng chọn vườn có sẵn hoặc tạo vườn mới và chọn năm theo dõi.";
+
+    public const string OrchardName = "Vui lòng nhập tên vườn từ 1 đến 150 ký tự.";
 
     public const string OrchardProduct = "Sản phẩm phải khớp với vườn đã chọn.";
 
