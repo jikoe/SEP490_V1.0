@@ -332,12 +332,16 @@ public sealed record GoshipTrackedShipment(
     [property: JsonPropertyName("carrier_code")] string? CarrierCode,
     [property: JsonPropertyName("status_code")] int StatusCode,
     [property: JsonPropertyName("status_text")] string? StatusText,
-    [property: JsonPropertyName("history")] IReadOnlyList<GoshipShipmentEvent>? History);
+    [property: JsonPropertyName("history")] IReadOnlyList<GoshipShipmentEvent>? History,
+    [property: JsonPropertyName("carrier_name")] string? CarrierName = null,
+    [property: JsonPropertyName("tracking_url")] string? TrackingUrl = null);
 
 /// <summary>One status change; updated_time is a UNIX time in seconds.</summary>
 public sealed record GoshipShipmentEvent(
     [property: JsonPropertyName("status")] int Status,
-    [property: JsonPropertyName("updated_time")] long? UpdatedTime);
+    [property: JsonPropertyName("updated_time")] long? UpdatedTime,
+    [property: JsonPropertyName("status_text")] string? StatusText = null,
+    [property: JsonPropertyName("status_desc")] string? Description = null);
 
 public sealed record GoshipRate(
     [property: JsonPropertyName("id")] string? Id,

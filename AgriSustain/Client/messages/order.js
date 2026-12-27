@@ -24,7 +24,7 @@ const OrderMessages = {
   actionFailed: "Thao tác không thành công.",
   readyFailed: "Lỗi khi đánh dấu sẵn sàng giao.",
   shippingSuccess: "Đã bắt đầu giao hàng.",
-  shippingBooked: (tracking) => `Đã tạo vận đơn Goship, mã vận đơn ${tracking}. Đơn đang chờ đơn vị vận chuyển lấy hàng.`,
+  shippingBooked: (tracking) => `Đã tạo vận đơn Goship, mã vận đơn ${tracking}. Xem mục Hành trình vận chuyển để biết hãng đã nhận đơn chưa.`,
   shippingFailed: "Bắt đầu giao hàng thất bại.",
   shippingApiFailed: "Lỗi khi gọi API giao hàng.",
   rejectReasonRequired:

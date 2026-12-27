@@ -1,3 +1,5 @@
+using AgriSustain.Application.DTOs.Orders;
+
 namespace AgriSustain.Application.Interfaces;
 
 /// <summary>Reads the delivery status of a waybill from the shipping carrier (Goship GET /shipments/search).</summary>
@@ -11,6 +13,9 @@ public interface ICarrierTrackingService
     /// reached. Neither is a cancellation: the order is left as it is.
     /// </summary>
     Task<CarrierTracking?> GetAsync(string trackingNumber, CancellationToken cancellationToken);
+
+    /// <summary>All milestones of the waybill for display, or null when the carrier could not be reached.</summary>
+    Task<ShipmentJourneyDto?> GetJourneyAsync(string trackingNumber, CancellationToken cancellationToken);
 }
 
 /// <summary>What the carrier status means for the order.</summary>

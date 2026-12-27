@@ -340,6 +340,13 @@ function populateDetailView(o) {
   document.getElementById("dt-shipping-address").textContent = o.shippingAddress || "---";
   document.getElementById("dt-order-notes").textContent = o.notes || "Không có ghi chú";
   document.getElementById("dt-tracking-number").textContent = trackingNumberOf(o) || "—";
+  const journey = document.getElementById("dt-journey");
+  if (trackingNumberOf(o)) {
+    ShipmentJourney.load(journey, o.sellerOrderId || o.id);
+  } else {
+    journey.dataset.sellerOrderId = "";
+    journey.innerHTML = "";
+  }
 
   // Items
   const itemsContainer = document.getElementById("dt-items-list");

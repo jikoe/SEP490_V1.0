@@ -55,6 +55,7 @@ public static class UseCaseRegistration
         // UC-FAR-06: the farm's "start shipping" creates a real Goship waybill (POST /shipments).
         services.AddScoped<IShipmentBookingService, GoshipShipmentBookingService>();
         services.AddScoped<ICarrierTrackingService, GoshipTrackingService>();
+        services.AddScoped<AgriSustain.Application.Services.Orders.ShipmentJourneyService>();
         services.AddOptions<CheckoutPolicy>().Bind(configuration.GetSection("Checkout"))
             .Validate(policy => policy.QuoteMinutes is >= 1 and <= 60
                 && policy.ReservationMinutes is >= 1 and <= 120

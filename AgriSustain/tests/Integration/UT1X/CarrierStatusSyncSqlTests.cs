@@ -1,3 +1,4 @@
+using AgriSustain.Application.DTOs.Orders;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services.Orders;
 using AgriSustain.Infrastructure.BackgroundWorkers;
@@ -115,8 +116,42 @@ public sealed class CarrierStatusSyncSqlTests
         }
     }
 
+    [CommerceSqlFact(DisplayName = "Journey: the buyer and the farm see it, another user gets 404, no answer is Unavailable")]
+    public async Task Journey_IsLimitedToBothParties()
+    {
+        await using var f = await CommerceDatabase.Create();
+        foreach (var operation in new[] { "confirm", "ready", "dispatch" })
+        {
+            using var response = await f.Farmer().PostAsJsonAsync(
+                $"api/farmer/orders/{f.SellerId}/{operation}", await f.Action());
+            response.EnsureSuccessStatusCode();
+        }
+
+        await using var db = f.Open();
+        var seller = await db.SellerOrders.Include(x => x.Order).Include(x => x.FarmerProfile)
+            .Include(x => x.Shipments).SingleAsync(x => x.SellerOrderId == f.SellerId);
+        long other = await db.Users.Where(x => x.UserId != seller.Order.BuyerUserId
+            && x.UserId != seller.FarmerProfile.UserId).Select(x => x.UserId).FirstAsync();
+        await using var scope = f.Host.Services.CreateAsyncScope();
+        var service = new ShipmentJourneyService(
+            scope.ServiceProvider.GetRequiredService<IOrderRepository>(), new FakeTracking());
+
+        foreach (long party in new[] { seller.Order.BuyerUserId, seller.FarmerProfile.UserId })
+        {
+            var result = await service.GetAsync(party, f.SellerId, default);
+            var journey = Assert.Single(result.Data!);
+            Assert.Equal((Assert.Single(seller.Shipments).TrackingNumber, "Unavailable"),
+                (journey.TrackingNumber, journey.Availability));
+        }
+
+        Assert.Equal("ORDER_NOT_FOUND", (await service.GetAsync(other, f.SellerId, default)).Error!.Code);
+    }
+
     private sealed class FakeTracking : ICarrierTrackingService
     {
+        public Task<ShipmentJourneyDto?> GetJourneyAsync(string trackingNumber, CancellationToken cancellationToken) =>
+            Task.FromResult<ShipmentJourneyDto?>(null);
+
         public CarrierTracking? Next { get; set; }
 
         public int Calls { get; private set; }

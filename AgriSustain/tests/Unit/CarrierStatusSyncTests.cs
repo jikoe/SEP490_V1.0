@@ -45,6 +45,45 @@ public sealed class CarrierStatusSyncTests
         }
     }
 
+    [Fact(DisplayName = "Journey: a saved waybill is marked as not sent, with NULL codes hidden")]
+    public async Task Journey_SavedOnly_IsNotSent()
+    {
+        var journey = await Tracking(HttpStatusCode.OK, $$"""
+            {"code":200,"data":[{"id":"{{Code}}","carrier_code":"NULL","carrier_name":"J&T Express2","status_code":900,
+            "status_text":"Đơn mới","tracking_url":"https://donhang.ghn.vn/?order_code=NULL","history":[{"status":900,"status_text":"Đơn mới",
+            "status_desc":"Đơn đã lưu chưa được gửi đi","updated_time":1793000000}]}]}
+            """).GetJourneyAsync(Code, default);
+
+        Assert.True(journey!.NotSentToCarrier);
+        Assert.Equal(("Ready", null, null, "J&T Express2"),
+            (journey.Availability, journey.CarrierCode, journey.TrackingUrl, journey.CarrierName));
+        Assert.Equal("Đơn đã lưu chưa được gửi đi", Assert.Single(journey.Events).Description);
+    }
+
+    [Theory(DisplayName = "Journey: milestones oldest first, carrier code and only a web link")]
+    [InlineData("https://jtexpress.vn/track?c=1", "https://jtexpress.vn/track?c=1")]
+    [InlineData("javascript:alert(1)", null)]
+    public async Task Journey_Accepted(string url, string? expected)
+    {
+        var journey = await Tracking(HttpStatusCode.OK, $$"""
+            {"code":200,"data":[{"id":"{{Code}}","carrier_code":"JT123","status_code":904,"tracking_url":"{{url}}",
+            "history":[{"status":904,"status_text":"Giao hàng","updated_time":1793000200},
+            {"status":901,"status_text":"Chờ lấy hàng","updated_time":1793000100}]}]}
+            """).GetJourneyAsync(Code, default);
+
+        Assert.False(journey!.NotSentToCarrier);
+        Assert.Equal(("JT123", expected), (journey.CarrierCode, journey.TrackingUrl));
+        Assert.Equal(["Chờ lấy hàng", "Giao hàng"], journey.Events.Select(item => item.Status));
+    }
+
+    [Fact(DisplayName = "Journey: a deleted waybill is NotFound, no answer is null")]
+    public async Task Journey_MissingOrNoAnswer()
+    {
+        Assert.Equal("NotFound", (await Tracking(HttpStatusCode.OK, """{"code":200,"data":[]}""")
+            .GetJourneyAsync(Code, default))!.Availability);
+        Assert.Null(await Tracking(HttpStatusCode.BadGateway, "").GetJourneyAsync(Code, default));
+    }
+
     [Theory(DisplayName = "A refused or failed call is unknown, not a missing waybill")]
     [InlineData(HttpStatusCode.Unauthorized, """{"code":401}""")]
     [InlineData(HttpStatusCode.BadGateway, "<html>")]

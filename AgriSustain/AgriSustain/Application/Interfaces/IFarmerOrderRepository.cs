@@ -98,6 +98,10 @@ public interface IFarmerOrderRepository
         CancellationToken ct
     ) => throw new NotSupportedException("Waybill lookup is not implemented.");
 
+    /// <summary>Waybills of the seller order when the user is its buyer or its farm; null otherwise.</summary>
+    Task<IReadOnlyList<string>?> WaybillsForPartyAsync(long userId, long sellerOrderId, CancellationToken ct) =>
+        throw new NotSupportedException("Waybill lookup is not implemented.");
+
     /// <summary>Loads a seller order with the same context as a farm action, for a system job (no owner check).</summary>
     Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         throw new NotSupportedException("System order loading is not implemented.");

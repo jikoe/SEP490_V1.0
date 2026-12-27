@@ -232,6 +232,17 @@ public sealed class OrderRepository(
             .ToListAsync(ct);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<string>?> WaybillsForPartyAsync(long userId, long sellerOrderId, CancellationToken ct) =>
+        await context
+            .SellerOrders.Where(x =>
+                x.SellerOrderId == sellerOrderId
+                && (x.Order.BuyerUserId == userId || x.FarmerProfile.UserId == userId)
+            )
+            .Select(x => x.Shipments.Where(s => s.TrackingNumber != null)
+                .OrderBy(s => s.ShipmentId).Select(s => s.TrackingNumber!).ToList())
+            .FirstOrDefaultAsync(ct);
+
+    /// <inheritdoc />
     public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         Details().SingleOrDefaultAsync(x => x.SellerOrderId == id, ct);
 

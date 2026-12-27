@@ -86,6 +86,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/shipment-journey.js"></script>
   <script>
     /*
      * UC-RC-04 Track Retail Order (SCR-12 Order History, SCR-16 Order Detail).
@@ -270,6 +271,8 @@
         return;
       }
       renderDetail(res.data);
+      document.querySelectorAll('#order-detail-content [data-journey]')
+        .forEach((box) => ShipmentJourney.load(box, box.dataset.journey));
       document.getElementById('order-detail-modal').showModal();
     }
 
@@ -313,6 +316,7 @@
                 </tr>`).join('')}</tbody>
             </table>
           </div>
+          ${d.trackingNumber ? `<div data-journey="${Number(so.sellerOrderId)}"></div>` : ''}
         </div>`).join('');
 
       const timeline = (d.timeline || []).length ? `
