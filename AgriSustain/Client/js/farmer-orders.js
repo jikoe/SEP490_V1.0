@@ -339,6 +339,7 @@ function populateDetailView(o) {
   document.getElementById("dt-recipient-phone").textContent = o.recipientPhone || "—";
   document.getElementById("dt-shipping-address").textContent = o.shippingAddress || "---";
   document.getElementById("dt-order-notes").textContent = o.notes || "Không có ghi chú";
+  document.getElementById("dt-tracking-number").textContent = trackingNumberOf(o) || "—";
 
   // Items
   const itemsContainer = document.getElementById("dt-items-list");
@@ -596,6 +597,15 @@ async function readyCurrentOrder() {
   }
 }
 
+/** Carrier tracking number of the latest shipment (set when Goship created the waybill). */
+function trackingNumberOf(order) {
+  const shipments = (order && order.shipments) || [];
+  for (let i = shipments.length - 1; i >= 0; i--) {
+    if (shipments[i].trackingNumber) return shipments[i].trackingNumber;
+  }
+  return null;
+}
+
 async function dispatchCurrentOrder() {
   if (!selectedOrder || actionBusy) return;
   if (!confirm(Messages.order.startShipping)) return;
@@ -613,7 +623,11 @@ async function dispatchCurrentOrder() {
         (o.sellerOrderId || o.id) === (res.data.sellerOrderId || res.data.id) ? res.data : o,
       );
       populateDetailView(selectedOrder);
-      showActionFeedback(Messages.order.shippingSuccess, selectedOrder);
+      const tracking = trackingNumberOf(selectedOrder);
+      showActionFeedback(
+        tracking ? Messages.order.shippingBooked(tracking) : Messages.order.shippingSuccess,
+        selectedOrder,
+      );
     } else {
       setFeedback(res.error || Messages.order.shippingFailed, true);
     }

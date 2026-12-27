@@ -450,6 +450,7 @@
                     <span>Phí vận chuyển logistics (Goship):</span>
                     <strong><span id="summary-shipping">0</span> ₫</strong>
                   </div>
+                  <div id="ws-shipping-error" role="alert" style="display:none; margin-top:6px; padding:7px 10px; border-radius:7px; background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; font-size:12px; font-weight:600;"></div>
 
                   <div class="summary-line" id="summary-voucher-row" style="color: #059669;">
                     <span>Giảm giá Voucher:</span>
@@ -1340,7 +1341,12 @@
       document.getElementById('summary-discount-pct').textContent = discPct > 0 ? `-${discPct}% (${calc.activeTierName || 'Bậc giá'})` : '0%';
       document.getElementById('summary-subtotal').textContent = Number(subtotal).toLocaleString('vi-VN');
       document.getElementById('summary-savings').textContent = Number(savings).toLocaleString('vi-VN');
-      document.getElementById('summary-shipping').textContent = Number(shipping).toLocaleString('vi-VN');
+      document.getElementById('summary-shipping').textContent = calc.shippingError ? '—' : Number(shipping).toLocaleString('vi-VN');
+      const shipErrEl = document.getElementById('ws-shipping-error');
+      if (shipErrEl) {
+        shipErrEl.textContent = calc.shippingError || '';
+        shipErrEl.style.display = calc.shippingError ? 'block' : 'none';
+      }
 
       const voucherDiscEl = document.getElementById('summary-voucher-discount');
       if (voucherDiscEl) {

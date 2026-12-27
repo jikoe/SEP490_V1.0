@@ -17,13 +17,33 @@ public static class OrderFeedbackValidator
     public static bool IsValid(ReviewSubmission request) =>
         request.Rating is >= 1 and <= 5 && IsTextValid(request.Comment, 1000);
 
+    /// <summary>
+    /// Return policy reasons a RetailCustomer may give for delivered fresh produce: not as described, damaged or
+    /// bruised, missing items, wrong item, expired or spoiled, other; plus refusal at the door (GBR-24).
+    /// </summary>
+    public static readonly IReadOnlySet<string> ComplaintReasons = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "NotAsDescribed", "Damaged", "MissingItems", "WrongItem", "Expired", "Other",
+        OrderFeedbackRules.RefusedAtDeliveryReason
+    };
+
     public static bool IsValid(ComplaintSubmission request) =>
         request.OrderItemIds is { Count: > 0 }
         && request.OrderItemIds.All(id => id > 0)
         && request.OrderItemIds.Distinct().Count() == request.OrderItemIds.Count
-        && request.Reason is "NotAsDescribed" or "Damaged" or "MissingItems" or "Other"
-            or OrderFeedbackRules.RefusedAtDeliveryReason
+        && request.Reason is not null && ComplaintReasons.Contains(request.Reason)
+        && AreQuantitiesValid(request)
         && IsTextValid(request.Description, 500);
+
+    /// <summary>
+    /// Requested refund quantities are optional (missing = the whole delivered quantity of each line); when sent,
+    /// there is one positive quantity with at most 3 decimals per selected line, in the same order.
+    /// The upper bound (delivered quantity) is checked against the order.
+    /// </summary>
+    public static bool AreQuantitiesValid(ComplaintSubmission request) =>
+        request.Quantities is not { Count: > 0 } quantities
+        || quantities.Count == request.OrderItemIds.Count
+            && quantities.All(quantity => quantity > 0 && decimal.Round(quantity, 3) == quantity);
 
     public static bool AreFilesValid(IReadOnlyList<FeedbackFile> files) =>
         files.Count is >= 2 and <= MaximumAttachments

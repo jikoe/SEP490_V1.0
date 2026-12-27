@@ -16,7 +16,8 @@ public sealed class OrderAutoCompleteRepository(AgriSustainContext context) : IO
         await context.Orders
             .Where(o => o.OrderType == "Retail" && o.OrderId > afterOrderId
                 && s_outForDelivery.Contains(o.OrderStatus)
-                && (o.ExpectedDeliveryDate == null || o.ExpectedDeliveryDate <= shippedBefore)
+                && (o.ExpectedDeliveryDate == null || o.ExpectedDeliveryDate <= shippedBefore
+                    || o.SellerOrders.Any(so => so.Shipments.Any(s => s.DeliveredAt <= shippedBefore)))
                 && o.SellerOrders.Any(so => so.Shipments.Any(s => s.ShippedAt != null && s.ShippedAt <= shippedBefore)))
             .OrderBy(o => o.OrderId)
             .Take(limit)

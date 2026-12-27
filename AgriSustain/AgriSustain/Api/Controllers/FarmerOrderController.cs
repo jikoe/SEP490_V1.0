@@ -9,7 +9,7 @@ namespace AgriSustain.Api.Controllers;
 /// <summary>
 /// «boundary» FarmerOrderController
 /// UC-FAR-06: Process Order API Boundary
-/// Provides endpoints for listing, viewing, confirming, marking ready, simulated shipping,
+/// Provides endpoints for listing, viewing, confirming, marking ready, shipping with a Goship waybill,
 /// rejecting (with a pending Finance refund request and customer email), and generating packing slips.
 /// </summary>
 [Authorize(Roles = "Farmer")]

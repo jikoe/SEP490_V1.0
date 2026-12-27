@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.B2B;
 using AgriSustain.Application.DTOs.Checkout;
@@ -188,7 +189,7 @@ public class WholesaleOrderService(
 
         const decimal vatRate = 0m;
         var vatAmount = Math.Round(subtotal * vatRate, 0);
-        var logisticsFee = await ResolveLogisticsFeeAsync(
+        var logistics = await ResolveLogisticsFeeAsync(
             product: product,
             quantity: request.Quantity,
             subtotal: subtotal,
@@ -198,6 +199,7 @@ public class WholesaleOrderService(
             deliveryAddress: request.DeliveryAddress,
             deliveryMethod: request.DeliveryMethod,
             cancellationToken: cancellationToken);
+        var logisticsFee = logistics.Fee ?? 0m;
 
         var (_, voucherDiscount, appliedVoucherCode, voucherWarning) = await EvaluateVoucherAsync(
             voucherCode: request.VoucherCode,
@@ -225,7 +227,8 @@ public class WholesaleOrderService(
             ErrorMessage: errorMessage,
             VoucherDiscount: voucherDiscount,
             AppliedVoucherCode: appliedVoucherCode,
-            VoucherWarning: voucherWarning);
+            VoucherWarning: voucherWarning,
+            ShippingError: logistics.Error);
 
         return Result<WholesalePriceCalculationResponse>.Ok(response);
     }
@@ -321,7 +324,7 @@ public class WholesaleOrderService(
         // Pricing calculations (Step 8 & 9)
         var (_, _, unitPrice) = DetermineTier(request.Quantity, moq, wholesaleBasePrice);
         var subtotal = Math.Round(request.Quantity * unitPrice, 0);
-        var logisticsFee = await ResolveLogisticsFeeAsync(
+        var logistics = await ResolveLogisticsFeeAsync(
             product: product,
             quantity: request.Quantity,
             subtotal: subtotal,
@@ -331,6 +334,19 @@ public class WholesaleOrderService(
             deliveryAddress: warehouseAddress,
             deliveryMethod: "Standard",
             cancellationToken: cancellationToken);
+        if (logistics.Fee is not { } logisticsFee)
+        {
+            return Result<WholesaleOrderConfirmationDto>.Fail(logistics.Error!, 409);
+        }
+        // Goship refuses a waybill without the ward, so a paid order must already have it.
+        var wardCode = await ResolveGoshipWardCodeAsync(
+            buyerUserId, logistics.DistrictCode!, request.WardCode, warehouseAddress, cancellationToken);
+        if (wardCode is null)
+        {
+            return Result<WholesaleOrderConfirmationDto>.Fail(
+                "Chưa xác định được phường/xã nhận hàng theo danh mục Goship. Vui lòng ghi rõ phường/xã, quận/huyện, tỉnh/thành trong địa chỉ giao hàng.",
+                400);
+        }
         const decimal vatRate = 0m;
         var vatAmount = Math.Round(subtotal * vatRate, 0);
 
@@ -361,11 +377,12 @@ public class WholesaleOrderService(
             ShippingAddress = warehouseAddress.Trim(),
             RecipientNameSnapshot = request.RecipientName.Trim(),
             RecipientPhoneSnapshot = request.RecipientPhone.Trim(),
-            ProvinceCodeSnapshot = request.ProvinceCode,
+            // The codes the fee was quoted with; the Goship waybill needs them at dispatch.
+            ProvinceCodeSnapshot = logistics.ProvinceCode,
             ProvinceNameSnapshot = request.ProvinceName,
-            DistrictCodeSnapshot = request.DistrictCode,
+            DistrictCodeSnapshot = logistics.DistrictCode,
             DistrictNameSnapshot = request.DistrictName,
-            WardCodeSnapshot = request.WardCode,
+            WardCodeSnapshot = wardCode,
             WardNameSnapshot = request.WardName,
             AddressDetailSnapshot = warehouseAddress.Trim(),
             TotalAmount = subtotal,
@@ -838,7 +855,14 @@ public class WholesaleOrderService(
         ];
     }
 
-    private async Task<decimal> ResolveLogisticsFeeAsync(
+    /// <summary>Goship fee and the recipient codes it was quoted for, or the reason there is no fee.</summary>
+    private sealed record LogisticsQuote(decimal? Fee, string? ProvinceCode, string? DistrictCode, string? Error);
+
+    /// <summary>
+    /// Delivery fee from Goship POST /rates for the farm's own pickup address. There is no estimated fee: when Goship
+    /// cannot quote the route the buyer sees why and the order is not created.
+    /// </summary>
+    private async Task<LogisticsQuote> ResolveLogisticsFeeAsync(
         Product product,
         decimal quantity,
         decimal subtotal,
@@ -849,161 +873,174 @@ public class WholesaleOrderService(
         string? deliveryMethod,
         CancellationToken cancellationToken)
     {
-        if (_shippingRateProvider == null || quantity <= 0)
+        if (quantity <= 0)
         {
-            return CalculateLogisticsFee(quantity);
+            return new(null, null, null, "Vui lòng nhập số lượng để tính phí giao hàng.");
+        }
+        if (_shippingRateProvider is null)
+        {
+            return new(null, null, null, "Chưa cấu hình kết nối Goship nên chưa tính được phí giao hàng.");
         }
 
-        try
+        var codes = await ResolveGoshipRecipientCodesAsync(
+            buyerUserId, provinceCode, districtCode, deliveryAddress, cancellationToken);
+        if (codes is not { } to)
         {
-            var (recipientProvCode, recipientDistCode) = await ResolveGoshipRecipientCodesAsync(
-                buyerUserId, provinceCode, districtCode, deliveryAddress, cancellationToken);
-
-            var pickup = product.FarmerProfile is { HasPickupAddress: true }
-                ? new ShippingPickup(product.FarmerProfile.PickupProvinceCode!, product.FarmerProfile.PickupDistrictCode!)
-                : (_shippingRateProvider.HasPickupAddress(product.FarmerProfileId, null)
-                    ? null
-                    : new ShippingPickup("100000", "100100"));
-
-            var (normalizedUnit, normalizedQty) = NormalizeShippingUnit(product.Unit, quantity);
-            var lines = new List<ShippingPackageLine> { new(normalizedUnit, normalizedQty) };
-            var method = string.IsNullOrWhiteSpace(deliveryMethod) ? "Standard" : deliveryMethod.Trim();
-
-            var recipient = new CheckoutAddress(
-                RecipientName: "Wholesale Buyer",
-                Phone: "0900000000",
-                ProvinceCode: recipientProvCode,
-                Province: string.Empty,
-                DistrictCode: recipientDistCode,
-                District: string.Empty,
-                WardCode: string.Empty,
-                Ward: string.Empty,
-                Detail: deliveryAddress ?? string.Empty);
-
-            var rateResult = await _shippingRateProvider.GetRateAsync(
-                new ShippingRateRequest(
-                    FarmerProfileId: product.FarmerProfileId,
-                    Recipient: recipient,
-                    Lines: lines,
-                    DeclaredValue: Math.Max(subtotal, 1000m),
-                    DeliveryMethod: method,
-                    Pickup: pickup),
-                cancellationToken);
-
-            // Goship SANDBOX only prices parcels sent from Ha Noi (100000/100100) or TP.HCM (700000/700100).
-            // When a farm's DB profile has a provincial pickup code (e.g. An Giang 880000, Lam Dong 670000),
-            // Goship Sandbox returns 0 rates (IsSupported = false). Retry with the configured sandbox pickup.
-            if (rateResult is not { IsSupported: true, Fee: >= 0 })
-            {
-                var sandboxPickup = new ShippingPickup("100000", "100100");
-                rateResult = await _shippingRateProvider.GetRateAsync(
-                    new ShippingRateRequest(
-                        FarmerProfileId: product.FarmerProfileId,
-                        Recipient: recipient,
-                        Lines: lines,
-                        DeclaredValue: Math.Max(subtotal, 1000m),
-                        DeliveryMethod: method,
-                        Pickup: sandboxPickup),
-                    cancellationToken);
-            }
-
-            if (rateResult is { IsSupported: true, Fee: >= 0 })
-            {
-                return Math.Round(rateResult.Fee.Value, 0);
-            }
-        }
-        catch
-        {
-            // Fallback to tier formula if external Goship call fails
+            return new(null, null, null,
+                "Chưa xác định được tỉnh/thành và quận/huyện nhận hàng theo danh mục Goship. Vui lòng ghi rõ quận/huyện, tỉnh/thành trong địa chỉ hoặc chọn địa chỉ đã lưu.");
         }
 
-        return CalculateLogisticsFee(quantity);
+        var pickup = product.FarmerProfile is { HasPickupAddress: true }
+            ? new ShippingPickup(product.FarmerProfile.PickupProvinceCode!, product.FarmerProfile.PickupDistrictCode!)
+            : null;
+        if (!_shippingRateProvider.HasPickupAddress(product.FarmerProfileId, pickup))
+        {
+            return new(null, to.ProvinceCode, to.DistrictCode,
+                "Nông trại chưa cài đặt địa chỉ lấy hàng nên chưa tính được phí giao hàng.");
+        }
+
+        var (normalizedUnit, normalizedQty) = NormalizeShippingUnit(product.Unit, quantity);
+        var rate = await _shippingRateProvider.GetRateAsync(
+            new ShippingRateRequest(
+                FarmerProfileId: product.FarmerProfileId,
+                Recipient: new CheckoutAddress(
+                    RecipientName: "Wholesale Buyer",
+                    Phone: "0900000000",
+                    ProvinceCode: to.ProvinceCode,
+                    Province: string.Empty,
+                    DistrictCode: to.DistrictCode,
+                    District: string.Empty,
+                    WardCode: string.Empty,
+                    Ward: string.Empty,
+                    Detail: deliveryAddress ?? string.Empty),
+                Lines: [new(normalizedUnit, normalizedQty)],
+                DeclaredValue: Math.Max(subtotal, 1000m),
+                DeliveryMethod: string.IsNullOrWhiteSpace(deliveryMethod) ? "Standard" : deliveryMethod.Trim(),
+                Pickup: pickup),
+            cancellationToken);
+
+        return rate switch
+        {
+            { IsSupported: true, Fee: >= 0 } => new(Math.Round(rate.Fee.Value, 0), to.ProvinceCode, to.DistrictCode, null),
+            { IsSupported: false } => new(null, to.ProvinceCode, to.DistrictCode,
+                "Goship hiện không có dịch vụ vận chuyển cho tuyến giao hàng này."),
+            _ => new(null, to.ProvinceCode, to.DistrictCode,
+                "Không lấy được phí giao hàng từ Goship. Vui lòng thử lại sau.")
+        };
     }
 
-    private async Task<(string ProvinceCode, string DistrictCode)> ResolveGoshipRecipientCodesAsync(
+    /// <summary>
+    /// Goship codes of the delivery address: the codes sent by the screen, else the saved address when it is the one
+    /// used, else the province and district named in the address text. Null when they cannot be told; never guessed.
+    /// </summary>
+    private async Task<(string ProvinceCode, string DistrictCode)?> ResolveGoshipRecipientCodesAsync(
         long? buyerUserId,
         string? provinceCode,
         string? districtCode,
         string? deliveryAddress,
         CancellationToken cancellationToken)
     {
-        string? addrText = deliveryAddress;
+        string? addrText = deliveryAddress?.Trim();
         string? provCode = provinceCode?.Trim();
         string? distCode = districtCode?.Trim();
-
-        if (buyerUserId is > 0 && (string.IsNullOrWhiteSpace(addrText) || !IsGoshipCode(provCode) || !IsGoshipCode(distCode)))
-        {
-            var buyerUser = await _repository.GetUserByIdAsync(buyerUserId.Value, cancellationToken);
-            var buyerKyc = await _repository.GetBuyerKycProfileAsync(buyerUserId.Value, cancellationToken);
-            var savedAddr = buyerUser?.DeliveryAddress;
-
-            if (savedAddr != null)
-            {
-                if (string.IsNullOrWhiteSpace(provCode)) provCode = savedAddr.ProvinceCode;
-                if (string.IsNullOrWhiteSpace(distCode)) distCode = savedAddr.DistrictCode;
-                if (string.IsNullOrWhiteSpace(addrText))
-                {
-                    addrText = string.Join(", ", new[] { savedAddr.AddressDetail, savedAddr.Ward, savedAddr.District, savedAddr.ProvinceCity }
-                        .Where(s => !string.IsNullOrWhiteSpace(s)));
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(addrText) && !string.IsNullOrWhiteSpace(buyerKyc?.BusinessAddress))
-            {
-                addrText = buyerKyc.BusinessAddress;
-            }
-        }
-
         if (IsGoshipCode(provCode) && IsGoshipCode(distCode))
         {
             return (provCode!, distCode!);
         }
 
-        // Try matching via GoshipAddressCatalog if available
-        if (_addressCatalog != null && !string.IsNullOrWhiteSpace(addrText))
+        if (buyerUserId is > 0)
         {
-            var provinces = await _addressCatalog.GetProvincesAsync(cancellationToken);
-            if (provinces.Count > 0)
+            var saved = (await _repository.GetUserByIdAsync(buyerUserId.Value, cancellationToken))?.DeliveryAddress;
+            string savedText = saved is null ? string.Empty : SavedAddressText(saved);
+            // The saved codes belong to the saved address only, not to another address the buyer typed.
+            if (saved is not null && (string.IsNullOrWhiteSpace(addrText)
+                || string.Equals(addrText, savedText, StringComparison.OrdinalIgnoreCase)))
             {
-                var normText = NormalizePlaceText(addrText);
-                var matchedProv = provinces.FirstOrDefault(p =>
-                    normText.Contains(NormalizePlaceText(p.Name), StringComparison.OrdinalIgnoreCase));
-
-                if (matchedProv == null)
+                if (IsGoshipCode(saved.ProvinceCode) && IsGoshipCode(saved.DistrictCode))
                 {
-                    if (normText.Contains("hcm") || normText.Contains("ho chi minh") || normText.Contains("sai gon"))
-                        matchedProv = provinces.FirstOrDefault(p => p.Code == "700000" || NormalizePlaceText(p.Name).Contains("ho chi minh"));
-                    else if (normText.Contains("ha noi") || (provCode != null && provCode.StartsWith("HN", StringComparison.OrdinalIgnoreCase)))
-                        matchedProv = provinces.FirstOrDefault(p => p.Code == "100000" || NormalizePlaceText(p.Name).Contains("ha noi"));
+                    return (saved.ProvinceCode!, saved.DistrictCode!);
                 }
-
-                if (matchedProv != null)
-                {
-                    var districts = await _addressCatalog.GetDistrictsAsync(matchedProv.Code, cancellationToken);
-                    if (districts.Count > 0)
-                    {
-                        var matchedDist = districts.FirstOrDefault(d =>
-                            normText.Contains(NormalizePlaceText(d.Name), StringComparison.OrdinalIgnoreCase))
-                            ?? districts[0];
-                        return (matchedProv.Code, matchedDist.Code);
-                    }
-                }
+                addrText = savedText;
+            }
+            if (string.IsNullOrWhiteSpace(addrText))
+            {
+                addrText = (await _repository.GetBuyerKycProfileAsync(buyerUserId.Value, cancellationToken))
+                    ?.BusinessAddress;
             }
         }
 
-        // Built-in Goship v2 province/district fallback mapping
-        var combined = NormalizePlaceText($"{provCode} {addrText}");
-        if (combined.Contains("ha noi") || combined.Contains("hn-01") || combined.Contains("thanh xuan") || combined.Contains("ba dinh") || combined.Contains("cau giay"))
-            return ("100000", "100100");
-        if (combined.Contains("da nang") || combined.Contains("dn-48") || combined.Contains("hai chau"))
-            return ("550000", "550100");
-        if (combined.Contains("hai phong") || combined.Contains("hp-31") || combined.Contains("ngo quyen"))
-            return ("180000", "180100");
-        if (combined.Contains("can tho") || combined.Contains("ct-92") || combined.Contains("ninh kieu"))
-            return ("900000", "900100");
+        if (_addressCatalog is null || string.IsNullOrWhiteSpace(addrText))
+        {
+            return null;
+        }
 
-        // Default to TP. Hồ Chí Minh (700000 / 700100)
-        return ("700000", "700100");
+        var text = NormalizePlaceText(addrText);
+        var provinces = await _addressCatalog.GetProvincesAsync(cancellationToken);
+        var province = LongestNameIn(text, provinces, p => p.Name)
+            ?? (text.Contains("hcm") || text.Contains("sai gon")
+                ? provinces.FirstOrDefault(p => NormalizePlaceText(p.Name).Contains("ho chi minh")) : null);
+        if (province is null)
+        {
+            return null;
+        }
+        var district = LongestNameIn(text,
+            await _addressCatalog.GetDistrictsAsync(province.Code, cancellationToken), d => d.Name);
+        return district is null ? null : (province.Code, district.Code);
+    }
+
+    /// <summary>
+    /// Goship ward of the delivery address: the code sent by the screen, else the saved address when it is the one
+    /// used, else the ward of the district named in the address text; null when it cannot be told.
+    /// </summary>
+    private async Task<string?> ResolveGoshipWardCodeAsync(
+        long buyerUserId,
+        string districtCode,
+        string? wardCode,
+        string address,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(wardCode))
+        {
+            return wardCode.Trim();
+        }
+
+        var saved = (await _repository.GetUserByIdAsync(buyerUserId, cancellationToken))?.DeliveryAddress;
+        if (saved is not null && saved.DistrictCode == districtCode && !string.IsNullOrWhiteSpace(saved.WardCode)
+            && string.Equals(address.Trim(), SavedAddressText(saved), StringComparison.OrdinalIgnoreCase))
+        {
+            return saved.WardCode;
+        }
+        if (_addressCatalog is null)
+        {
+            return null;
+        }
+
+        string text = NormalizePlaceText(address);
+        var wards = await _addressCatalog.GetWardsAsync(districtCode, cancellationToken);
+        // The full name first ("phuong tan binh"), so a ward is not confused with a district of the same name.
+        return (wards.FirstOrDefault(ward =>
+                Regex.IsMatch(text, $@"\b{Regex.Escape(NormalizePlaceText(ward.Name).Trim())}\b"))
+            ?? LongestNameIn(text, wards, ward => ward.Name))?.Code;
+    }
+
+    private static string SavedAddressText(DeliveryAddress saved) => string.Join(", ",
+        new[] { saved.AddressDetail, saved.Ward, saved.District, saved.ProvinceCity }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    /// <summary>Catalog entry with the longest name found in the text, so "Quận 10" is not read as "Quận 1".</summary>
+    private static T? LongestNameIn<T>(string text, IEnumerable<T> places, Func<T, string> name) where T : class =>
+        places.Select(place => (Place: place, Name: PlaceName(name(place))))
+            .Where(item => item.Name.Length > 0 && Regex.IsMatch(text, $@"\b{Regex.Escape(item.Name)}\b"))
+            .OrderByDescending(item => item.Name.Length)
+            .Select(item => item.Place)
+            .FirstOrDefault();
+
+    /// <summary>Place name without its unit ("Quận Hải Châu" → "hai chau"); numbered districts keep it ("quan 1").</summary>
+    private static string PlaceName(string value)
+    {
+        string full = NormalizePlaceText(value).Trim();
+        string bare = Regex.Replace(full, @"^(thanh pho|tinh|quan|huyen|thi xa|thi tran|phuong|xa|tp\.?)\s+", string.Empty);
+        return bare.Any(char.IsLetter) ? bare : full;
     }
 
     private static bool IsGoshipCode(string? code) =>
@@ -1041,14 +1078,7 @@ public class WholesaleOrderService(
                 });
             }
         }
-        return sb.ToString()
-            .Replace("thanh pho ", "")
-            .Replace("tp.", "")
-            .Replace("tp ", "")
-            .Replace("tinh ", "")
-            .Replace("quan ", "")
-            .Replace("huyen ", "")
-            .Trim();
+        return sb.ToString().Trim();
     }
 
     private async Task<(Voucher? Voucher, decimal Discount, string? AppliedCode, string? Warning)> EvaluateVoucherAsync(
@@ -1103,12 +1133,5 @@ public class WholesaleOrderService(
 
         var discount = Math.Min(subtotal, Math.Min(rawDiscount, voucher.MaxDiscountAmount ?? subtotal));
         return (voucher, discount, voucher.VoucherCode, null);
-    }
-
-    private static decimal CalculateLogisticsFee(decimal quantity)
-    {
-        if (quantity <= 0) return 0m;
-        var blocksOf100Kg = Math.Ceiling(quantity / 100m);
-        return Math.Max(150_000m, blocksOf100Kg * 125_000m);
     }
 }

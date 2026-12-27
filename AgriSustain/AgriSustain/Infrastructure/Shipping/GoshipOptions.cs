@@ -27,10 +27,13 @@ public sealed class GoshipOptions
         new(StringComparer.Ordinal);
 }
 
-/// <summary>Goship city/district codes of a farm's pickup address.</summary>
+/// <summary>Goship city/district/ward codes of a farm's pickup address.</summary>
 public sealed class GoshipPickupLocationOptions
 {
     public string? City { get; set; }
 
     public string? District { get; set; }
+
+    /// <summary>Not needed for a fee, but Goship refuses a waybill without it.</summary>
+    public string? Ward { get; set; }
 }

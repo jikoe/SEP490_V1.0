@@ -1,0 +1,148 @@
+using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services.Orders;
+using AgriSustain.Infrastructure.BackgroundWorkers;
+using AgriSustain.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Net.Http.Json;
+using Xunit;
+
+namespace AgriSustain.IntegrationTests.UT1X;
+
+public sealed class CarrierStatusSyncSqlTests
+{
+    [CommerceSqlFact(DisplayName = "Sync worker: failed, then cancelled by the carrier, is stored and polled no more")]
+    public async Task Worker_StoresCarrierStatus()
+    {
+        await using var f = await CommerceDatabase.Create();
+        foreach (var operation in new[] { "confirm", "ready", "dispatch" })
+        {
+            using var response = await f.Farmer().PostAsJsonAsync(
+                $"api/farmer/orders/{f.SellerId}/{operation}", await f.Action());
+            response.EnsureSuccessStatusCode();
+        }
+        var carrier = new FakeTracking();
+        var worker = new CarrierStatusSyncWorker(new Scopes(f.Host.Services, carrier),
+            new ConfigurationBuilder().Build(), NullLogger<CarrierStatusSyncWorker>.Instance);
+
+        await worker.RunOnceAsync(default);
+        await using (var db = f.Open())
+        {
+            Assert.Equal("Shipping", (await db.SellerOrders.SingleAsync(x => x.SellerOrderId == f.SellerId)).Status);
+            // An undelivered waybill never reaches auto-complete, however old the dispatch is.
+            var order = (await new OrderAutoCompleteRepository(db).ShippedRetailOrdersAsync(
+                DateTime.UtcNow.AddYears(5), 0, 50, default)).SingleOrDefault(o => o.SellerOrders.Any(s => s.SellerOrderId == f.SellerId));
+            Assert.NotNull(order);
+            Assert.False(OrderAutoCompleteService.IsDue(order, DateTime.UtcNow.AddYears(5), 3));
+        }
+
+        foreach (var state in new[] { CarrierDeliveryState.Failed, CarrierDeliveryState.Cancelled })
+        {
+            carrier.Next = new CarrierTracking(state, "T", null);
+            await worker.RunOnceAsync(default);
+        }
+        int calls = carrier.Calls;
+        await worker.RunOnceAsync(default);
+
+        Assert.Equal(3, calls);
+        Assert.Equal(calls, carrier.Calls);
+        await using var saved = f.Open();
+        var seller = await saved.SellerOrders.Include(x => x.Order).Include(x => x.Shipments)
+            .Include(x => x.DisputeTickets).SingleAsync(x => x.SellerOrderId == f.SellerId);
+        Assert.Equal(("DeliveryFailed", "DeliveryFailed"), (seller.Status, seller.Order.OrderStatus));
+        Assert.Equal("Cancelled", Assert.Single(seller.Shipments).ShipmentStatus);
+        Assert.Equal(seller.Order.BuyerUserId, Assert.Single(seller.DisputeTickets).SubmittedByUserId);
+        Assert.Equal(2, await saved.AuditLogs.CountAsync(x => x.Action == "carrier-status"));
+    }
+
+    [CommerceSqlFact(DisplayName = "Sync worker: only consecutive missing answers are reported, once, order unchanged")]
+    public async Task Worker_ReportsMissingWaybillOnce()
+    {
+        await using var f = await CommerceDatabase.Create();
+        foreach (var operation in new[] { "confirm", "ready", "dispatch" })
+        {
+            using var response = await f.Farmer().PostAsJsonAsync(
+                $"api/farmer/orders/{f.SellerId}/{operation}", await f.Action());
+            response.EnsureSuccessStatusCode();
+        }
+        var carrier = new FakeTracking();
+        var worker = NewWorker();
+        var missing = new CarrierTracking(CarrierDeliveryState.NotFound, "T", null);
+        var waiting = new CarrierTracking(CarrierDeliveryState.Waiting, "T", null);
+
+        // Found again after two misses: the count starts over. No answer (null) neither counts nor resets.
+        foreach (var answer in new[] { missing, missing, waiting, missing, null, missing })
+        {
+            await Run(answer);
+        }
+        Assert.Equal(0, await Reports());
+
+        await Run(missing);
+        Assert.Equal(1, await Reports());
+
+        // Not again on later checks, nor after a restart.
+        await Run(missing);
+        worker = NewWorker();
+        for (int i = 0; i < 4; i++)
+        {
+            await Run(missing);
+        }
+        Assert.Equal(1, await Reports());
+
+        await using var db = f.Open();
+        var seller = await db.SellerOrders.Include(x => x.Shipments).Include(x => x.DisputeTickets)
+            .SingleAsync(x => x.SellerOrderId == f.SellerId);
+        Assert.Equal(("Shipping", "InTransit"), (seller.Status, Assert.Single(seller.Shipments).ShipmentStatus));
+        Assert.Empty(seller.DisputeTickets);
+        int support = await db.Users.CountAsync(x => x.Status == "Active" && x.Role == "CustomerSupport");
+        Assert.Equal(support, await db.Notifications.CountAsync(x => x.Content.Contains("Goship không còn vận đơn")));
+
+        CarrierStatusSyncWorker NewWorker() => new(new Scopes(f.Host.Services, carrier),
+            new ConfigurationBuilder().Build(), NullLogger<CarrierStatusSyncWorker>.Instance);
+
+        async Task Run(CarrierTracking? answer)
+        {
+            carrier.Next = answer;
+            await worker.RunOnceAsync(default);
+        }
+
+        async Task<int> Reports()
+        {
+            await using var check = f.Open();
+            return await check.AuditLogs.CountAsync(x => x.Action == "carrier-waybill-missing");
+        }
+    }
+
+    private sealed class FakeTracking : ICarrierTrackingService
+    {
+        public CarrierTracking? Next { get; set; }
+
+        public int Calls { get; private set; }
+
+        public bool IsEnabled => true;
+
+        public Task<CarrierTracking?> GetAsync(string trackingNumber, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(Next);
+        }
+    }
+
+    /// <summary>The host's scopes with the fake carrier in front.</summary>
+    private sealed class Scopes(IServiceProvider services, ICarrierTrackingService carrier) : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope() => new Scope(services.CreateScope(), carrier);
+
+        private sealed class Scope(IServiceScope inner, ICarrierTrackingService carrier) : IServiceScope, IServiceProvider
+        {
+            public IServiceProvider ServiceProvider => this;
+
+            public object? GetService(Type type) => type == typeof(ICarrierTrackingService)
+                ? carrier : inner.ServiceProvider.GetService(type);
+
+            public void Dispose() => ((IAsyncDisposable)inner).DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+}

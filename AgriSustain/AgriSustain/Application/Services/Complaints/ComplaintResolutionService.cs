@@ -17,7 +17,8 @@ public sealed class ComplaintResolutionService(
     IActorContext actor,
     IValidator<ResolveComplaintRequest> resolveValidator,
     IValidator<RequestComplaintInfoRequest> requestInfoValidator,
-    TimeProvider timeProvider) : IComplaintResolutionService, IComplaintEvidenceTimeoutProcessor
+    TimeProvider timeProvider)
+    : IComplaintResolutionService, IComplaintEvidenceTimeoutProcessor, IFarmerReturnAcceptance
 {
     /// <summary>
     /// Seller-order status set when a refund is approved and waits for Finance.
@@ -185,6 +186,63 @@ public sealed class ComplaintResolutionService(
         return Result<ComplaintActionResponse>.SuccessResult(new ComplaintActionResponse(
             ticket.DisputeTicketId, ticket.TicketStatus, null,
             "Đã gửi yêu cầu bổ sung thông tin. Bên liên quan có 48 giờ để phản hồi."));
+    }
+
+    /// <summary>
+    /// Return policy, farm accepts: 1) load the complaint with the same blockers as a staff decision; 2) check that
+    /// the farm owns it and still has an open, unexpired request; 3) close that request; 4) build the decision from
+    /// the requested lines (<see cref="ReturnPolicyRules.FarmerAcceptance"/>); 5) apply it as a staff decision would
+    /// (refund request for Finance, RefundPending, notices, audit "FarmerAcceptReturn" by the farm). The refund is
+    /// recorded under the assigned Customer Support user, else the first active one, as JOB-11 does, because
+    /// RefundTransaction.ProcessedByUserId must name a staff member. Not saved here.
+    /// </summary>
+    public async Task<Result<RefundTransaction>> AcceptByFarmerAsync(
+        long ticketId,
+        long farmerUserId,
+        string? note,
+        CancellationToken cancellationToken)
+    {
+        var ticket = await repository.GetForDecisionAsync(ticketId, cancellationToken);
+        if (DecisionBlocker(ticket) is { } blocked)
+        {
+            return Result<RefundTransaction>.FailureResult(blocked);
+        }
+        if (ticket!.SellerOrder!.FarmerProfile.UserId != farmerUserId)
+        {
+            return Result<RefundTransaction>.FailureResult(s_notFound);
+        }
+
+        var now = Now();
+        var open = ticket.DisputeEvidenceRequests
+            .Where(request => request.IsOpenFor(farmerUserId) && request.ResponseDeadline >= now)
+            .ToList();
+        if (open.Count == 0)
+        {
+            return Result<RefundTransaction>.FailureResult(new Error("FARMER_RESPONSE_CLOSED",
+                "Yêu cầu phản hồi của nông trại đã đóng hoặc đã quá hạn nên không thể chấp nhận hoàn tiền.",
+                "Conflict"));
+        }
+
+        long staffUserId = ticket.AssignedStaffUserId
+            ?? (await repository.GetActiveUserIdsByRolesAsync(
+                ComplaintNotifications.SupportRoles, cancellationToken)).Order().FirstOrDefault();
+        if (staffUserId <= 0)
+        {
+            return Result<RefundTransaction>.FailureResult(new Error("NO_SUPPORT_STAFF",
+                "Chưa có nhân viên Customer Support đang hoạt động để ghi nhận yêu cầu hoàn tiền. "
+                    + "Vui lòng thử lại sau.", "Conflict"));
+        }
+
+        foreach (var request in open)
+        {
+            request.MarkAnswered(now);
+        }
+        var decision = ReturnPolicyRules.FarmerAcceptance(ticket, note);
+        var applied = await ApplyDecisionAsync(ticket, decision, decision.Reason, staffUserId,
+            farmerUserId, "FarmerAcceptReturn", now, cancellationToken);
+        return applied.IsSuccess
+            ? Result<RefundTransaction>.SuccessResult(applied.Value!)
+            : Result<RefundTransaction>.FailureResult(applied.Error!);
     }
 
     /// <summary>

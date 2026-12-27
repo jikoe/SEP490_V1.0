@@ -74,6 +74,10 @@ builder.Services.AddScoped<IComplaintResolutionService>(services => services
     .GetRequiredService<AgriSustain.Application.Services.Complaints.ComplaintResolutionService>());
 builder.Services.AddScoped<IComplaintEvidenceTimeoutProcessor>(services => services
     .GetRequiredService<AgriSustain.Application.Services.Complaints.ComplaintResolutionService>());
+// Return policy: the farm accepts a refund request (refund request for Finance, no Customer Support step).
+builder.Services.AddScoped<IFarmerReturnAcceptance>(services => services
+    .GetRequiredService<AgriSustain.Application.Services.Complaints.ComplaintResolutionService>());
+builder.Services.AddSingleton<AgriSustain.Application.Services.Complaints.ReturnPolicyRules>();
 // UC-CS-01: auto-resolve complaints after the 48-hour information request expires (on by default).
 if (builder.Configuration.GetValue("Complaints:EnableEvidenceTimeoutWorker", true))
 {
@@ -174,6 +178,9 @@ builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.O
 // GBR-38: paid retail orders the farm does not confirm in time are reminded, then cancelled with a refund request.
 if (builder.Configuration.GetValue("Orders:EnableFarmerConfirmDeadlineWorker", true))
     builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.FarmerConfirmDeadlineWorker>();
+// Delivery status of Goship waybills: delivered, failed, returned, cancelled or lost.
+if (builder.Configuration.GetValue("Orders:EnableCarrierSyncWorker", true))
+    builder.Services.AddHostedService<AgriSustain.Infrastructure.BackgroundWorkers.CarrierStatusSyncWorker>();
 builder.Services.AddScoped<FarmerOrderService>();
 builder.Services.AddValidatorsFromAssemblyContaining<ProductRequestValidator>();
 

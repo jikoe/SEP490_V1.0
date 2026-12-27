@@ -130,6 +130,7 @@ public sealed class FarmerDispatchAndCancelTimeoutTests
         }).Build();
         var rules = new FulfillmentRules(f.Clock, config);
         var service = new OrderFulfillmentService(f.Orders, f.Work, rules, f.Clock, f.Files,
+            new FakeBooking(AgriSustain.Application.Interfaces.ShipmentBookingResult.Unavailable("unused")),
             refundService: new OrderRefundService(f.Orders, rules, f.Clock));
 
         Assert.Equal(Outcome.Cancelled, await service.EnforceDispatchDeadlineAsync(501, default));

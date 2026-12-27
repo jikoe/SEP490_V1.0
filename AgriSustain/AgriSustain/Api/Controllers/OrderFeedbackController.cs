@@ -53,10 +53,24 @@ public sealed class OrderFeedbackController(
     [RequestSizeLimit(MaximumComplaintBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = OrderFeedbackValidator.MaximumVideoBytes)]
     public Task<IActionResult> ComplainAsync(long orderId, [FromForm] ComplaintForm form,
-        CancellationToken cancellationToken) =>
-        WithFilesAsync(form.Files, async files => ApiResults.From(await service.ComplainAsync(
+        CancellationToken cancellationToken)
+    {
+        // Quantities are parsed with the invariant culture ("1.5"), whatever the server culture is.
+        var quantities = new List<decimal>();
+        foreach (string raw in form.Quantities)
+        {
+            if (!decimal.TryParse(raw, System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out decimal quantity))
+            {
+                return Task.FromResult<IActionResult>(Problem(
+                    "Số lượng yêu cầu hoàn không hợp lệ.", statusCode: 400));
+            }
+            quantities.Add(quantity);
+        }
+        return WithFilesAsync(form.Files, async files => ApiResults.From(await service.ComplainAsync(
             actor.UserId, orderId, new ComplaintSubmission(form.OrderItemIds,
-                form.Reason, form.Description), files, cancellationToken), HttpContext));
+                form.Reason, form.Description, quantities), files, cancellationToken), HttpContext));
+    }
 
     [HttpGet("feedback-files/{owner:long}/{key}")]
     public IActionResult Evidence(long owner, string key)
@@ -110,6 +124,8 @@ public sealed class OrderFeedbackController(
         public List<long> OrderItemIds { get; set; } = [];
         public string? Reason { get; set; }
         public string? Description { get; set; }
+        /// <summary>Return policy: requested refund quantity per selected line, same order (optional).</summary>
+        public List<string> Quantities { get; set; } = [];
         public List<IFormFile> Files { get; set; } = [];
     }
 }

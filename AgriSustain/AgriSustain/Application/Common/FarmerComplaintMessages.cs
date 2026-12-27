@@ -20,6 +20,9 @@ public static class FarmerComplaintMessages
     public const string NotificationPending =
         "Phản hồi đã được ghi nhận. Có thông báo chưa gửi được đến Customer Support và sẽ được thử lại. Vui lòng không gửi lại phản hồi.";
     public const string SupportTitle = "Nông dân đã phản hồi khiếu nại";
+    public const string Accepted =
+        "Đã chấp nhận hoàn tiền. Yêu cầu hoàn đã được chuyển cho bộ phận Tài chính; người mua không cần gửi trả hàng.";
+    public const string AcceptNoteInvalid = "Ghi chú chấp nhận hoàn tiền tối đa 500 ký tự.";
     public const string FullTextReference =
         "Xem nội dung giải trình đầy đủ trong phản hồi của nông dân.";
 

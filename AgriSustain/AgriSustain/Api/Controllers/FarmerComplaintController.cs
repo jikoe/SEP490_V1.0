@@ -35,6 +35,14 @@ public sealed class FarmerComplaintController(
         CancellationToken ct
     ) => Respond(await service.SubmitResponseAsync(actor.UserId, id, input, ct));
 
+    /// <summary>Return policy: the farm accepts the refund request (refund without return).</summary>
+    [HttpPost("{id:long}/accept")]
+    public async Task<IActionResult> Accept(
+        long id,
+        FarmerAcceptReturnRequest input,
+        CancellationToken ct
+    ) => Respond(await service.AcceptAsync(actor.UserId, id, input, ct));
+
     [HttpPost("evidence")]
     [RequestSizeLimit(FarmerComplaintEvidenceRules.MaximumUploadRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = FarmerComplaintEvidenceRules.MaximumVideoBytes)]

@@ -51,7 +51,8 @@ public sealed record ShipmentResponse(
     string Status,
     DateTime? ShippedAt,
     DateTime? DeliveredAt,
-    DateTime? ReceivedAt
+    DateTime? ReceivedAt,
+    string? TrackingNumber = null
 );
 
 public sealed record EvidenceRequestResponse(

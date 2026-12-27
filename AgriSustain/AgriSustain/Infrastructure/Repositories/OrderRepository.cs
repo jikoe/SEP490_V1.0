@@ -212,6 +212,26 @@ public sealed class OrderRepository(
             .ToListAsync(ct);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<UndeliveredWaybill>> UndeliveredWaybillsAsync(
+        long afterShipmentId,
+        int limit,
+        CancellationToken ct
+    ) =>
+        await context
+            .Shipments.Where(x =>
+                x.ShipmentId > afterShipmentId
+                && x.TrackingNumber != null
+                && (x.ShipmentStatus == "InTransit" || x.ShipmentStatus == "Shipping" || x.ShipmentStatus == "Failed")
+                && x.SellerOrder.B2bcontractId == null
+                && (x.SellerOrder.Status == "Shipping" || x.SellerOrder.Status == "InTransit"
+                    || x.SellerOrder.Status == "DeliveryFailed")
+            )
+            .OrderBy(x => x.ShipmentId)
+            .Select(x => new UndeliveredWaybill(x.ShipmentId, x.SellerOrderId, x.TrackingNumber!))
+            .Take(limit)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
     public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         Details().SingleOrDefaultAsync(x => x.SellerOrderId == id, ct);
 
@@ -431,7 +451,8 @@ public sealed class OrderRepository(
                     x.ShipmentStatus,
                     x.ShippedAt,
                     x.DeliveredAt,
-                    x.ReceivedAt
+                    x.ReceivedAt,
+                    x.TrackingNumber
                 ))
                 .ToList(),
             order

@@ -8,8 +8,9 @@ namespace AgriSustain.Application.Services.Orders;
 /// <summary>
 /// GBR-33: a retail order the RetailCustomer never confirmed as received is completed by the system on the day after
 /// the waiting period (default 3 days) counted from its delivery time, like a marketplace that releases the seller's
-/// money on day 4. Delivery is simulated, so the delivery time is the later of the last dispatch and the expected
-/// delivery date quoted at checkout.
+/// money on day 4. The delivery time of a parcel with a waybill is the one reported by the carrier (Goship); until then
+/// the order is never completed by the system. Older parcels without a waybill use the later of the dispatch and the
+/// expected delivery date quoted at checkout.
 /// </summary>
 public sealed class OrderAutoCompleteService(IOrderAutoCompleteRepository repository,
     IUseCaseUnitOfWork unitOfWork, TimeProvider clock, IConfiguration? configuration = null)
@@ -21,23 +22,28 @@ public sealed class OrderAutoCompleteService(IOrderAutoCompleteRepository reposi
     public int WaitingDays => Math.Max(1, configuration?.GetValue("Orders:AutoCompleteDaysAfterDelivery", 3) ?? 3);
 
     /// <summary>
-    /// The latest time a live farm parcel of the order counts as delivered: the later of its last dispatch and the
-    /// order's expected delivery date. Null while a receivable farm part has no dispatch time.
+    /// The latest time a live farm parcel of the order was delivered. Null while the carrier has not reported the
+    /// delivery of a waybill, or a receivable farm part has no dispatch time.
     /// </summary>
     public static DateTime? DeliveredMoment(Order order)
     {
-        var parcels = order.SellerOrders
+        var farms = order.SellerOrders
             .Where(seller => seller.Status is "Shipping" or "InTransit" or "Delivered" or "Received")
-            .Select(seller => seller.Shipments.Max(shipment => shipment.ShippedAt))
             .ToList();
-        if (parcels.Count == 0 || parcels.Any(shippedAt => shippedAt is null))
+        if (farms.Count == 0 || farms.Any(seller => seller.Shipments.Count == 0))
         {
             return null;
         }
 
-        DateTime lastDispatch = parcels.Max()!.Value;
-        return order.ExpectedDeliveryDate is { } expected && expected > lastDispatch ? expected : lastDispatch;
+        var times = farms.SelectMany(seller => seller.Shipments)
+            .Select(shipment => DeliveredAt(shipment, order.ExpectedDeliveryDate)).ToList();
+        return times.Any(time => time is null) ? null : times.Max();
     }
+
+    private static DateTime? DeliveredAt(Shipment shipment, DateTime? expected) =>
+        shipment.TrackingNumber is not null ? shipment.DeliveredAt
+        : shipment.ShippedAt is { } shippedAt && expected > shippedAt ? expected
+        : shipment.ShippedAt;
 
     /// <summary>
     /// The order could be confirmed by the RetailCustomer now (same checks as Confirm Received, including no open

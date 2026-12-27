@@ -228,6 +228,9 @@ document.addEventListener("DOMContentLoaded", () => {
     ["explanation", "evidence", "submit"].forEach((id) => {
       $("#" + id).disabled = saving || !canRespond();
     });
+    ["acceptNote", "acceptButton"].forEach((id) => {
+      $("#" + id).disabled = saving || !current?.canAccept;
+    });
     $("#requestSelect").disabled = saving;
     $("#back").disabled = saving;
     $("#cancel").disabled = saving;
@@ -267,6 +270,23 @@ document.addEventListener("DOMContentLoaded", () => {
     $("#evidence").removeAttribute("aria-invalid");
   }
 
+  const vnd = (value) =>
+    value == null
+      ? "—"
+      : new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+
+  // Return policy: the farm may accept the refund request (refund without return) while its request is open.
+  function renderAccept(data) {
+    $("#acceptPanel").hidden = !data.canAccept;
+    $("#acceptNote").value = "";
+    $("#acceptTitle").textContent = messages.acceptTitle;
+    $("#acceptButton").textContent = messages.acceptButton;
+    const open = data.requests.find((item) => item.canRespond);
+    $("#acceptHint").textContent = data.canAccept
+      ? messages.acceptHint(vnd(data.requestedRefundAmount), formatDate(open?.dueAt))
+      : "";
+  }
+
   function renderDetail(data) {
     current = data;
     resetForm();
@@ -298,6 +318,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ),
     );
     $("#requestSelect").value = String(selectedRequest?.id ?? "");
+    renderAccept(data);
     renderRequest();
     $("#history").replaceChildren();
     if (!data.history.length) $("#history").textContent = messages.noHistory;
@@ -442,6 +463,34 @@ document.addEventListener("DOMContentLoaded", () => {
       event.returnValue = messages.leave;
     }
   });
+  $("#acceptButton").onclick = async () => {
+    if (saving || !current?.canAccept) return;
+    const note = $("#acceptNote").value.trim();
+    if (note.length > 500) return notice(messages.acceptNoteInvalid, true);
+    if (!confirm(messages.acceptConfirm(vnd(current.requestedRefundAmount)))) return;
+    saving = true;
+    lock();
+    try {
+      const data = await request("/" + current.id + "/accept", {
+        method: "POST",
+        body: { version: current.version, requestKey: crypto.randomUUID(), note: note || null },
+      });
+      renderDetail(data);
+      notice(data.message || messages.accepted);
+    } catch (error) {
+      notice(error.message || messages.saveFailed, true);
+      if (error.status === 409) {
+        const reload = document.createElement("button");
+        reload.type = "button";
+        reload.textContent = messages.reload;
+        reload.onclick = () => openCase(current.id);
+        $("#feedback").append(reload);
+      }
+    } finally {
+      saving = false;
+      lock();
+    }
+  };
   $("#responseForm").onsubmit = async (event) => {
     event.preventDefault();
     if (saving) return;

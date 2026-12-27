@@ -108,7 +108,7 @@ public bool HasPickupAddress(long farmerProfileId, ShippingPickup? pickup) =>
     /// <param name="rates">Rates from Goship.</param>
     /// <param name="deliveryMethod">Method.</param>
     /// <returns>Chosen rate or null.</returns>
-    private static GoshipRate? SelectRate(IEnumerable<GoshipRate> rates, string deliveryMethod)
+    internal static GoshipRate? SelectRate(IEnumerable<GoshipRate> rates, string deliveryMethod)
     {
         var candidates = rates.Where(rate => rate.TotalFee >= 0);
         if (deliveryMethod != "Standard")
@@ -125,7 +125,7 @@ public bool HasPickupAddress(long farmerProfileId, ShippingPickup? pickup) =>
     /// </summary>
     /// <param name="lines">Unit and quantity of each line.</param>
     /// <returns>Grams, or null.</returns>
-    private static int? CalculateWeightGrams(IReadOnlyList<ShippingPackageLine> lines)
+    internal static int? CalculateWeightGrams(IReadOnlyList<ShippingPackageLine> lines)
     {
         decimal totalGrams = 0;
         foreach (var line in lines)

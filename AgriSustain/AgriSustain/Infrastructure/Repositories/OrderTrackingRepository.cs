@@ -8,9 +8,14 @@ using Microsoft.EntityFrameworkCore;
 namespace AgriSustain.Infrastructure.Repositories;
 
 public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider clock,
-    AgriSustain.Application.Services.FulfillmentRules? rules = null)
+    AgriSustain.Application.Services.FulfillmentRules? rules = null,
+    AgriSustain.Application.Services.Complaints.ReturnPolicyRules? returnPolicy = null)
     : IOrderTrackingRepository
 {
+    /// <summary>Return policy: hours after delivery during which a complaint may be sent.</summary>
+    private int ReturnWindowHours =>
+        returnPolicy?.RequestWindowHours ?? OrderFeedbackRules.DefaultRequestWindowHours;
+
     private static readonly string[] s_settledPaymentStatuses =
         ["Success", "Succeeded", "Paid", "Completed"];
 
@@ -65,7 +70,7 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             SellerOrders: SellerOrders(o),
             HasComplaints: complaints.ContainsKey(o.OrderId),
             ComplaintNeedsResponse: complaints.GetValueOrDefault(o.OrderId),
-            CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(o, now),
+            CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(o, now, ReturnWindowHours),
             CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o))).ToList();
 
         return new PagedResponse<OrderSummaryDto>(
@@ -154,7 +159,7 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             HasComplaints: complaints.ContainsKey(orderId),
             ComplaintNeedsResponse: complaints.GetValueOrDefault(orderId),
             CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(
-                o, clock.GetUtcNow().UtcDateTime),
+                o, clock.GetUtcNow().UtcDateTime, ReturnWindowHours),
             CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o),
             TransferRefunds: transferRefunds);
     }

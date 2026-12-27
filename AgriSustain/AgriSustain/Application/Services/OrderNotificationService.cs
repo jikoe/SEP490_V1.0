@@ -41,13 +41,23 @@ public sealed class OrderNotificationService(
                     $"Kính gửi Quý khách,\n\nĐơn hàng {orderCode} của Quý khách đã được nông trại xác nhận và đang trong quá trình chuẩn bị sản phẩm.\nQuý khách có thể theo dõi tiến độ trên hệ thống AgriSustain.\n\nTrân trọng,\nĐội ngũ AgriSustain";
                 break;
 
+            case "MSG65" when order.Shipments.LastOrDefault(x => !string.IsNullOrWhiteSpace(x.TrackingNumber)) is { } booked:
+                // A Goship waybill was created when the farm started shipping.
+                title = "Đơn hàng đang giao";
+                inAppMessage =
+                    $"Đơn hàng {orderCode} đã được giao cho đơn vị vận chuyển, mã vận đơn {booked.TrackingNumber}. Bạn có thể theo dõi tiến độ tại Chi tiết đơn hàng.";
+                emailSubject = $"[AgriSustain] Đơn hàng {orderCode} đang được vận chuyển";
+                emailBody =
+                    $"Kính gửi Quý khách,\n\nĐơn hàng {orderCode} của Quý khách đã xuất kho và được bàn giao cho đơn vị vận chuyển (mã vận đơn {booked.TrackingNumber}).\nQuý khách có thể kiểm tra trạng thái đơn tại mục Đơn hàng của tôi.\n\nTrân trọng,\nĐội ngũ AgriSustain";
+                break;
+
             case "MSG65": // Start shipping / In transit
                 title = "Đơn hàng đang giao";
                 inAppMessage =
-                    $"Đơn hàng {orderCode} đã bắt đầu giao mô phỏng. Bạn có thể theo dõi tiến độ tại Chi tiết đơn hàng.";
+                    $"Đơn hàng {orderCode} đã bắt đầu giao. Bạn có thể theo dõi tiến độ tại Chi tiết đơn hàng.";
                 emailSubject = $"[AgriSustain] Đơn hàng {orderCode} đang được vận chuyển";
                 emailBody =
-                    $"Kính gửi Quý khách,\n\nĐơn hàng {orderCode} của Quý khách đã xuất kho và đang trong quá trình giao hàng mô phỏng.\nQuý khách có thể kiểm tra trạng thái đơn tại mục Đơn hàng của tôi.\n\nTrân trọng,\nĐội ngũ AgriSustain";
+                    $"Kính gửi Quý khách,\n\nĐơn hàng {orderCode} của Quý khách đã xuất kho và đang trong quá trình giao hàng.\nQuý khách có thể kiểm tra trạng thái đơn tại mục Đơn hàng của tôi.\n\nTrân trọng,\nĐội ngũ AgriSustain";
                 break;
 
             case "MSG186": // Order canceled / rejected

@@ -1,4 +1,5 @@
 using AgriSustain.Application.DTOs.B2B;
+using AgriSustain.Application.DTOs.Checkout;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services.B2B;
 using AgriSustain.Domain.Entities;
@@ -338,17 +339,17 @@ public sealed class WholesaleOrderServiceTests
     public async Task CreateWholesaleOrderAsync_ValidRequest_CreatesOrderAndReservesBatches()
     {
         var (repo, _, _, _) = SetupTestData();
-        var service = new WholesaleOrderService(repo);
+        var service = new WholesaleOrderService(repo, new FakeRates(new ShippingRateResult(true, 45000m)));
 
         var request = new CreateWholesaleOrderRequest(
             ProductId: 100,
             Quantity: 600m, // will take 500 from batch1, 100 from batch2
             WarehouseAddress: "Kho Tổng A1, Cụm Logistics Sóng Thần, Bình Dương",
-            ProvinceCode: "74",
+            ProvinceCode: "820000",
             ProvinceName: "Bình Dương",
-            DistrictCode: null,
+            DistrictCode: "820100",
             DistrictName: null,
-            WardCode: null,
+            WardCode: "5001",
             WardName: null,
             RecipientName: "Trần Doanh Nghiệp",
             RecipientPhone: "0912345678",
@@ -465,5 +466,117 @@ public sealed class WholesaleOrderServiceTests
         Assert.Equal(400, result.StatusCode);
         Assert.Contains("hết hàng", result.Message);
     }
-}
 
+    [Theory]
+    [InlineData("12 Đường 3/2, Quận 10, TP. Hồ Chí Minh", "700000", "701000")]
+    [InlineData("Kho A, Quận 1, Hồ Chí Minh", "700000", "700100")]
+    [InlineData("Kho B, Thủ Đức, TP.HCM", "700000", "700900")]
+    public async Task CalculatePricingAsync_AddressText_QuotesGoshipForNamedDistrict(
+        string address, string province, string district)
+    {
+        var (repo, _, _, _) = SetupTestData();
+        var rates = new FakeRates(new ShippingRateResult(true, 45000m));
+
+        var result = await new WholesaleOrderService(repo, rates, new FakeCatalog()).CalculatePricingAsync(
+            new WholesalePriceCalculationRequest(100, 150m, DeliveryAddress: address), default);
+
+        Assert.Equal(45000m, result.Data!.LogisticsFee);
+        Assert.Null(result.Data.ShippingError);
+        var recipient = Assert.Single(rates.Requests).Recipient;
+        Assert.Equal((province, district), (recipient.ProvinceCode, recipient.DistrictCode));
+    }
+
+    [Fact]
+    public async Task CalculatePricingAsync_UnknownDistrict_ReportsErrorInsteadOfGuessing()
+    {
+        var (repo, _, _, _) = SetupTestData();
+        var rates = new FakeRates(new ShippingRateResult(true, 45000m));
+
+        var result = await new WholesaleOrderService(repo, rates, new FakeCatalog()).CalculatePricingAsync(
+            new WholesalePriceCalculationRequest(100, 150m, DeliveryAddress: "Kho C, Hồ Chí Minh"), default);
+
+        Assert.Equal(0m, result.Data!.LogisticsFee);
+        Assert.Contains("quận/huyện", result.Data.ShippingError);
+        Assert.Empty(rates.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreateWholesaleOrderAsync_NoGoshipFee_CreatesNothing(bool goshipDown)
+    {
+        var (repo, _, _, _) = SetupTestData();
+        var rates = new FakeRates(goshipDown ? null : new ShippingRateResult(false, null));
+        var request = new CreateWholesaleOrderRequest(ProductId: 100, Quantity: 200m, WarehouseAddress: "Kho Tân Bình",
+            ProvinceCode: "700000", DistrictCode: "700100", RecipientName: "Trần Doanh Nghiệp",
+            RecipientPhone: "0912345678", CompanyName: "Công Ty Xanh", TaxCode: "0312345678");
+
+        var result = await new WholesaleOrderService(repo, rates).CreateWholesaleOrderAsync(request, 20, default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Contains("Goship", result.Message);
+        Assert.Empty(repo.Orders);
+        Assert.Single(rates.Requests);
+        Assert.All(repo.ProductBatches[100], batch => Assert.Equal(0m, batch.ReservedQuantity));
+    }
+
+    [Theory]
+    [InlineData("12 Lê Lợi, Phường Bến Nghé, Quận 1, Hồ Chí Minh", "30")]
+    [InlineData("12 Lê Lợi, Phường 10, Quận 1, Hồ Chí Minh", "20")]
+    [InlineData("12 Lê Lợi, Quận 1, Hồ Chí Minh", null)]
+    public async Task CreateWholesaleOrderAsync_NeedsTheWardForTheWaybill(string address, string? ward)
+    {
+        var (repo, _, _, _) = SetupTestData();
+        var request = new CreateWholesaleOrderRequest(ProductId: 100, Quantity: 200m, WarehouseAddress: address,
+            RecipientName: "Trần Doanh Nghiệp", RecipientPhone: "0912345678", CompanyName: "Công Ty Xanh",
+            TaxCode: "0312345678");
+
+        var result = await new WholesaleOrderService(repo, new FakeRates(new ShippingRateResult(true, 45000m)),
+            new FakeCatalog()).CreateWholesaleOrderAsync(request, 20, default);
+
+        Assert.Equal(ward is not null, result.IsSuccess);
+        if (ward is null)
+        {
+            Assert.Contains("phường/xã", result.Message);
+            Assert.Empty(repo.Orders);
+            return;
+        }
+        var order = Assert.Single(repo.Orders);
+        Assert.Equal(("700000", "700100", ward),
+            (order.ProvinceCodeSnapshot, order.DistrictCodeSnapshot, order.WardCodeSnapshot));
+    }
+
+    private sealed class FakeRates(ShippingRateResult? result) : IShippingRateProvider
+    {
+        public List<ShippingRateRequest> Requests { get; } = [];
+
+        public int EstimatedDeliveryDays(string deliveryMethod) => 3;
+
+        public bool HasPickupAddress(long farmerProfileId, ShippingPickup? pickup) => true;
+
+        public Task<ShippingRateResult?> GetRateAsync(ShippingRateRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class FakeCatalog : IAddressCatalog
+    {
+        public Task<IReadOnlyList<ProvinceOption>> GetProvincesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ProvinceOption>>([new("100000", "Hà Nội"), new("700000", "Hồ Chí Minh")]);
+
+        public Task<IReadOnlyList<DistrictOption>> GetDistrictsAsync(string provinceCode,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DistrictOption>>(
+            [new("700100", provinceCode, "Quận 1"), new("701000", provinceCode, "Quận 10"),
+                new("700900", provinceCode, "Quận Thủ Đức")]);
+
+        public Task<IReadOnlyList<WardOption>> GetWardsAsync(string districtCode, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<WardOption>>(
+                [new("11", districtCode, "Phường 1"), new("20", districtCode, "Phường 10"), new("30", districtCode, "Phường Bến Nghé")]);
+
+        public Task<CheckoutAddress?> NormalizeAsync(CheckoutAddress address, CancellationToken cancellationToken) =>
+            Task.FromResult<CheckoutAddress?>(address);
+    }
+}

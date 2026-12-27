@@ -11,8 +11,11 @@ namespace AgriSustain.Application.Services;
 public sealed class OrderFeedbackService(
     IOrderFeedbackRepository repository, IOrderFeedbackStorage storage,
     IUseCaseUnitOfWork unitOfWork, IPersistenceErrorClassifier errors,
-    TimeProvider clock, ILogger<OrderFeedbackService> logger) : IOrderFeedbackService
+    TimeProvider clock, ILogger<OrderFeedbackService> logger,
+    ReturnPolicyRules? policy = null) : IOrderFeedbackService
 {
+    private readonly ReturnPolicyRules _policy = policy ?? new ReturnPolicyRules();
+
     public async Task<Result<OrderFeedbackContext>> GetContextAsync(
         long userId, long orderId, CancellationToken cancellationToken)
     {
@@ -40,12 +43,13 @@ public sealed class OrderFeedbackService(
                 images.GetValueOrDefault(item.ProductId), item.SellerOrder.SellerOrderCode,
                 OrderFeedbackRules.DeliveredAt(item.SellerOrder),
                 OrderFeedbackRules.CanReview(order, item),
-                OrderFeedbackRules.CanComplain(order, item, now),
+                OrderFeedbackRules.CanComplain(order, item, now, _policy.RequestWindowHours),
                 OrderFeedbackRules.CanEditReview(order, item, userId),
                 item.ProductReview is { } review && review.UserId == userId
                     ? new ExistingReview(review.RatingStars, review.Comment)
                     : null,
-                OrderFeedbackRules.CanRefuseDelivery(order, item))).ToArray()));
+                OrderFeedbackRules.CanRefuseDelivery(order, item))).ToArray(),
+            _policy.RequestWindowHours));
     }
 
     public Task<Result<FeedbackSubmissionResponse>> ReviewAsync(
@@ -125,8 +129,9 @@ public sealed class OrderFeedbackService(
     {
         if (!OrderFeedbackValidator.IsValid(request))
         {
-            return ComplaintFailure("INVALID_COMPLAINT",
-                "Vui lòng chọn ít nhất một sản phẩm, lý do và nhập mô tả tối đa 500 ký tự.");
+            return ComplaintFailure("INVALID_COMPLAINT", OrderFeedbackValidator.AreQuantitiesValid(request)
+                ? "Vui lòng chọn ít nhất một sản phẩm, lý do và nhập mô tả tối đa 500 ký tự."
+                : "Số lượng yêu cầu hoàn của mỗi sản phẩm phải lớn hơn 0 (tối đa 3 chữ số thập phân).");
         }
         bool refusal = request.Reason == OrderFeedbackRules.RefusedAtDeliveryReason;
         if (refusal ? !OrderFeedbackValidator.AreRefusalFilesValid(files)
@@ -149,14 +154,26 @@ public sealed class OrderFeedbackService(
             var now = clock.GetUtcNow().UtcDateTime;
             if (order == null || items.Length != requestedIds.Count
                 || items.Any(item => refusal ? !OrderFeedbackRules.CanRefuseDelivery(order, item)
-                    : !OrderFeedbackRules.CanComplain(order, item, now)))
+                    : !OrderFeedbackRules.CanComplain(order, item, now, _policy.RequestWindowHours)))
             {
                 return ComplaintFailure("COMPLAINT_NOT_ELIGIBLE", refusal
                     ? "Chỉ có thể từ chối nhận hàng khi kiện hàng đang được giao và sản phẩm chưa bị từ chối "
                         + "hoặc chưa có khiếu nại đang xử lý. Vui lòng tải lại đơn hàng."
                     : "Một hoặc nhiều sản phẩm không đủ điều kiện khiếu nại, đã có yêu cầu đang xử lý "
-                        + "hoặc đã quá 48 giờ kể từ lúc nhận hàng. Vui lòng tải lại đơn hàng.",
+                        + $"hoặc đã quá {_policy.RequestWindowHours} giờ kể từ lúc nhận hàng. "
+                        + "Vui lòng tải lại đơn hàng.",
                     "Conflict");
+            }
+
+            // Return policy: the requested quantity of each line (refusal at the door = the whole parcel).
+            var requested = RequestedQuantities(request, refusal);
+            var excess = items.FirstOrDefault(item =>
+                requested.GetValueOrDefault(item.OrderItemId, item.Quantity) > item.Quantity);
+            if (excess is not null)
+            {
+                return ComplaintFailure("INVALID_COMPLAINT",
+                    $"Số lượng yêu cầu hoàn của {excess.ProductNameSnapshot ?? excess.Product.ProductName} "
+                        + $"không được vượt quá {excess.Quantity:0.###} {excess.UnitSnapshot} đã giao.");
             }
 
             foreach (var file in files)
@@ -172,7 +189,10 @@ public sealed class OrderFeedbackService(
                     SellerOrder = sellerItems.Key,
                     SellerOrderId = sellerItems.Key.SellerOrderId,
                     DisputeReason = request.Reason!,
-                    Description = OrderFeedbackRules.DescribeComplaint(sellerItems, request.Description!),
+                    Description = OrderFeedbackRules.DescribeComplaint(
+                        sellerItems.Select(item => (item,
+                            requested.GetValueOrDefault(item.OrderItemId, item.Quantity))),
+                        request.Description!),
                     TicketStatus = DisputeTicket.StatusOpen,
                     CreatedAt = now
                 };
@@ -230,11 +250,11 @@ public sealed class OrderFeedbackService(
     {
         long id = ticket.DisputeTicketId;
         long farmerId = ticket.SellerOrder!.FarmerProfile.UserId;
-        var request = ticket.RequestFarmerExplanation(
-            farmerId, now, ComplaintResolutionService.EvidenceResponseWindow);
+        var request = ticket.RequestFarmerExplanation(farmerId, now, _policy.FarmerResponseWindow);
         string deadline = $"{request.ResponseDeadline.AddHours(7):dd/MM/yyyy HH:mm} (UTC+7)";
-        string content = $"Khiếu nại #{id} cần bổ sung bằng chứng. "
-            + $"Vui lòng gửi giải trình và bằng chứng trước {deadline}.";
+        string content = $"Khiếu nại #{id} yêu cầu hoàn tiền (không cần trả hàng). "
+            + $"Trước {deadline}, vui lòng chấp nhận hoàn tiền hoặc gửi giải trình và bằng chứng để "
+            + "Customer Support xem xét. Quá hạn không phản hồi, hệ thống hoàn tiền cho người mua.";
         foreach (var notice in ComplaintNotifications.Create(
             farmerId, id, "Yêu cầu giải trình khiếu nại", content, now))
         {
@@ -263,6 +283,15 @@ public sealed class OrderFeedbackService(
             OccurredAt = now
         });
     }
+
+    /// <summary>
+    /// Requested refund quantity per selected line, in the order of <see cref="ComplaintSubmission.OrderItemIds"/>.
+    /// Empty when the RetailCustomer sent none (whole quantity) or refuses the parcel at the door.
+    /// </summary>
+    private static Dictionary<long, decimal> RequestedQuantities(ComplaintSubmission request, bool refusal) =>
+        refusal || request.Quantities is not { Count: > 0 } quantities
+            ? []
+            : request.OrderItemIds.Zip(quantities).ToDictionary(pair => pair.First, pair => pair.Second);
 
     private static Result<ComplaintSubmissionResponse> ComplaintFailure(
         string code, string message, string kind = "Validation") =>

@@ -55,7 +55,7 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
             : null;
 
     /// <summary>
-    /// GBR-39: hours a confirmed retail order has to leave the farm (Start Simulated Shipping), counted from
+    /// GBR-39: hours a confirmed retail order has to leave the farm (Start Shipping), counted from
     /// confirmation. Configurable (Orders:FarmerDispatchHours), default 48, at least 1.
     /// </summary>
     public int FarmerDispatchHours =>
@@ -232,7 +232,7 @@ public sealed class FulfillmentRules(TimeProvider clock, IConfiguration? configu
         {
             "confirm" => "Nông trại xác nhận đơn hàng",
             "ready" => "Nông trại đánh dấu sẵn sàng giao",
-            "dispatch" => "Nông trại bắt đầu giao hàng mô phỏng",
+            "dispatch" => "Nông trại bắt đầu giao hàng",
             "delivery-report" => "Nông trại báo giao hàng không thành công",
             _ => reason,
         };

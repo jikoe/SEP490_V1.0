@@ -11,8 +11,12 @@ const complaintsUrl = 'complaints.html?orderId=' + encodeURIComponent(orderId ||
 const content = document.getElementById('feedback-content');
 const notice = document.getElementById('feedback-notice');
 const ratings = ['Rất không hài lòng', 'Không hài lòng', 'Bình thường', 'Hài lòng', 'Rất hài lòng'];
-const reasons = [['NotAsDescribed', 'Sản phẩm không đúng mô tả'], ['Damaged', 'Sản phẩm bị hư hỏng'],
-  ['MissingItems', 'Giao thiếu hàng'], ['Other', 'Khác']];
+// Return policy reasons for fresh produce (OrderFeedbackValidator.ComplaintReasons).
+const reasons = [['Damaged', 'Hư hỏng, dập nát'], ['Expired', 'Hết hạn, ôi thiu, mốc'],
+  ['WrongItem', 'Giao sai sản phẩm'], ['MissingItems', 'Giao thiếu hàng'],
+  ['NotAsDescribed', 'Sản phẩm không đúng mô tả'], ['Other', 'Khác']];
+// Hours after delivery to send a refund request (Orders:Returns:RequestWindowHours, from the API).
+const windowHours = () => context?.returnWindowHours || 48;
 let context;
 let eligible = [];
 let selectedId;
@@ -55,7 +59,7 @@ function sidebar(item) {
     ${section(complaint ? 'Thông tin người nhận' : 'Đơn hàng của bạn', complaint ? receiver : mini, complaint ? 'user' : 'cart')}
     ${complaint ? section('Hỗ trợ nhanh', '<p class="feedback-muted">Cần trợ giúp? Hãy liên hệ và cung cấp mã đơn hàng.</p><a class="feedback-support" href="mailto:support@agrisustain.vn">Liên hệ hỗ trợ</a>', 'user') : ''}
     <div class="feedback-assurance">${icon('shield')}<p>${refuse ? 'Chỉ từ chối khi kiện hàng đang được giao. Sau khi gửi, bạn chưa thể xác nhận đã nhận kiện này cho tới khi bộ phận hỗ trợ xử lý xong.'
-      : complaint ? 'Bạn có 48 giờ để gửi khiếu nại, tính từ khi đơn được ghi nhận đã giao (khi bạn xác nhận đã nhận hàng hoặc hệ thống tự hoàn tất). Vui lòng đính kèm cả ảnh lẫn video thực tế.'
+      : complaint ? `Bạn có ${windowHours()} giờ để gửi yêu cầu hoàn tiền, tính từ khi đơn được ghi nhận đã giao. Nông sản tươi không phải gửi trả: nếu nông trại chấp nhận hoặc bộ phận hỗ trợ xác nhận, khoản hoàn được chuyển cho bộ phận Tài chính. Vui lòng đính kèm ảnh và video mở hàng.`
       : 'Đánh giá của bạn giúp người mua lựa chọn tốt hơn và góp phần xây dựng cộng đồng nông sản minh bạch.'}</p></div></aside>`;
 }
 function actions(label) {
@@ -74,8 +78,8 @@ function render() {
     const complaintHint = refuse
       ? 'Chỉ có thể từ chối nhận hàng khi kiện hàng đang được giao và sản phẩm chưa bị từ chối hoặc chưa có khiếu nại đang xử lý.'
       : context.status === 'PendingPayment'
-      ? 'Đơn đang chờ thanh toán. Sau khi nhận hàng, bạn có 48 giờ để gửi khiếu nại.'
-      : 'Bạn có thể gửi khiếu nại cho sản phẩm đã nhận trong vòng 48 giờ kể từ lúc nhận hàng, khi sản phẩm chưa có khiếu nại đang xử lý.';
+      ? `Đơn đang chờ thanh toán. Sau khi nhận hàng, bạn có ${windowHours()} giờ để gửi khiếu nại.`
+      : `Bạn có thể gửi khiếu nại cho sản phẩm đã nhận trong vòng ${windowHours()} giờ kể từ lúc nhận hàng, khi sản phẩm chưa có khiếu nại đang xử lý.`;
     content.innerHTML = `<section class="feedback-panel feedback-empty"><h2>${refuse ? 'Đơn hàng chưa thể từ chối nhận' : complaint ? 'Đơn hàng chưa đủ điều kiện gửi khiếu nại' : 'Không còn sản phẩm đủ điều kiện đánh giá'}</h2>
       <p>${complaint ? complaintHint : 'Bạn có thể gửi hoặc sửa đánh giá của mình cho sản phẩm trong đơn đã hoàn thành và đã nhận.'}</p>
       <a href="orders.html">Trở về đơn hàng</a></section>`;
@@ -89,7 +93,7 @@ function render() {
     <p class="feedback-counter"><span id="feedback-length">${(item.review?.comment || '').length}</span>/1.000 ký tự</p>${actions(editing ? 'Lưu thay đổi' : '★ Gửi đánh giá')}</div>` : '';
   const products = complaint ? `<p class="feedback-order-caption">Đặt ngày ${esc(localTime(context.orderDate))}<span class="feedback-badge">${statusLabel()}</span></p>
     <fieldset class="feedback-products"><legend>${refuse ? 'Chọn sản phẩm từ chối nhận' : 'Chọn sản phẩm cần khiếu nại'} <span>*</span></legend><div class="feedback-product-selection"><p>${refuse ? 'Mặc định chọn cả kiện hàng đang giao.' : 'Bạn có thể chọn nhiều sản phẩm để gửi trong một lần.'}</p><button id="feedback-select-all" type="button">Chọn tất cả</button></div>
-    <div class="feedback-product-options">${eligible.map((p, index) => `<label class="feedback-product-option ${refuse || index === 0 ? 'selected' : ''}"><input type="checkbox" name="orderItemIds" value="${p.id}" ${refuse || index === 0 ? 'checked' : ''} aria-label="Khiếu nại ${esc(p.name)} từ ${esc(p.farmName)}">${productImage(p.imageUrl, p.name)}<span><strong>${esc(p.name)}</strong><small>${esc(p.farmName)}</small><small>${money(p.price)} / ${esc(p.unit)}</small></span></label>`).join('')}</div><p id="feedback-selection-count" class="feedback-selection-count" role="status"></p></fieldset>
+    <div class="feedback-product-options">${eligible.map((p, index) => `<div class="feedback-product-choice"><label class="feedback-product-option ${refuse || index === 0 ? 'selected' : ''}"><input type="checkbox" name="orderItemIds" value="${p.id}" ${refuse || index === 0 ? 'checked' : ''} aria-label="Khiếu nại ${esc(p.name)} từ ${esc(p.farmName)}">${productImage(p.imageUrl, p.name)}<span><strong>${esc(p.name)}</strong><small>${esc(p.farmName)}</small><small>${money(p.price)} / ${esc(p.unit)}</small></span></label>${refuse ? '' : `<label class="feedback-quantity">Số lượng cần hoàn (${esc(p.unit)})<input type="number" name="quantity-${p.id}" min="0.001" max="${esc(p.quantity)}" step="0.001" value="${esc(p.quantity)}" aria-label="Số lượng cần hoàn của ${esc(p.name)}, tối đa ${esc(p.quantity)} ${esc(p.unit)}"></label>`}</div>`).join('')}</div><p id="feedback-selection-count" class="feedback-selection-count" role="status"></p></fieldset>
     <div class="feedback-total"><span>Tổng tiền đơn hàng</span><strong>${money(context.total)}</strong></div>` : '';
   const reasonField = refuse
     ? '<input type="hidden" name="reason" value="RefusedAtDelivery"><p class="feedback-field"><strong>Lý do:</strong> Từ chối nhận hàng khi giao</p>'
@@ -149,7 +153,11 @@ function updateRating() {
 }
 function updateSelection() {
   const boxes = [...document.querySelectorAll('[name="orderItemIds"]')];
-  boxes.forEach(box => box.closest('label').classList.toggle('selected', box.checked));
+  boxes.forEach(box => {
+    box.closest('label').classList.toggle('selected', box.checked);
+    const quantity = document.querySelector(`[name="quantity-${box.value}"]`);
+    if (quantity) quantity.disabled = !box.checked;
+  });
   const count = boxes.filter(box => box.checked).length;
   document.getElementById('feedback-selection-count').textContent = `Đã chọn ${count} / ${boxes.length} sản phẩm`;
   document.getElementById('feedback-select-all').textContent = count === boxes.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả';
@@ -189,6 +197,22 @@ async function submit(event) {
     if (!hasRequiredEvidence()) {
       showNotice(notice, refuse ? 'Vui lòng chụp ít nhất một ảnh JPG/PNG của kiện hàng.' : 'Vui lòng đính kèm ít nhất một ảnh JPG/PNG và một video MP4.');
       return;
+    }
+    // Return policy: one requested refund quantity per selected line, in the same order (invariant "1.5").
+    if (!refuse) {
+      const quantities = [];
+      for (const id of body.getAll('orderItemIds')) {
+        const line = eligible.find(p => String(p.id) === String(id));
+        const raw = String(body.get(`quantity-${id}`) || '').trim();
+        const value = Number(raw);
+        if (!line || !/^\d+(\.\d{1,3})?$/.test(raw) || !(value > 0) || value > Number(line.quantity)) {
+          showNotice(notice, `Số lượng cần hoàn của ${line?.name || 'sản phẩm'} phải lớn hơn 0 và không vượt quá ${line?.quantity ?? ''} ${line?.unit ?? ''} đã giao.`);
+          return;
+        }
+        quantities.push(raw);
+      }
+      [...body.keys()].filter(key => key.startsWith('quantity-')).forEach(key => body.delete(key));
+      quantities.forEach(value => body.append('quantities', value));
     }
     files.forEach(file => body.append('files', file));
   }

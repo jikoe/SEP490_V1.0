@@ -119,7 +119,7 @@ const DefaultOrderMessages = {
   cancelSuccess: 'Đã hủy đơn hàng thành công!',
   confirmPacking: 'Xác nhận đơn hàng này? Vui lòng tiến hành đóng gói theo đúng quy cách.',
   readyToShip: 'Đánh dấu đơn hàng sẵn sàng giao?',
-  startShipping: 'Bắt đầu giao hàng mô phỏng?',
+  startShipping: 'Bắt đầu giao hàng? Hệ thống sẽ tạo vận đơn với đơn vị vận chuyển (Goship) và trừ hàng khỏi lô.',
   rejectConfirm: code => `Bạn có chắc chắn muốn từ chối đơn hàng ${code} không?`,
   popupBlockedNotice: 'Vui lòng cho phép mở cửa sổ popup để in phiếu đóng gói.',
   moderationApproveConfirm: name => `Bạn có chắc chắn muốn duyệt sản phẩm "${name}" không?`,

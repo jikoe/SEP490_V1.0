@@ -280,7 +280,8 @@ internal sealed class CommerceFixture
         RetailCartService = new RetailCartService(Carts, Work, Pricing, Clock);
         var fulfillmentRules = new FulfillmentRules(Clock);
         OrderRefundService = new OrderRefundService(Orders, fulfillmentRules, Clock);
-        OrderService = new OrderFulfillmentService(Orders, Work, fulfillmentRules, Clock, Files, refundService: OrderRefundService);
+        OrderService = new OrderFulfillmentService(Orders, Work, fulfillmentRules, Clock, Files,
+            new FakeBooking(AgriSustain.Application.Interfaces.ShipmentBookingResult.Booked("GS1", "GA6NWFXL", "GHTK", 19540)), refundService: OrderRefundService);
         FarmerOrderService = new FarmerOrderService(Orders, OrderService);
     }
     public ProductRequest Request => new("Tomato", 201, "kg", "Fresh tomato", 30000, 10, 25000,

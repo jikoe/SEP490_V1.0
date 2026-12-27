@@ -15,6 +15,9 @@ public sealed record FarmerComplaintResponseRequest(
     string RequestKey
 );
 
+/// <summary>Return policy: the farm accepts the RetailCustomer's refund request (no goods are sent back).</summary>
+public sealed record FarmerAcceptReturnRequest(string Version, string RequestKey, string? Note = null);
+
 public sealed record FarmerComplaintFile(long Id, string Name, string Url, string? Description);
 
 public sealed record FarmerComplaintRequest(
@@ -52,7 +55,9 @@ public sealed record FarmerComplaintDetail(
     IReadOnlyList<FarmerComplaintHistory> History,
     string Version,
     bool NotificationPending,
-    string? Message = null
+    string? Message = null,
+    bool CanAccept = false,
+    decimal? RequestedRefundAmount = null
 );
 
 public sealed record FarmerComplaintListItem(

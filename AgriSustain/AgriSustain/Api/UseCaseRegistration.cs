@@ -52,6 +52,9 @@ public static class UseCaseRegistration
         });
         services.AddScoped<IAddressCatalog, GoshipAddressCatalog>();
         services.AddScoped<IShippingRateProvider, GoshipShippingRateProvider>();
+        // UC-FAR-06: the farm's "start shipping" creates a real Goship waybill (POST /shipments).
+        services.AddScoped<IShipmentBookingService, GoshipShipmentBookingService>();
+        services.AddScoped<ICarrierTrackingService, GoshipTrackingService>();
         services.AddOptions<CheckoutPolicy>().Bind(configuration.GetSection("Checkout"))
             .Validate(policy => policy.QuoteMinutes is >= 1 and <= 60
                 && policy.ReservationMinutes is >= 1 and <= 120

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AgriSustain.Application.Common;
+using AgriSustain.Application.DTOs.Checkout;
 using AgriSustain.Application.DTOs.Orders;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Domain.Entities;
@@ -13,6 +14,7 @@ public sealed partial class OrderFulfillmentService(
     FulfillmentRules rules,
     TimeProvider clock,
     IFileStorageService storage,
+    IShipmentBookingService shipmentBooking,
     INotificationGateway? notificationGateway = null,
     OrderRefundService? refundService = null,
     OrderNotificationService? notificationService = null,
@@ -166,6 +168,7 @@ public sealed partial class OrderFulfillmentService(
         }
 
         decimal refundedAmount = 0;
+        ShipmentBookingResult? booking = null;
         string previous = order.Status;
         var now = clock.GetUtcNow().UtcDateTime;
 
@@ -233,7 +236,14 @@ public sealed partial class OrderFulfillmentService(
                 break;
             case "dispatch"
             or "start-shipping":
-                Dispatch(order, userId, request.RequestKey, now);
+                // The farm gets a real Goship waybill (POST /rates then POST /shipments) before the goods leave
+                // stock. Without a waybill the order stays ready to ship and the farm sees the reason.
+                booking = await shipmentBooking.BookAsync(BuildBookingRequest(order), cancellationToken);
+                if (!booking.Succeeded)
+                {
+                    return Fail(booking.IsDataError ? "CONFLICT" : "UNAVAILABLE", booking.Error!);
+                }
+                Dispatch(order, userId, request.RequestKey, now, booking);
                 ApplyAction(order, action, request.RequestKey);
                 break;
             case "reject":
@@ -283,7 +293,9 @@ public sealed partial class OrderFulfillmentService(
         // UC-RC-04: a customer cancel request is answered by what the farm does next.
         SettleCancelRequest(order, now);
 
-        string historyReason = request.Reason is null
+        string historyReason = booking is not null
+            ? $"Nông trại bắt đầu giao hàng qua Goship ({booking.CarrierName ?? "đơn vị vận chuyển"}), mã vận đơn {booking.TrackingNumber}"
+            : request.Reason is null
             ? FulfillmentRules.HistoryReason(action)!
             : request.Reason
                 + (
@@ -313,7 +325,18 @@ public sealed partial class OrderFulfillmentService(
                 Action = action,
                 TraceId = request.RequestKey,
                 OldValue = previous,
-                NewValue = JsonSerializer.Serialize(new { order.Status, request.Explanation }),
+                NewValue = JsonSerializer.Serialize(booking is null
+                    ? new { order.Status, request.Explanation }
+                    : (object)new
+                    {
+                        order.Status,
+                        request.Explanation,
+                        Carrier = "Goship",
+                        booking.CarrierShipmentId,
+                        booking.TrackingNumber,
+                        booking.CarrierName,
+                        booking.Fee,
+                    }),
                 OccurredAt = now,
             }
         );
@@ -342,12 +365,12 @@ public sealed partial class OrderFulfillmentService(
             string buyerMessage = action switch
             {
                 "dispatch" or "start-shipping" =>
-                    $"Đơn hàng {order.SellerOrderCode} đã bắt đầu giao mô phỏng. Bạn có thể theo dõi tiến độ tại Chi tiết đơn hàng.",
+                    $"Đơn hàng {order.SellerOrderCode} đã được giao cho {booking!.CarrierName ?? "đơn vị vận chuyển"}, mã vận đơn {booking.TrackingNumber}. Bạn có thể theo dõi tiến độ tại Chi tiết đơn hàng.",
                 "reject" => refundedAmount > 0
                     ? $"Đơn hàng {order.SellerOrderCode} đã bị từ chối bởi nông trại. Lý do: {request.Explanation ?? request.Reason}. Khoản hoàn {refundedAmount:N0} ₫ đang chờ bộ phận Tài chính chuyển khoản; bộ phận Tài chính sẽ xử lý về tài khoản đã lưu."
                     : $"Đơn hàng {order.SellerOrderCode} đã bị từ chối. Lý do: {request.Explanation ?? request.Reason}",
                 "confirm" => $"Đơn hàng {order.SellerOrderCode} đã được xác nhận và đang chuẩn bị.",
-                "ready" => $"Đơn hàng {order.SellerOrderCode} đã sẵn sàng giao mô phỏng.",
+                "ready" => $"Đơn hàng {order.SellerOrderCode} đã sẵn sàng giao.",
                 "delivery-report" =>
                     $"Đã ghi nhận vấn đề giao hàng hoặc hàng trả cho đơn {order.SellerOrderCode}. Vụ việc đang chờ xem xét.",
                 _ =>
@@ -361,8 +384,54 @@ public sealed partial class OrderFulfillmentService(
             );
         }
 
-        await repository.SaveFulfillmentAsync(order, unitOfWork, cancellationToken);
+        try
+        {
+            await repository.SaveFulfillmentAsync(order, unitOfWork, cancellationToken);
+        }
+        catch when (booking?.CarrierShipmentId is not null)
+        {
+            // The waybill exists at Goship but the order was not saved: remove it so a retry does not book twice.
+            await shipmentBooking.CancelAsync(booking.CarrierShipmentId, CancellationToken.None);
+            throw;
+        }
         return FeatureResult<SellerOrderResponse>.Ok(repository.Map(order));
+    }
+
+    /// <summary>
+    /// Waybill data of the seller order: the farm (pickup address from its profile, owner's phone) sends one parcel
+    /// to the recipient snapshot of the order; the subtotal is the declared value.
+    /// </summary>
+    private static ShipmentBookingRequest BuildBookingRequest(SellerOrder order)
+    {
+        var farm = order.FarmerProfile;
+        var placed = order.Order;
+        string? note = string.IsNullOrWhiteSpace(placed.OrderNotes) ? null : placed.OrderNotes.Trim();
+        return new ShipmentBookingRequest(
+            farm.FarmerProfileId,
+            order.SellerOrderCode,
+            new ShipmentParty(
+                farm.FarmName,
+                farm.User?.PhoneNumber ?? "",
+                farm.Address,
+                farm.PickupProvinceCode,
+                farm.PickupDistrictCode,
+                farm.PickupWardCode
+            ),
+            new ShipmentParty(
+                placed.RecipientNameSnapshot,
+                placed.RecipientPhoneSnapshot,
+                string.IsNullOrWhiteSpace(placed.AddressDetailSnapshot)
+                    ? placed.ShippingAddress
+                    : placed.AddressDetailSnapshot,
+                placed.ProvinceCodeSnapshot,
+                placed.DistrictCodeSnapshot,
+                placed.WardCodeSnapshot
+            ),
+            order.OrderItems.Select(item => new ShippingPackageLine(item.UnitSnapshot, item.Quantity)).ToList(),
+            order.Subtotal,
+            string.IsNullOrWhiteSpace(placed.DeliveryMethod) ? "Standard" : placed.DeliveryMethod,
+            note is null ? null : note[..Math.Min(note.Length, 255)]
+        );
     }
 
     /// <summary>
@@ -689,9 +758,20 @@ public sealed partial class OrderFulfillmentService(
         );
     }
 
-    private void Dispatch(SellerOrder order, long userId, string requestKey, DateTime now)
+    private void Dispatch(
+        SellerOrder order,
+        long userId,
+        string requestKey,
+        DateTime now,
+        ShipmentBookingResult booking
+    )
     {
-        var shipment = new Shipment { ShipmentStatus = "InTransit", ShippedAt = now };
+        var shipment = new Shipment
+        {
+            ShipmentStatus = "InTransit",
+            ShippedAt = now,
+            TrackingNumber = booking.TrackingNumber,
+        };
         foreach (var allocation in order.OrderItems.SelectMany(x => x.OrderItemBatchAllocations))
         {
             allocation.HarvestBatch.ConsumeReservation(allocation.AllocatedQuantity);
@@ -704,7 +784,7 @@ public sealed partial class OrderFulfillmentService(
                     RecordedByUserId = userId,
                     MovementType = "StockOut",
                     QuantityChange = -allocation.AllocatedQuantity,
-                    Reason = "Simulated dispatch",
+                    Reason = $"Goship dispatch {booking.TrackingNumber}",
                     OccurredAt = now,
                     RequestKey = requestKey + ":" + allocation.OrderItemBatchAllocationId,
                 }
