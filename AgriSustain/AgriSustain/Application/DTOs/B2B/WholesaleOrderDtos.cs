@@ -94,7 +94,8 @@ public sealed record WholesalePriceCalculationResponse(
     string? ErrorMessage,
     decimal VoucherDiscount = 0m,
     string? AppliedVoucherCode = null,
-    string? VoucherWarning = null)
+    string? VoucherWarning = null,
+    string? ShippingError = null)
 {
     public decimal TotalAmount => FinalTotal;
 }

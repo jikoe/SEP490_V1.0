@@ -23,9 +23,10 @@ const OrderMessages = {
   readySuccess: "Đơn hàng sẵn sàng giao.",
   actionFailed: "Thao tác không thành công.",
   readyFailed: "Lỗi khi đánh dấu sẵn sàng giao.",
-  shippingSuccess: "Đã bắt đầu giao hàng mô phỏng.",
+  shippingSuccess: "Đã bắt đầu giao hàng.",
+  shippingBooked: (tracking) => `Đã tạo vận đơn, mã vận đơn ${tracking}. Xem mục Hành trình vận chuyển để biết hãng đã nhận đơn chưa.`,
   shippingFailed: "Bắt đầu giao hàng thất bại.",
-  shippingApiFailed: "Lỗi khi gọi API giao hàng mô phỏng.",
+  shippingApiFailed: "Lỗi khi gọi API giao hàng.",
   rejectReasonRequired:
     "Vui lòng nhập lý do từ chối. Không được để trống hoặc chỉ nhập khoảng trắng.",
   rejectFailed: "Từ chối đơn hàng thất bại.",

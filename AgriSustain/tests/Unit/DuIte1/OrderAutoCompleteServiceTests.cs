@@ -190,6 +190,25 @@ public sealed class OrderAutoCompleteServiceTests
         Assert.False(OrderFeedbackRules.CanComplain(order, item, Now.AddHours(49)));
     }
 
+    [Fact(DisplayName = "UTC-AC11 A waybill completes only 3 days after the carrier reported its delivery")]
+    public async Task Waybill_CountsFromCarrierDelivery()
+    {
+        var undelivered = Add(13, Farm(131, "Shipping", Now.AddDays(-30)));
+        var recent = Add(14, Farm(141, "Shipping", Now.AddDays(-30)));
+        // Delivered before the expected date: the carrier's time counts.
+        var due = Add(15, "Retail", "Shipping", Now.AddDays(2), Farm(151, "Shipping", Now.AddDays(-30)));
+        foreach (var order in new[] { undelivered, recent, due })
+        {
+            order.SellerOrders.Single().Shipments.Single().TrackingNumber = $"GS{order.OrderId}";
+        }
+        recent.SellerOrders.Single().Shipments.Single().DeliveredAt = Now.AddDays(-2);
+        due.SellerOrders.Single().Shipments.Single().DeliveredAt = Now.AddDays(-3);
+
+        Assert.Equal(1, await Service().CompleteDueOrdersAsync(default));
+        Assert.Equal(("Shipping", "Shipping", "Completed"),
+            (undelivered.OrderStatus, recent.OrderStatus, due.OrderStatus));
+    }
+
     private sealed class Repository : IOrderAutoCompleteRepository
     {
         public List<Order> Orders { get; } = [];

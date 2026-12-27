@@ -82,7 +82,10 @@ public sealed record OrderDetailDto(
     bool ComplaintNeedsResponse = false,
     bool CanSubmitComplaint = false,
     bool CanRefuseDelivery = false,
-    IReadOnlyList<TransferRefundNoticeDto>? TransferRefunds = null);
+    IReadOnlyList<TransferRefundNoticeDto>? TransferRefunds = null,
+    string? AddressDetail = null,
+    string? AddressArea = null,
+    bool CanEditRecipient = false);
 
 /// <summary>
 /// GBR-37: a bank credit for this order that could not pay it and is refunded in full. Shown on the payment and
@@ -101,6 +104,7 @@ public static class OrderActions
     public const string SubmitComplaint = "SubmitComplaint";
     public const string ConfirmReceived = "ConfirmReceived";
     public const string RefuseDelivery = "RefuseDelivery";
+    public const string EditRecipient = "EditRecipient";
 }
 
 public sealed record OrderStatusTimelineDto(

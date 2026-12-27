@@ -152,6 +152,9 @@ public sealed class FarmerComplaintRepository(AgriSustainContext db) : IFarmerCo
             .Include(x => x.SellerOrder!)
             .ThenInclude(x => x.Order)
             .ThenInclude(x => x.BuyerUser)
+            // Return policy: the requested lines give the amount the farm would refund by accepting.
+            .Include(x => x.SellerOrder!)
+            .ThenInclude(x => x.OrderItems)
             .Include(x => x.DisputeEvidenceRequests)
             .Include(x => x.DisputeEvidences)
             .Include(x => x.RefundTransactions)

@@ -124,6 +124,7 @@ const ConsumerProfile = (() => {
       if (!$('addr-ward').value) e.wardCode = 'Vui lòng chọn Phường / Xã.';
       if (!$('addr-detail').value.trim()) e.addressDetail = 'Vui lòng nhập số nhà, tên đường.';
       else if ($('addr-detail').value.trim().length > 150) e.addressDetail = 'Địa chỉ chi tiết tối đa 150 ký tự.';
+      else if (AddressCheck.error($('addr-detail').value)) e.addressDetail = AddressCheck.error($('addr-detail').value);
     }
     return e;
   }

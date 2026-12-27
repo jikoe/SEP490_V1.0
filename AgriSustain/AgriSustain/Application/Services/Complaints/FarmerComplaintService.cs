@@ -15,10 +15,85 @@ public sealed class FarmerComplaintService(
     IFarmerComplaintFiles files,
     INotificationGateway gateway,
     TimeProvider clock,
-    ILogger<FarmerComplaintService> logger
+    ILogger<FarmerComplaintService> logger,
+    IFarmerReturnAcceptance? acceptance = null,
+    ReturnPolicyRules? policy = null
 )
 {
+    private readonly ReturnPolicyRules _policy = policy ?? new ReturnPolicyRules();
+
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// Return policy, farm accepts the RetailCustomer's refund request within its response window. Same guards as a
+    /// response (approved farm, owned complaint, open unexpired request, current version), then the refund request
+    /// for Finance is created by <see cref="IFarmerReturnAcceptance"/> in the same transaction. No goods are sent
+    /// back (fresh produce). To contest the request the farm sends a response instead, which Customer Support decides.
+    /// </summary>
+    public async Task<FeatureResult<FarmerComplaintDetail>> AcceptAsync(
+        long actor,
+        long id,
+        FarmerAcceptReturnRequest input,
+        CancellationToken ct
+    )
+    {
+        if (acceptance is null)
+        {
+            return FeatureResult<FarmerComplaintDetail>.Fail("UNAVAILABLE", FarmerComplaintMessages.SaveFailed);
+        }
+        if (input is null
+            || !Guid.TryParseExact(input.RequestKey, "D", out _)
+            || input.Version?.Length != 64)
+        {
+            return FeatureResult<FarmerComplaintDetail>.Fail("VALIDATION", FarmerComplaintMessages.Conflict);
+        }
+        if (input.Note?.Trim().Length > 500)
+        {
+            return FeatureResult<FarmerComplaintDetail>.Fail(
+                "VALIDATION", FarmerComplaintMessages.AcceptNoteInvalid);
+        }
+        await unit.BeginAsync(ct);
+        try
+        {
+            if (!await Eligible(actor, true, ct))
+            {
+                return await Abort("FORBIDDEN", FarmerComplaintMessages.Forbidden);
+            }
+            var ticket = await repository.LoadOwnedContextAsync(actor, id, true, ct);
+            if (ticket is null)
+            {
+                return await Abort("FORBIDDEN", FarmerComplaintMessages.Forbidden);
+            }
+            var before = await Map(actor, ticket, ct);
+            if (!before.CanAccept)
+            {
+                bool expired = ticket.DisputeEvidenceRequests.Any(request =>
+                    request.IsOpenFor(actor) && Now > request.ResponseDeadline);
+                return await Abort("CONFLICT",
+                    expired ? FarmerComplaintMessages.Expired : FarmerComplaintMessages.Closed);
+            }
+            if (input.Version != before.Version)
+            {
+                return await Abort("CONFLICT", FarmerComplaintMessages.Conflict);
+            }
+            var accepted = await acceptance.AcceptByFarmerAsync(id, actor, input.Note?.Trim(), ct);
+            if (!accepted.IsSuccess)
+            {
+                return await Abort("CONFLICT", accepted.Error!.Message);
+            }
+            await unit.CommitAsync(ct);
+        }
+        catch
+        {
+            await unit.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+        var result = await GetComplaintAsync(actor, id, ct);
+        return result.IsSuccess
+            ? FeatureResult<FarmerComplaintDetail>.Ok(
+                result.Value! with { Message = FarmerComplaintMessages.Accepted })
+            : result;
+    }
 
     public async Task<FeatureResult<FarmerComplaintPage>> GetComplaintsAsync(
         long actor,
@@ -402,7 +477,7 @@ public sealed class FarmerComplaintService(
             ticket.Description,
             ticket.TicketStatus,
             sellerOrder.DeliveredAt,
-            sellerOrder.DeliveredAt?.AddHours(48),
+            sellerOrder.DeliveredAt?.AddHours(_policy.RequestWindowHours),
             ticket.ResolutionNotes,
             ticket.RefundAmount,
             refund,
@@ -415,7 +490,13 @@ public sealed class FarmerComplaintService(
                 .ToList(),
             histories,
             version,
-            await repository.HasFailedNotificationsAsync(ticket.DisputeTicketId, ct)
+            await repository.HasFailedNotificationsAsync(ticket.DisputeTicketId, ct),
+            CanAccept: acceptance is not null
+                && requests.Any(request => request.CanRespond)
+                && ticket.DisputeReason != "ContractDeliveryDiscrepancy",
+            RequestedRefundAmount: ticket.IsAwaitingDecision && sellerOrder.OrderItems.Count > 0
+                ? ReturnPolicyRules.RequestedRefundAmount(ticket)
+                : null
         );
     }
 }

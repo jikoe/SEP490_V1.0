@@ -22,14 +22,16 @@ public sealed class UnitOfWork : IUnitOfWork, AgriSustain.Application.Interfaces
     public IOrderTrackingRepository Orders { get; }
 
     public UnitOfWork(AgriSustainContext db, SqlDemoDependencies demoStore, TimeProvider? clock = null,
-        AgriSustain.Application.Services.FulfillmentRules? fulfillmentRules = null)
+        AgriSustain.Application.Services.FulfillmentRules? fulfillmentRules = null,
+        AgriSustain.Application.Services.Complaints.ReturnPolicyRules? returnPolicy = null)
     {
         _db = db;
         _demoStore = demoStore;
         Auth = new AuthRepository(db, demoStore);
         Profiles = new ProfileRepository(db);
         // GBR-38: the rules give the order detail the farm's confirm deadline.
-        Orders = new OrderTrackingRepository(db, clock ?? TimeProvider.System, fulfillmentRules);
+        Orders = new OrderTrackingRepository(
+            db, clock ?? TimeProvider.System, fulfillmentRules, returnPolicy);
     }
 
     public async Task<Result<T>> ReadAsync<T>(

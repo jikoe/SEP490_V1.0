@@ -25,7 +25,7 @@ public sealed class FulfillmentRulesDisplayTests
     [Theory]
     [InlineData("confirm", "Nông trại xác nhận đơn hàng")]
     [InlineData("ready", "Nông trại đánh dấu sẵn sàng giao")]
-    [InlineData("dispatch", "Nông trại bắt đầu giao hàng mô phỏng")]
+    [InlineData("dispatch", "Nông trại bắt đầu giao hàng")]
     [InlineData("delivery-report", "Nông trại báo giao hàng không thành công")]
     [InlineData("Khách yêu cầu hủy: Đặt nhầm", "Khách yêu cầu hủy: Đặt nhầm")]
     [InlineData(null, null)]

@@ -51,7 +51,8 @@ public sealed record ShipmentResponse(
     string Status,
     DateTime? ShippedAt,
     DateTime? DeliveredAt,
-    DateTime? ReceivedAt
+    DateTime? ReceivedAt,
+    string? TrackingNumber = null
 );
 
 public sealed record EvidenceRequestResponse(
@@ -153,6 +154,35 @@ public sealed record BuyerCancelRequest(string? Reason, string? RequestKey);
 
 /// <summary>Outcome of a customer cancel: Cancelled (with any refund requested) or Requested (waiting for the farm).</summary>
 public sealed record BuyerCancelResult(string Outcome, string Message, decimal RefundAmount);
+
+/// <summary>UC-RC-04: customer corrects who receives the order and the street; the ward cannot change.</summary>
+public sealed record UpdateRecipientRequest(string? RecipientName, string? Phone, string? Detail, string? RequestKey);
+
+public sealed record UpdateRecipientResult(string Message);
+
+public sealed record FailedDeliveryQuery(string? Keyword = null, int Page = 1, int PageSize = 20);
+
+/// <summary>An order whose delivery failed at least once and is still open. Times are UTC.</summary>
+public sealed record FailedDeliveryRow(long SellerOrderId, string SellerOrderCode, string Status, string FarmName,
+    string RecipientName, string? TrackingNumber, DateTime? FailedAt);
+
+/// <summary>
+/// BlockedReason: why nothing can be asked of the carrier now. CanEditRecipient is false once another parcel of the
+/// order arrived at the address. Version changes with every step of the order.
+/// </summary>
+public sealed record FailedDeliveryDetail(long SellerOrderId, string SellerOrderCode, string OrderCode, string Status,
+    string FarmName, string? FarmPhone, string? TrackingNumber, string RecipientName, string RecipientPhone,
+    string AddressDetail, string AddressArea, string? BlockedReason, bool CanEditRecipient, int Version,
+    IReadOnlyList<DeliveryHistoryItem> History);
+
+public sealed record DeliveryHistoryItem(DateTime At, string Text);
+
+/// <summary>Note: what the customer confirmed. The recipient is sent whole, changed or not.</summary>
+public sealed record RedeliveryRequest(string? RecipientName, string? Phone, string? Detail, string? Note, int Version,
+    string? RequestKey);
+
+/// <summary>Requested is false when only the new recipient was saved and the carrier did not take the redelivery.</summary>
+public sealed record RedeliveryResult(bool Requested, string Message);
 
 /// <summary>UC-FAR-06: the farm approves or declines a customer cancel request.</summary>
 public sealed record CancelRequestDecision(bool Approve, string? Note, string? RequestKey);

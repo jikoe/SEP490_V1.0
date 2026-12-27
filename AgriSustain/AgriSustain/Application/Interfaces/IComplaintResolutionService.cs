@@ -1,5 +1,6 @@
 using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Complaints;
+using AgriSustain.Domain.Entities;
 
 namespace AgriSustain.Application.Interfaces;
 
@@ -72,4 +73,24 @@ public interface IComplaintEvidenceTimeoutProcessor
     /// <param name="cancellationToken">Cancels the database work when the HTTP request is aborted.</param>
     /// <returns>How many complaints were decided in this batch.</returns>
     Task<int> ResolveOverdueAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Return policy: the farm accepts a RetailCustomer's refund request within its response window, so the refund
+/// request for Finance is created without waiting for Customer Support.
+/// </summary>
+public interface IFarmerReturnAcceptance
+{
+    /// <summary>
+    /// Records the farm's acceptance on the complaint: closes the farm's open request, refunds the requested lines
+    /// (full refund for the whole seller order), moves the seller order to RefundPending and notifies Finance, the
+    /// RetailCustomer and the farm. Nothing is saved; the caller commits.
+    /// </summary>
+    /// <param name="ticketId">Complaint id.</param>
+    /// <param name="farmerUserId">Farm owner who accepts.</param>
+    /// <param name="note">Optional note shown in the decision.</param>
+    /// <param name="cancellationToken">Cancels the database work when the HTTP request is aborted.</param>
+    /// <returns>The refund created, or the error that stopped it.</returns>
+    Task<Result<RefundTransaction>> AcceptByFarmerAsync(
+        long ticketId, long farmerUserId, string? note, CancellationToken cancellationToken);
 }

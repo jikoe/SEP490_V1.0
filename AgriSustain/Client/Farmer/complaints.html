@@ -100,13 +100,29 @@
               <h2>Yêu cầu giải trình</h2>
               <dl id="requestDetails"></dl>
               <p class="hint">
-                Yêu cầu ban đầu và yêu cầu bổ sung đều có thời hạn phản hồi 48 giờ. Thời hạn được
-                tính từ lúc gửi từng yêu cầu.
+                Mỗi yêu cầu có hạn phản hồi riêng (xem "Hạn phản hồi"), tính từ lúc gửi yêu cầu. Quá hạn
+                mà nông trại không phản hồi, hệ thống hoàn tiền cho người mua.
               </p>
             </section>
           </div>
+          <section class="panel" id="acceptPanel" hidden>
+            <h2 id="acceptTitle">Chấp nhận yêu cầu hoàn tiền</h2>
+            <p class="hint" id="acceptHint"></p>
+            <label for="acceptNote">
+              <span>Ghi chú cho người mua (không bắt buộc)</span>
+              <textarea id="acceptNote" rows="2" maxlength="500"
+                placeholder="Ví dụ: Xin lỗi vì lô cà chua bị dập trong lúc vận chuyển."></textarea>
+            </label>
+            <div class="actions">
+              <button type="button" class="primary" id="acceptButton">Chấp nhận hoàn tiền</button>
+            </div>
+          </section>
           <section class="panel">
             <h2>Gửi phản hồi cho Customer Support</h2>
+            <p class="hint">
+              Không đồng ý với yêu cầu hoàn tiền? Gửi giải trình và bằng chứng (ví dụ video đóng gói); Customer
+              Support sẽ xem xét bằng chứng của hai bên và quyết định.
+            </p>
             <form id="responseForm" novalidate>
               <label for="explanation">
                 <span>Nội dung giải trình *</span>

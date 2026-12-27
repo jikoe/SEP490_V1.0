@@ -88,6 +88,27 @@ public interface IFarmerOrderRepository
         CancellationToken ct
     ) => throw new NotSupportedException("Cancel request lookup is not implemented.");
 
+    /// <summary>
+    /// Waybills of dispatched seller orders (not contracts) the carrier has not finished, by shipment id after
+    /// <paramref name="afterShipmentId"/>.
+    /// </summary>
+    Task<IReadOnlyList<UndeliveredWaybill>> UndeliveredWaybillsAsync(
+        long afterShipmentId,
+        int limit,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Waybill lookup is not implemented.");
+
+    /// <summary>Waybills of the seller order when the user is its buyer or its farm; null otherwise.</summary>
+    Task<IReadOnlyList<string>?> WaybillsForPartyAsync(long userId, long sellerOrderId, CancellationToken ct) =>
+        throw new NotSupportedException("Waybill lookup is not implemented.");
+
+    /// <summary>
+    /// Dispatched seller orders (not contracts) whose delivery failed at least once and is not finished, latest first.
+    /// An order back in Shipping stays listed: the carrier takes a redelivery request while it holds the parcel again.
+    /// </summary>
+    Task<PageResult<FailedDeliveryRow>> SearchFailedDeliveriesAsync(string? keyword, int page, int pageSize,
+        CancellationToken ct) => throw new NotSupportedException("Failed delivery search is not implemented.");
+
     /// <summary>Loads a seller order with the same context as a farm action, for a system job (no owner check).</summary>
     Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         throw new NotSupportedException("System order loading is not implemented.");
@@ -100,3 +121,6 @@ public interface IFarmerOrderRepository
     /// <summary>UC-RC-09: loads the pre-order campaign of each pre-order item of the seller order (navigation fix-up).</summary>
     Task LoadPreOrderCampaignsAsync(SellerOrder order, CancellationToken ct) => Task.CompletedTask;
 }
+
+/// <summary>A waybill whose delivery status is still open.</summary>
+public sealed record UndeliveredWaybill(long ShipmentId, long SellerOrderId, string TrackingNumber);

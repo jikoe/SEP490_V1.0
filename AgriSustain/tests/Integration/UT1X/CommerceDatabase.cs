@@ -349,6 +349,7 @@ internal sealed class CommerceDatabase : IAsyncDisposable
         builder.Services.AddScoped<FarmerProductService>();
         builder.Services.AddScoped<IRetailCartService, RetailCartService>();
         builder.Services.AddScoped<OrderFulfillmentService>();
+        builder.Services.AddSingleton<IShipmentBookingService, TestShipmentBooking>();
         builder.Services.AddScoped<IFarmerProductRepository>(s=>s.GetRequiredService<IProductRepository>());
         builder.Services.AddScoped<IRetailCartRepository>(s=>s.GetRequiredService<ICartRepository>());
         builder.Services.AddScoped<IFarmerOrderRepository>(s=>s.GetRequiredService<IOrderRepository>());

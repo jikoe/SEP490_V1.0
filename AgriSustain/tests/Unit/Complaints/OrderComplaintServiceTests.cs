@@ -1,8 +1,10 @@
 using AgriSustain.Application.DTOs.Orders;
 using AgriSustain.Application.Interfaces;
 using AgriSustain.Application.Services;
+using AgriSustain.Application.Services.Complaints;
 using AgriSustain.Domain.Entities;
 using AgriSustain.UnitTests.DuIte1;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -562,6 +564,127 @@ public sealed class OrderComplaintServiceTests
     }
 
     // ---------- Test doubles ----------
+
+    // ---------- Return policy (requested quantities, configurable windows, new reasons) ----------
+
+    private OrderFeedbackService PolicyService(int requestHours, int farmerHours) => new(
+        _store, _store, _store, _store, _store.Clock, NullLogger<OrderFeedbackService>.Instance,
+        new ReturnPolicyRules(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Orders:Returns:RequestWindowHours"] = requestHours.ToString(),
+                ["Orders:Returns:FarmerResponseHours"] = farmerHours.ToString()
+            }).Build()));
+
+    [Fact(DisplayName = "[RET-01] Requested quantity is recorded on the complaint line")]
+    public async Task ComplainAsync_RequestedQuantity_RecordedInDescription()
+    {
+        Eligible();
+
+        var result = await Service().ComplainAsync(20, 1, Request(11) with { Quantities = [1.5m] },
+            RequiredEvidence(), default);
+
+        Assert.True(result.IsSuccess);
+        var ticket = Assert.Single(_store.Tickets);
+        Assert.Contains("(dòng hàng #11): Product 11 [yêu cầu hoàn 1.5/2 kg]", ticket.Description);
+        Assert.Equal([(11L, 1.5m)], OrderFeedbackRules.RequestedRefundLines(ticket, ticket.SellerOrder!));
+    }
+
+    [Fact(DisplayName = "[RET-02] Without quantities the whole delivered quantity is requested")]
+    public async Task ComplainAsync_NoQuantities_RequestsWholeQuantity()
+    {
+        Eligible();
+
+        var result = await Service().ComplainAsync(20, 1, Request(11), RequiredEvidence(), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("[yêu cầu hoàn 2/2 kg]", Assert.Single(_store.Tickets).Description);
+    }
+
+    [Theory(DisplayName = "[RET-03] Requested quantity above the delivered quantity, zero or a count mismatch is refused")]
+    [InlineData(2.001)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(1.0001)]
+    public async Task ComplainAsync_InvalidQuantity_Refused(decimal quantity)
+    {
+        Eligible();
+
+        var result = await Service().ComplainAsync(20, 1, Request(11) with { Quantities = [quantity] },
+            RequiredEvidence(), default);
+
+        Assert.Equal("INVALID_COMPLAINT", result.Error?.Code);
+        Assert.Empty(_store.Tickets);
+        Assert.Empty(_store.SavedFiles);
+    }
+
+    [Fact(DisplayName = "[RET-04] One quantity for two selected lines is refused")]
+    public async Task ComplainAsync_QuantityCountMismatch_Refused()
+    {
+        _store.AddItem(12, 1);
+        Eligible();
+
+        var result = await Service().ComplainAsync(20, 1, Request(11, 12) with { Quantities = [1m] },
+            RequiredEvidence(), default);
+
+        Assert.Equal("INVALID_COMPLAINT", result.Error?.Code);
+        Assert.Empty(_store.Tickets);
+    }
+
+    [Theory(DisplayName = "[RET-05] Wrong item and expired produce are accepted reasons")]
+    [InlineData("WrongItem")]
+    [InlineData("Expired")]
+    public async Task ComplainAsync_NewFreshProduceReasons_Accepted(string reason)
+    {
+        Eligible();
+
+        var result = await Service().ComplainAsync(20, 1, Request(11) with { Reason = reason },
+            RequiredEvidence(), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(reason, Assert.Single(_store.Tickets).DisputeReason);
+    }
+
+    [Fact(DisplayName = "[RET-06] The farm's response deadline comes from Orders:Returns:FarmerResponseHours")]
+    public async Task ComplainAsync_ConfiguredFarmerWindow_SetsDueAt()
+    {
+        Eligible();
+
+        var result = await PolicyService(48, 24).ComplainAsync(20, 1, Request(11), RequiredEvidence(), default);
+
+        Assert.True(result.IsSuccess);
+        var request = Assert.Single(Assert.Single(_store.Tickets).DisputeEvidenceRequests);
+        Assert.Equal(T0.UtcDateTime.AddHours(24), request.DueAt);
+        Assert.Contains(_store.Notifications, n => n.Content.Contains("chấp nhận hoàn tiền"));
+    }
+
+    [Fact(DisplayName = "[RET-07] The request window comes from Orders:Returns:RequestWindowHours")]
+    public async Task ComplainAsync_ConfiguredRequestWindow_Enforced()
+    {
+        Eligible();
+        _store.Item.SellerOrder.DeliveredAt = T0.UtcDateTime.AddHours(-25);
+
+        var shortWindow = await PolicyService(24, 48).ComplainAsync(
+            20, 1, Request(11), RequiredEvidence(), default);
+        var context = await PolicyService(72, 48).GetContextAsync(20, 1, default);
+
+        Assert.Equal("COMPLAINT_NOT_ELIGIBLE", shortWindow.Error?.Code);
+        Assert.Contains("24 giờ", shortWindow.Error!.Message);
+        Assert.True(Assert.Single(context.Value!.Items).CanComplain);
+        Assert.Equal(72, context.Value.ReturnWindowHours);
+    }
+
+    [Fact(DisplayName = "[RET-08] Refusal at the door ignores quantities and covers the whole parcel")]
+    public async Task ComplainAsync_Refusal_IgnoresQuantities()
+    {
+        _store.Ship();
+
+        var result = await Service().ComplainAsync(20, 1, Refusal(11) with { Quantities = [1m] },
+            [Photo()], default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("[yêu cầu hoàn 2/2 kg]", Assert.Single(_store.Tickets).Description);
+    }
 
     private sealed class FeedbackStore : IOrderFeedbackRepository, IOrderFeedbackStorage,
         IUseCaseUnitOfWork, IPersistenceErrorClassifier

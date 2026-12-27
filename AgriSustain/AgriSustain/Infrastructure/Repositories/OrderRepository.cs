@@ -212,6 +212,67 @@ public sealed class OrderRepository(
             .ToListAsync(ct);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<UndeliveredWaybill>> UndeliveredWaybillsAsync(
+        long afterShipmentId,
+        int limit,
+        CancellationToken ct
+    ) =>
+        await context
+            .Shipments.Where(x =>
+                x.ShipmentId > afterShipmentId
+                && x.TrackingNumber != null
+                && (x.ShipmentStatus == "InTransit" || x.ShipmentStatus == "Shipping" || x.ShipmentStatus == "Failed")
+                && x.SellerOrder.B2bcontractId == null
+                && (x.SellerOrder.Status == "Shipping" || x.SellerOrder.Status == "InTransit"
+                    || x.SellerOrder.Status == "DeliveryFailed")
+            )
+            .OrderBy(x => x.ShipmentId)
+            .Select(x => new UndeliveredWaybill(x.ShipmentId, x.SellerOrderId, x.TrackingNumber!))
+            .Take(limit)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public async Task<PageResult<FailedDeliveryRow>> SearchFailedDeliveriesAsync(string? keyword, int page,
+        int pageSize, CancellationToken ct)
+    {
+        var rows = context.SellerOrders.AsNoTracking().Where(x =>
+            (x.Status == "Shipping" || x.Status == "InTransit" || x.Status == "DeliveryFailed")
+            && x.B2bcontractId == null
+            && x.OrderStatusHistories.Any(h => h.NewStatus == "DeliveryFailed"));
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            rows = rows.Where(x => x.SellerOrderCode.Contains(keyword) || x.Order.OrderCode.Contains(keyword)
+                || x.Shipments.Any(s => s.TrackingNumber!.Contains(keyword)));
+        }
+        int total = await rows.CountAsync(ct);
+        var items = await rows
+            .Select(x => new
+            {
+                x.SellerOrderId, x.SellerOrderCode, x.Status, x.FarmerProfile.FarmName,
+                x.Order.RecipientNameSnapshot,
+                Tracking = x.Shipments.OrderByDescending(s => s.ShipmentId).Select(s => s.TrackingNumber).FirstOrDefault(),
+                FailedAt = x.OrderStatusHistories
+                    .Where(h => h.NewStatus == "DeliveryFailed" && h.OldStatus != "DeliveryFailed")
+                    .Max(h => (DateTime?)h.OccurredAt)
+            })
+            .OrderByDescending(x => x.FailedAt).ThenByDescending(x => x.SellerOrderId)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new(items.Select(x => new FailedDeliveryRow(x.SellerOrderId, x.SellerOrderCode, x.Status, x.FarmName,
+            x.RecipientNameSnapshot, x.Tracking, x.FailedAt)).ToList(), total, page, pageSize);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>?> WaybillsForPartyAsync(long userId, long sellerOrderId, CancellationToken ct) =>
+        await context
+            .SellerOrders.Where(x =>
+                x.SellerOrderId == sellerOrderId
+                && (x.Order.BuyerUserId == userId || x.FarmerProfile.UserId == userId)
+            )
+            .Select(x => x.Shipments.Where(s => s.TrackingNumber != null)
+                .OrderBy(s => s.ShipmentId).Select(s => s.TrackingNumber!).ToList())
+            .FirstOrDefaultAsync(ct);
+
+    /// <inheritdoc />
     public Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         Details().SingleOrDefaultAsync(x => x.SellerOrderId == id, ct);
 
@@ -431,7 +492,8 @@ public sealed class OrderRepository(
                     x.ShipmentStatus,
                     x.ShippedAt,
                     x.DeliveredAt,
-                    x.ReceivedAt
+                    x.ReceivedAt,
+                    x.TrackingNumber
                 ))
                 .ToList(),
             order

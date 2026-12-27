@@ -1,9 +1,12 @@
+using AgriSustain.Domain.Entities;
+
 namespace AgriSustain.Application.DTOs.Orders;
 
 public sealed record OrderFeedbackContext(
     long OrderId, string OrderCode, string Status, DateTime OrderDate, decimal Total,
     string RecipientName, string RecipientPhone, string Address,
-    IReadOnlyList<OrderFeedbackItem> Items);
+    IReadOnlyList<OrderFeedbackItem> Items,
+    int ReturnWindowHours = OrderFeedbackRules.DefaultRequestWindowHours);
 
 public sealed record OrderFeedbackItem(
     long Id, long ProductId, string Name, string Category, string FarmName,
@@ -17,7 +20,8 @@ public sealed record ExistingReview(int Rating, string? Comment);
 public sealed record ReviewSubmission(int Rating, string? Comment);
 
 public sealed record ComplaintSubmission(
-    IReadOnlyList<long> OrderItemIds, string? Reason, string? Description);
+    IReadOnlyList<long> OrderItemIds, string? Reason, string? Description,
+    IReadOnlyList<decimal>? Quantities = null);
 
 public sealed record ComplaintSubmissionResponse(IReadOnlyList<long> Ids, string Message);
 

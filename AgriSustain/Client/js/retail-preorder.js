@@ -85,8 +85,16 @@
 
   function invalidate() {
     state.quote = null;
+    paintAddressWarning();
     document.getElementById('btn-confirm').disabled = true;
     document.getElementById('po-summary').innerHTML = '<p class="muted">Thông tin đã thay đổi. Chọn “Tính phí giao hàng” để xem tổng tiền.</p>';
+  }
+
+  function paintAddressWarning() {
+    const form = document.getElementById('po-form');
+    const a = readForm(form).address;
+    document.getElementById('detail-warning').textContent = AddressCheck.warning(a.detail, [a.ward, a.district, a.province],
+      [...state.wards, ...state.districts, ...state.provinces].map((item) => item.name));
   }
 
   function readForm(form) {
@@ -133,6 +141,7 @@
     if (!a.districtCode) e['address.districtCode'] = 'Chọn quận / huyện.';
     if (!a.wardCode) e['address.wardCode'] = 'Chọn phường / xã.';
     if (!a.detail) e['address.detail'] = 'Nhập địa chỉ chi tiết.';
+    else if (AddressCheck.error(a.detail)) e['address.detail'] = AddressCheck.error(a.detail);
     return e;
   }
 
@@ -166,7 +175,7 @@
     const q = res.data;
     document.getElementById('po-summary').innerHTML = `
       <div class="po-row"><span>${esc(q.productName)} × ${qty(q.input.quantity)} ${esc(q.unit)}</span><span>${Utils.formatVND(q.subtotal)}</span></div>
-      <div class="po-row"><span>Phí giao hàng (Goship)</span><span>${Utils.formatVND(q.deliveryFee)}</span></div>
+      <div class="po-row"><span>Phí giao hàng</span><span>${Utils.formatVND(q.deliveryFee)}</span></div>
       <div class="po-row po-total"><span>Tổng thanh toán</span><span>${Utils.formatVND(q.total)}</span></div>
       <p class="acc-hint">Giao dự kiến ${day(q.deliveryFrom)} – ${day(q.deliveryTo)} · Bản tóm tắt có hiệu lực 5 phút.</p>`;
     document.getElementById('btn-confirm').disabled = false;

@@ -90,6 +90,8 @@
                   <label class="co-field">
                     Số nhà, tên đường *
                     <input required maxlength="255" id="addressDetail" placeholder="Ví dụ: Số 12 Nguyễn Trãi" oninput="handleAddressChange('detail', this.value)">
+                    <small id="detail-error" style="color:#b3261e; display:none;" role="alert"></small>
+                    <small id="detail-warning" style="color:#7a4c00; display:none;" role="status"></small>
                   </label>
 
                   <div class="notice error" id="address-error-notice" style="display: none;" role="alert"></div>
@@ -99,7 +101,7 @@
                 <fieldset class="co-card" id="card-delivery">
                   <legend class="co-head">
                     <span class="co-num">2</span>Hình thức giao
-                    <span class="co-head-hint">Giá từ Goship theo địa chỉ</span>
+                    <span class="co-head-hint">Giá từ đơn vị vận chuyển theo địa chỉ</span>
                   </legend>
 
                   <div class="co-grid-2">
@@ -266,6 +268,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/address-check.js"></script>
 
   <script>
     /* ==========================================================================
@@ -924,6 +927,19 @@
       return JSON.stringify(body);
     }
 
+    function paintDetailCheck() {
+      const recipient = state.form.address;
+      const error = AddressCheck.error(recipient.detail);
+      const warning = AddressCheck.warning(recipient.detail,
+        [recipient.ward, recipient.district, recipient.province],
+        [...state.wards, ...state.districts, ...state.provinces].map((item) => item.name));
+      [['detail-error', error], ['detail-warning', warning]].forEach(([id, text]) => {
+        const box = document.getElementById(id);
+        box.textContent = text;
+        box.style.display = text ? 'block' : 'none';
+      });
+    }
+
     function isQuoteReady() {
       const recipient = state.form.address;
       const areaReady = Boolean(recipient.provinceCode && recipient.districtCode)
@@ -932,7 +948,7 @@
         && state.wards.some((item) => item.code === recipient.wardCode);
       const recipientReady = recipient.recipientName.trim().length >= 2
         && phonePattern.test(recipient.phone.trim())
-        && recipient.detail.trim().length > 0;
+        && recipient.detail.trim().length > 0 && !AddressCheck.error(recipient.detail);
       const lines = state.context?.selectedItems || [];
       return areaReady && recipientReady && lines.length > 0;
     }
@@ -942,10 +958,11 @@
     }
 
     function updateSubtitle() {
+      paintDetailCheck();
       const lines = (isFreshQuote() ? state.quote.lines : null) || state.context?.selectedItems || [];
       const parcels = getParcels(lines);
       const subEl = document.getElementById('co-subtitle');
-      subEl.textContent = `${lines.length} sản phẩm từ ${parcels.length} nông trại · mỗi nông trại gửi một kiện riêng qua Goship`;
+      subEl.textContent = `${lines.length} sản phẩm từ ${parcels.length} nông trại · mỗi nông trại gửi một kiện riêng`;
       subEl.style.display = 'block';
     }
 

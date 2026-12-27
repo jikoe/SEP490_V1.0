@@ -86,6 +86,8 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/address-check.js"></script>
+  <script src="../js/shipment-journey.js"></script>
   <script>
     /*
      * UC-RC-04 Track Retail Order (SCR-12 Order History, SCR-16 Order Detail).
@@ -114,6 +116,7 @@
     const orderCode = new URLSearchParams(location.search).get('orderCode') || '';
     const state = { tab: 'All', keyword: orderCode.trim().slice(0, 100), page: 1, pageSize: 10 };
     let batches = {};
+    let detail = null;
 
     function badge(value) {
       const s = STATUS[value] || { label: value, color: '#4d695a', bg: '#eef3ef' };
@@ -270,6 +273,8 @@
         return;
       }
       renderDetail(res.data);
+      document.querySelectorAll('#order-detail-content [data-journey]')
+        .forEach((box) => ShipmentJourney.load(box, box.dataset.journey));
       document.getElementById('order-detail-modal').showModal();
     }
 
@@ -279,6 +284,7 @@
 
     function renderDetail(d) {
       const actions = d.allowedActions || [];
+      detail = d;
       const windowMessage = 'Bạn có thể gửi khiếu nại cho sản phẩm đủ điều kiện trong vòng 48 giờ kể từ lúc nhận hàng.';
       let complaintHint = windowMessage;
       if (d.orderStatus === 'PendingPayment') {
@@ -313,6 +319,7 @@
                 </tr>`).join('')}</tbody>
             </table>
           </div>
+          ${d.trackingNumber ? `<div data-journey="${Number(so.sellerOrderId)}"></div>` : ''}
         </div>`).join('');
 
       const timeline = (d.timeline || []).length ? `
@@ -357,6 +364,7 @@
           <div style="border:1px solid #e0eae2; border-radius:8px; padding:12px; font-size:13px;">
             <strong>${esc(d.recipientName)}</strong> · ${esc(d.recipientPhone)}
             <div class="muted" style="margin-top:4px;">${esc(d.shippingAddress)}</div>
+            ${actions.includes('EditRecipient') ? '<button type="button" class="text-button" style="margin-top:8px;" onclick="openRecipient()">Sửa người nhận, số nhà</button>' : ''}
           </div>
         </section>
         <section style="margin-bottom:16px;">
@@ -426,6 +434,71 @@
           : (single ? 'Yêu cầu hủy đơn' : `Yêu cầu hủy phần của ${so.farmName}`);
         return `<button type="button" ${red} onclick="openCancel(${Number(so.sellerOrderId)}, '${so.cancelMode}', '${esc(single ? d.orderCode : so.sellerOrderCode)}')">${esc(label)}</button>`;
       }).join('');
+    }
+
+    // UC-RC-04: correct the name, phone or street. The ward stays: the fee and the carrier's route depend on it.
+    function openRecipient() {
+      let dialog = document.getElementById('recipient-dialog');
+      if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.id = 'recipient-dialog';
+        dialog.style.cssText = 'border:none; border-radius:14px; padding:0; width:min(520px, 94vw); box-shadow:0 20px 60px rgba(0,0,0,.25);';
+        document.body.appendChild(dialog);
+      }
+      const field = (name, label, value, attributes) => `<label style="display:block; margin-bottom:12px; font-weight:600;">${label} *
+          <input name="${name}" value="${esc(value)}" ${attributes} style="width:100%; margin-top:4px; font-weight:400;">
+          <small data-error="${name}" style="color:#b3261e; display:block; font-weight:400;"></small></label>`;
+      dialog.innerHTML = `<form id="recipient-form" style="margin:0;" novalidate>
+        <header style="padding:16px 20px; border-bottom:1px solid #e3e8e2;"><h3 style="margin:0; font-size:17px;">Sửa thông tin nhận hàng</h3></header>
+        <div style="padding:16px 20px; font-size:13px;">
+          ${field('recipientName', 'Người nhận', detail.recipientName, 'maxlength="100" autocomplete="name"')}
+          ${field('phone', 'Số điện thoại', detail.recipientPhone, 'maxlength="12" inputmode="tel" autocomplete="tel"')}
+          ${field('detail', 'Số nhà, tên đường', detail.addressDetail, 'maxlength="255"')}
+          <small id="recipient-warning" style="color:#7a4c00; display:block; margin:-6px 0 12px;" role="status"></small>
+          <p style="margin:0; background:#fff8ec; border-radius:8px; padding:8px 12px; color:#7a4c00;">Khu vực giao: <strong>${esc(detail.addressArea || '—')}</strong>. Không đổi được phường / xã vì phí giao có thể khác. Nếu sai phường / xã, vui lòng hủy đơn rồi đặt lại, hoặc liên hệ hỗ trợ nếu đơn đang giao.</p>
+          <small id="recipient-error" style="color:#b3261e; display:block; min-height:14px; margin-top:8px;" role="alert"></small>
+        </div>
+        <footer style="padding:12px 20px; border-top:1px solid #e3e8e2; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" onclick="document.getElementById('recipient-dialog').close()">Quay lại</button>
+          <button type="submit" class="primary" id="recipient-submit">Lưu thay đổi</button>
+        </footer></form>`;
+      const form = document.getElementById('recipient-form');
+      form.onsubmit = submitRecipient;
+      form.detail.oninput = () => {
+        document.getElementById('recipient-warning').textContent =
+          AddressCheck.warning(form.detail.value, (detail.addressArea || '').split(', '));
+      };
+      dialog.showModal();
+    }
+
+    async function submitRecipient(event) {
+      event.preventDefault();
+      const form = event.target;
+      const body = {
+        recipientName: form.recipientName.value.trim(), phone: form.phone.value.trim(),
+        detail: form.detail.value.trim(), requestKey: crypto.randomUUID()
+      };
+      const errors = {};
+      if (body.recipientName.length < 2) errors.recipientName = 'Nhập tên người nhận (2–100 ký tự).';
+      if (!/^(0[35789][0-9]{8}|\+84[35789][0-9]{8})$/.test(body.phone)) errors.phone = 'Số điện thoại di động Việt Nam không hợp lệ.';
+      if (!body.detail) errors.detail = 'Nhập số nhà, tên đường.';
+      else if (AddressCheck.error(body.detail)) errors.detail = AddressCheck.error(body.detail);
+      form.querySelectorAll('[data-error]').forEach((el) => { el.textContent = errors[el.dataset.error] || ''; });
+      const error = document.getElementById('recipient-error');
+      error.textContent = '';
+      if (Object.keys(errors).length) return;
+      const button = document.getElementById('recipient-submit');
+      button.disabled = true;
+      const part = (detail.sellerOrders || []).find((so) => so.status !== 'Cancelled') || detail.sellerOrders[0];
+      const res = await API.request(`/orders/seller-orders/${Number(part.sellerOrderId)}/recipient`, {
+        method: 'PUT', body, suppressErrorToast: true
+      });
+      button.disabled = false;
+      if (!res.success) { error.textContent = res.error || 'Chưa lưu được. Vui lòng thử lại.'; return; }
+      document.getElementById('recipient-dialog').close();
+      closeDetail();
+      notice(res.data.message);
+      await openDetail(detail.orderId);
     }
 
     const CANCEL_REASONS = ['Đổi ý, không muốn mua nữa', 'Đặt nhầm sản phẩm hoặc số lượng', 'Muốn đổi địa chỉ giao hàng', 'Tìm được nơi bán phù hợp hơn', 'Lý do khác'];

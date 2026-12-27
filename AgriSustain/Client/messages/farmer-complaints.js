@@ -21,7 +21,17 @@ const FarmerComplaintMessages = Object.freeze({
   noRequest: "Chưa có yêu cầu giải trình gửi đến bạn.",
   legacyResolved: "Đã giải quyết",
   noOutcome:
-    "Chưa có quyết định. Phản hồi của nông dân không tự giải quyết khiếu nại hoặc thực hiện hoàn tiền.",
+    "Chưa có quyết định. Bạn có thể chấp nhận hoàn tiền, hoặc gửi giải trình để Customer Support quyết định.",
+  acceptTitle: "Chấp nhận yêu cầu hoàn tiền",
+  acceptHint: (amount, due) =>
+    `Người mua yêu cầu hoàn tiền, không cần gửi trả nông sản. Số tiền dự kiến: ${amount}. ` +
+    `Hãy chấp nhận hoặc gửi giải trình trước ${due}; quá hạn không phản hồi, hệ thống hoàn tiền cho người mua.`,
+  acceptConfirm: (amount) =>
+    `Chấp nhận hoàn ${amount} cho người mua? Yêu cầu hoàn sẽ được chuyển cho bộ phận Tài chính và không thể hoàn tác.`,
+  acceptButton: "Chấp nhận hoàn tiền",
+  accepted:
+    "Đã chấp nhận hoàn tiền. Yêu cầu hoàn đã được chuyển cho bộ phận Tài chính; người mua không cần gửi trả hàng.",
+  acceptNoteInvalid: "Ghi chú tối đa 500 ký tự.",
   pendingFunds: "Khoản hoàn tiền đang chờ xử lý. Chưa có xác nhận chuyển tiền thành công.",
   completedFunds: "Đã ghi nhận hoàn tiền thành công.",
   discard: "Bỏ các thông tin chưa gửi và quay lại danh sách?",
@@ -39,6 +49,8 @@ const FarmerComplaintMessages = Object.freeze({
     NotAsDescribed: "Sản phẩm không đúng mô tả",
     Damaged: "Sản phẩm bị hư hỏng",
     MissingItems: "Giao thiếu hàng",
+    WrongItem: "Giao sai sản phẩm",
+    Expired: "Hết hạn, ôi thiu, mốc",
     RefusedAtDelivery: "Khách từ chối nhận hàng khi giao",
     DeliveryIssue: "Sự cố giao hàng",
     Other: "Lý do khác",

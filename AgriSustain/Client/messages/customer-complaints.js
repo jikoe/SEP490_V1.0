@@ -15,6 +15,8 @@ const CustomerComplaintMessages = Object.freeze({
     NotAsDescribed: 'Sản phẩm không đúng mô tả',
     Damaged: 'Sản phẩm bị hư hỏng',
     MissingItems: 'Giao thiếu hàng',
+    WrongItem: 'Giao sai sản phẩm',
+    Expired: 'Hết hạn, ôi thiu, mốc',
     RefusedAtDelivery: 'Từ chối nhận hàng khi giao',
     DeliveryIssue: 'Sự cố giao hàng',
     Other: 'Lý do khác'
