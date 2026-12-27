@@ -102,6 +102,13 @@ public interface IFarmerOrderRepository
     Task<IReadOnlyList<string>?> WaybillsForPartyAsync(long userId, long sellerOrderId, CancellationToken ct) =>
         throw new NotSupportedException("Waybill lookup is not implemented.");
 
+    /// <summary>
+    /// Dispatched seller orders (not contracts) whose delivery failed at least once and is not finished, latest first.
+    /// An order back in Shipping stays listed: the carrier takes a redelivery request while it holds the parcel again.
+    /// </summary>
+    Task<PageResult<FailedDeliveryRow>> SearchFailedDeliveriesAsync(string? keyword, int page, int pageSize,
+        CancellationToken ct) => throw new NotSupportedException("Failed delivery search is not implemented.");
+
     /// <summary>Loads a seller order with the same context as a farm action, for a system job (no owner check).</summary>
     Task<SellerOrder?> LoadForSystemAsync(long id, CancellationToken ct) =>
         throw new NotSupportedException("System order loading is not implemented.");

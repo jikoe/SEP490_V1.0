@@ -45,11 +45,13 @@ public sealed class CarrierStatusSyncTests
         }
     }
 
-    [Fact(DisplayName = "Journey: a saved waybill is marked as not sent, with NULL codes hidden")]
-    public async Task Journey_SavedOnly_IsNotSent()
+    [Theory(DisplayName = "Journey: a saved waybill is marked as not sent, without a carrier code")]
+    [InlineData("NULL")]
+    [InlineData(Code)]
+    public async Task Journey_SavedOnly_IsNotSent(string carrierCode)
     {
         var journey = await Tracking(HttpStatusCode.OK, $$"""
-            {"code":200,"data":[{"id":"{{Code}}","carrier_code":"NULL","carrier_name":"J&T Express2","status_code":900,
+            {"code":200,"data":[{"id":"{{Code}}","carrier_code":"{{carrierCode}}","carrier_name":"J&T Express2","status_code":900,
             "status_text":"Đơn mới","tracking_url":"https://donhang.ghn.vn/?order_code=NULL","history":[{"status":900,"status_text":"Đơn mới",
             "status_desc":"Đơn đã lưu chưa được gửi đi","updated_time":1793000000}]}]}
             """).GetJourneyAsync(Code, default);

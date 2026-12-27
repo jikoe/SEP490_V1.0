@@ -1,4 +1,4 @@
-/* Delivery journey (Goship) of one farm part, shared by the customer and farmer order screens. */
+/* Delivery journey of one farm part, shared by the customer and farmer order screens. */
 const ShipmentJourney = (() => {
   const esc = (value) => Utils.escapeHtml(String(value ?? ''));
 
@@ -7,15 +7,15 @@ const ShipmentJourney = (() => {
       const box = (body) => `
         <div style="border:1px solid #dbe7df; border-radius:10px; padding:12px 14px; margin:8px 0; font-size:13px;">
           <strong>Hành trình vận chuyển</strong>
-          <div style="margin-top:4px;">Mã vận đơn Goship: <strong>${esc(j.trackingNumber)}</strong></div>${body}
+          <div style="margin-top:4px;">Mã vận đơn: <strong>${esc(j.trackingNumber)}</strong></div>${body}
         </div>`;
       const note = (text) => `
         <div role="note" style="border:1px solid #f1d9a6; background:#fff8e8; border-radius:8px; padding:8px 10px; margin-top:8px;">${text}</div>`;
       if (j.availability === 'NotFound') {
-        return box(note('Goship không còn vận đơn này. Vui lòng liên hệ bộ phận hỗ trợ để kiểm tra.'));
+        return box(note('Đơn vị vận chuyển không còn vận đơn này. Vui lòng liên hệ bộ phận hỗ trợ để kiểm tra.'));
       }
       if (j.availability !== 'Ready') {
-        return box(note('Chưa lấy được hành trình từ Goship. Vui lòng thử lại sau.'));
+        return box(note('Chưa lấy được hành trình từ đơn vị vận chuyển. Vui lòng thử lại sau.'));
       }
       const link = /^https?:\/\//i.test(j.trackingUrl || '')
         ? ` · <a href="${esc(j.trackingUrl)}" target="_blank" rel="noopener noreferrer">Tra cứu trên trang của hãng</a>` : '';
@@ -27,11 +27,11 @@ const ShipmentJourney = (() => {
     }).join('');
   }
 
-  /* Fills the container after the page is shown, so a slow Goship never holds back the order itself. */
-  async function load(container, sellerOrderId) {
+  /* Fills the container after the page is shown, so a slow carrier never holds back the order itself. */
+  async function load(container, sellerOrderId, path = `/seller-orders/${sellerOrderId}/journey`) {
     container.dataset.sellerOrderId = String(sellerOrderId);
     container.innerHTML = '<p class="muted" style="font-size:12px;">Đang tải hành trình vận chuyển…</p>';
-    const res = await API.request(`/seller-orders/${sellerOrderId}/journey`);
+    const res = await API.request(path);
     // Another order was opened in the same place meanwhile.
     if (container.dataset.sellerOrderId !== String(sellerOrderId)) return;
     container.innerHTML = res.success ? render(res.data || [])

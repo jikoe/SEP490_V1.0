@@ -51,7 +51,7 @@
                 <label class="field"><span>Quận / huyện *</span><select name="districtCode" disabled></select><small class="acc-err" data-error="address.districtCode"></small></label>
                 <label class="field"><span>Phường / xã *</span><select name="wardCode" disabled></select><small class="acc-err" data-error="address.wardCode"></small></label>
               </div>
-              <label class="field"><span>Địa chỉ chi tiết *</span><input name="detail" maxlength="255"><small class="acc-err" data-error="address.detail"></small></label>
+              <label class="field"><span>Địa chỉ chi tiết *</span><input name="detail" maxlength="255"><small class="acc-err" data-error="address.detail"></small><small id="detail-warning" style="color:#7a4c00;" role="status"></small></label>
               <div class="acc-grid">
                 <label class="field"><span>Hình thức giao</span><select name="deliveryMethod"><option value="Standard">Giao tiêu chuẩn</option><option value="FreshExpress">Giao nhanh nông sản</option></select></label>
                 <label class="field"><span>Ghi chú</span><input name="notes" maxlength="300"></label>
@@ -75,6 +75,7 @@
   <script src="../js/auth.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/address-check.js"></script>
   <script src="../js/retail-preorder.js"></script>
 </body>
 </html>

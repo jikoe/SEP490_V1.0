@@ -21,6 +21,8 @@ public sealed class GoshipShipmentBookingService(GoshipClient client, IOptions<G
 
     private readonly ILogger _logger = logger ?? NullLogger<GoshipShipmentBookingService>.Instance;
 
+    public string Provider => ShippingOptions.Goship;
+
     private bool IsEnabled => _options.Enabled && !string.IsNullOrWhiteSpace(_options.AccessToken);
 
     public async Task<ShipmentBookingResult> BookAsync(ShipmentBookingRequest request,
@@ -114,6 +116,18 @@ public sealed class GoshipShipmentBookingService(GoshipClient client, IOptions<G
 
     public Task<bool> CancelAsync(string carrierShipmentId, CancellationToken cancellationToken) =>
         client.DeleteShipmentAsync(carrierShipmentId, cancellationToken);
+
+    /// <summary>Not offered through this connection, so the customer is sent to support instead of a silent mismatch.</summary>
+    public Task<CarrierChangeResult> UpdateRecipientAsync(string trackingNumber, string name, string phone,
+        string street, CancellationToken cancellationToken) =>
+        Task.FromResult(new CarrierChangeResult(
+            $"Đơn đã giao cho đơn vị vận chuyển và không sửa được qua hệ thống. Vui lòng liên hệ hỗ trợ, kèm mã vận đơn {trackingNumber}.",
+            IsRefused: true));
+
+    public Task<CarrierChangeResult> RedeliverAsync(string trackingNumber, CancellationToken cancellationToken) =>
+        Task.FromResult(new CarrierChangeResult(
+            $"Kết nối Goship chưa hỗ trợ yêu cầu giao lại qua hệ thống. Vui lòng liên hệ Goship, kèm mã vận đơn {trackingNumber}.",
+            IsRefused: true));
 
     private static string? Missing(ShipmentBookingRequest request, string? fromCity, string? fromDistrict,
         string? fromWard)

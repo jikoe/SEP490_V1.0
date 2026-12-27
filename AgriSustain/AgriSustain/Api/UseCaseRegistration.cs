@@ -15,6 +15,9 @@ namespace AgriSustain.Api;
 
 public static class UseCaseRegistration
 {
+    private static bool UsesGhn(IServiceProvider provider) =>
+        provider.GetRequiredService<IOptions<ShippingOptions>>().Value.UsesGhn;
+
     public static IServiceCollection AddThreeUseCases(this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -50,11 +53,46 @@ public static class UseCaseRegistration
                     new AuthenticationHeaderValue("Bearer", options.AccessToken);
             }
         });
+        services.AddOptions<GhnOptions>().Bind(configuration.GetSection("Ghn"))
+            .Validate(options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var baseUri)
+                && (baseUri.Scheme == Uri.UriSchemeHttps || baseUri.IsLoopback), "Ghn:BaseUrl must be an HTTPS address.")
+            .ValidateOnStart();
+        services.AddOptions<ShippingOptions>().Bind(configuration.GetSection("Shipping"))
+            .Validate(options => options.UsesGhn
+                || string.Equals(options.Carrier, ShippingOptions.Goship, StringComparison.OrdinalIgnoreCase),
+                "Shipping:Carrier must be Goship or GHN.")
+            .Validate<IOptions<GhnOptions>>((options, ghn) => !options.UsesGhn || ghn.Value.IsConfigured,
+                "Shipping:Carrier is GHN, so Ghn:Token and Ghn:ShopId are required.")
+            .ValidateOnStart();
+        services.AddHttpClient<GhnClient>((provider, client) =>
+        {
+            var options = provider.GetRequiredService<IOptions<GhnOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+            client.Timeout = TimeSpan.FromSeconds(15);
+            if (options.IsConfigured)
+            {
+                client.DefaultRequestHeaders.Add("Token", options.Token!.Trim());
+                client.DefaultRequestHeaders.Add("ShopId",
+                    options.ShopId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        });
+        // Addresses keep Goship codes whichever carrier is used; GHN places are found by name.
         services.AddScoped<IAddressCatalog, GoshipAddressCatalog>();
-        services.AddScoped<IShippingRateProvider, GoshipShippingRateProvider>();
-        // UC-FAR-06: the farm's "start shipping" creates a real Goship waybill (POST /shipments).
-        services.AddScoped<IShipmentBookingService, GoshipShipmentBookingService>();
-        services.AddScoped<ICarrierTrackingService, GoshipTrackingService>();
+        services.AddScoped<GhnAddressResolver>();
+        services.AddScoped<GoshipShippingRateProvider>();
+        services.AddScoped<GhnShippingRateProvider>();
+        services.AddScoped<IShippingRateProvider>(provider => UsesGhn(provider)
+            ? provider.GetRequiredService<GhnShippingRateProvider>()
+            : provider.GetRequiredService<GoshipShippingRateProvider>());
+        // UC-FAR-06: the farm's "start shipping" creates a real waybill with the configured carrier.
+        services.AddScoped<GoshipShipmentBookingService>();
+        services.AddScoped<GhnShipmentBookingService>();
+        services.AddScoped<IShipmentBookingService>(provider => UsesGhn(provider)
+            ? provider.GetRequiredService<GhnShipmentBookingService>()
+            : provider.GetRequiredService<GoshipShipmentBookingService>());
+        services.AddScoped<GoshipTrackingService>();
+        services.AddScoped<GhnTrackingService>();
+        services.AddScoped<ICarrierTrackingService, CarrierTrackingRouter>();
         services.AddScoped<AgriSustain.Application.Services.Orders.ShipmentJourneyService>();
         services.AddOptions<CheckoutPolicy>().Bind(configuration.GetSection("Checkout"))
             .Validate(policy => policy.QuoteMinutes is >= 1 and <= 60

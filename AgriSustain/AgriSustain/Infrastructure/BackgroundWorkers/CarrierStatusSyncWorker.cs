@@ -79,7 +79,7 @@ public sealed class CarrierStatusSyncWorker(
                         .GetAsync(waybill.TrackingNumber, cancellationToken);
                     if (tracking is null)
                     {
-                        // Goship could not be asked: says nothing about the waybill, so the count stays.
+                        // The carrier could not be asked: says nothing about the waybill, so the count stays.
                         unknown++;
                         continue;
                     }
@@ -93,7 +93,7 @@ public sealed class CarrierStatusSyncWorker(
                                 .ReportMissingWaybillAsync(waybill.SellerOrderId, waybill.TrackingNumber,
                                     cancellationToken))
                         {
-                            logger.LogWarning("Goship has no waybill of seller order {SellerOrderId}; support was told",
+                            logger.LogWarning("The carrier has no waybill of seller order {SellerOrderId}; support was told",
                                 waybill.SellerOrderId);
                         }
                         continue;

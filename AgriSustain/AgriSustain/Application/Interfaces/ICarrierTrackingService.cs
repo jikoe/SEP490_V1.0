@@ -2,7 +2,7 @@ using AgriSustain.Application.DTOs.Orders;
 
 namespace AgriSustain.Application.Interfaces;
 
-/// <summary>Reads the delivery status of a waybill from the shipping carrier (Goship GET /shipments/search).</summary>
+/// <summary>Reads the delivery status of a waybill from the shipping carrier (Goship or GHN).</summary>
 public interface ICarrierTrackingService
 {
     /// <summary>False when no carrier connection is configured; there is then nothing to synchronise.</summary>
@@ -39,4 +39,6 @@ public enum CarrierDeliveryState
 }
 
 /// <summary>Carrier status; OccurredAt (UTC) is the carrier's own time for it when given.</summary>
-public sealed record CarrierTracking(CarrierDeliveryState State, string StatusText, DateTime? OccurredAt);
+/// <param name="Provider">Who reported it, for the order history.</param>
+public sealed record CarrierTracking(CarrierDeliveryState State, string StatusText, DateTime? OccurredAt,
+    string Provider = "Goship");

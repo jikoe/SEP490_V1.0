@@ -515,7 +515,7 @@ public sealed class WholesaleOrderServiceTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(409, result.StatusCode);
-        Assert.Contains("Goship", result.Message);
+        Assert.Contains("đơn vị vận chuyển", result.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(repo.Orders);
         Assert.Single(rates.Requests);
         Assert.All(repo.ProductBatches[100], batch => Assert.Equal(0m, batch.ReservedQuantity));

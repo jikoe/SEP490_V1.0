@@ -33,9 +33,11 @@ public sealed class UpdateConsumerProfileValidator : AbstractValidator<UpdateCon
             RuleFor(x => x.ProvinceCode).NotEmpty().WithMessage("Vui lòng chọn tỉnh / thành phố.");
             RuleFor(x => x.DistrictCode).NotEmpty().WithMessage("Vui lòng chọn quận / huyện.");
             RuleFor(x => x.WardCode).NotEmpty().WithMessage("Vui lòng chọn phường / xã.");
-            RuleFor(x => x.AddressDetail)
+            RuleFor(x => x.AddressDetail).Cascade(CascadeMode.Stop)
                 .Must(d => !string.IsNullOrWhiteSpace(d)).WithMessage("Địa chỉ chi tiết không được để trống.")
-                .MaximumLength(150).WithMessage("Địa chỉ chi tiết không quá 150 ký tự.");
+                .MaximumLength(150).WithMessage("Địa chỉ chi tiết không quá 150 ký tự.")
+                .Must(AgriSustain.Domain.Entities.RecipientRules.IsUsableDetail)
+                .WithMessage(AgriSustain.Domain.Entities.RecipientRules.VagueDetail);
         });
     }
 }

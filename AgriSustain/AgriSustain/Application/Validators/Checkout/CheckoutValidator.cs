@@ -20,7 +20,9 @@ public sealed class CheckoutValidator : AbstractValidator<CheckoutRequest>
             RuleFor(x => x.Address.Phone).NotEmpty()
                 .Matches("^(0[35789][0-9]{8}|\\+84[35789][0-9]{8})$")
                 .WithMessage("Số điện thoại di động Việt Nam không hợp lệ.");
-            RuleFor(x => x.Address.Detail).NotEmpty().MaximumLength(255);
+            RuleFor(x => x.Address.Detail).Cascade(CascadeMode.Stop).NotEmpty().MaximumLength(255)
+                .Must(AgriSustain.Domain.Entities.RecipientRules.IsUsableDetail)
+                .WithMessage(AgriSustain.Domain.Entities.RecipientRules.VagueDetail);
             RuleFor(x => x.Address.ProvinceCode).NotEmpty().MaximumLength(20);
             RuleFor(x => x.Address.DistrictCode).NotEmpty().MaximumLength(20);
             RuleFor(x => x.Address.WardCode).NotEmpty().MaximumLength(20);

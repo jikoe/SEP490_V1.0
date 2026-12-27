@@ -231,6 +231,11 @@ public sealed class OrderTrackingService(
             actions.Add(OrderActions.RefuseDelivery);
         }
 
+        if (order.CanEditRecipient)
+        {
+            actions.Add(OrderActions.EditRecipient);
+        }
+
         return actions;
     }
 

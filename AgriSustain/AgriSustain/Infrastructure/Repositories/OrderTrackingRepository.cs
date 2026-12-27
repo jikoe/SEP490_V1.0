@@ -161,7 +161,11 @@ public sealed class OrderTrackingRepository(AgriSustainContext db, TimeProvider 
             CanSubmitComplaint: OrderFeedbackRules.HasComplaintEligibleItems(
                 o, clock.GetUtcNow().UtcDateTime, ReturnWindowHours),
             CanRefuseDelivery: OrderFeedbackRules.HasRefusableItems(o),
-            TransferRefunds: transferRefunds);
+            TransferRefunds: transferRefunds,
+            AddressDetail: o.AddressDetailSnapshot ?? o.ShippingAddress,
+            AddressArea: string.Join(", ", new[] { o.WardNameSnapshot, o.DistrictNameSnapshot, o.ProvinceNameSnapshot }
+                .Where(name => !string.IsNullOrWhiteSpace(name))),
+            CanEditRecipient: RecipientRules.CanEdit(o));
     }
 
     private Task<Dictionary<long, bool>> GetComplaintFlagsAsync(

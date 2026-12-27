@@ -19,6 +19,12 @@ public sealed class RetailOrderCancelController(OrderFulfillmentService service,
     public async Task<IActionResult> Cancel(long sellerOrderId, [FromBody] BuyerCancelRequest request,
         CancellationToken cancellationToken) =>
         Respond(await service.BuyerCancelAsync(actor.UserId, sellerOrderId, request, cancellationToken));
+
+    /// <summary>Corrects the recipient of the whole order this farm part belongs to.</summary>
+    [HttpPut("{sellerOrderId:long}/recipient")]
+    public async Task<IActionResult> UpdateRecipient(long sellerOrderId, [FromBody] UpdateRecipientRequest request,
+        CancellationToken cancellationToken) =>
+        Respond(await service.UpdateRecipientAsync(actor.UserId, sellerOrderId, request, cancellationToken));
 }
 
 /// <summary>UC-FAR-06: the farm approves or declines a customer cancel request.</summary>

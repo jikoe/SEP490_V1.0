@@ -338,7 +338,7 @@ public class WholesaleOrderService(
         {
             return Result<WholesaleOrderConfirmationDto>.Fail(logistics.Error!, 409);
         }
-        // Goship refuses a waybill without the ward, so a paid order must already have it.
+        // A waybill is refused without the ward, so a paid order must already have it.
         var wardCode = await ResolveGoshipWardCodeAsync(
             buyerUserId, logistics.DistrictCode!, request.WardCode, warehouseAddress, cancellationToken);
         if (wardCode is null)
@@ -879,7 +879,7 @@ public class WholesaleOrderService(
         }
         if (_shippingRateProvider is null)
         {
-            return new(null, null, null, "Chưa cấu hình kết nối Goship nên chưa tính được phí giao hàng.");
+            return new(null, null, null, "Chưa cấu hình kết nối đơn vị vận chuyển nên chưa tính được phí giao hàng.");
         }
 
         var codes = await ResolveGoshipRecipientCodesAsync(
@@ -891,7 +891,8 @@ public class WholesaleOrderService(
         }
 
         var pickup = product.FarmerProfile is { HasPickupAddress: true }
-            ? new ShippingPickup(product.FarmerProfile.PickupProvinceCode!, product.FarmerProfile.PickupDistrictCode!)
+            ? new ShippingPickup(product.FarmerProfile.PickupProvinceCode!, product.FarmerProfile.PickupDistrictCode!,
+                product.FarmerProfile.PickupWardCode)
             : null;
         if (!_shippingRateProvider.HasPickupAddress(product.FarmerProfileId, pickup))
         {
@@ -910,7 +911,9 @@ public class WholesaleOrderService(
                     Province: string.Empty,
                     DistrictCode: to.DistrictCode,
                     District: string.Empty,
-                    WardCode: string.Empty,
+                    // Lets the carrier check the whole route; without it only the district is priced.
+                    WardCode: await ResolveGoshipWardCodeAsync(buyerUserId ?? 0, to.DistrictCode, null,
+                        deliveryAddress ?? string.Empty, cancellationToken) ?? string.Empty,
                     Ward: string.Empty,
                     Detail: deliveryAddress ?? string.Empty),
                 Lines: [new(normalizedUnit, normalizedQty)],
@@ -923,9 +926,9 @@ public class WholesaleOrderService(
         {
             { IsSupported: true, Fee: >= 0 } => new(Math.Round(rate.Fee.Value, 0), to.ProvinceCode, to.DistrictCode, null),
             { IsSupported: false } => new(null, to.ProvinceCode, to.DistrictCode,
-                "Goship hiện không có dịch vụ vận chuyển cho tuyến giao hàng này."),
+                "Đơn vị vận chuyển hiện không có dịch vụ cho tuyến giao hàng này."),
             _ => new(null, to.ProvinceCode, to.DistrictCode,
-                "Không lấy được phí giao hàng từ Goship. Vui lòng thử lại sau.")
+                "Không lấy được phí giao hàng từ đơn vị vận chuyển. Vui lòng thử lại sau.")
         };
     }
 

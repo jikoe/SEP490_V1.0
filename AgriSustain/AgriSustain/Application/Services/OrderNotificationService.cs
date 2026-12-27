@@ -42,7 +42,7 @@ public sealed class OrderNotificationService(
                 break;
 
             case "MSG65" when order.Shipments.LastOrDefault(x => !string.IsNullOrWhiteSpace(x.TrackingNumber)) is { } booked:
-                // A Goship waybill was created when the farm started shipping.
+                // A carrier waybill was created when the farm started shipping.
                 title = "Đơn hàng đang giao";
                 inAppMessage =
                     $"Đơn hàng {orderCode} đã được giao cho đơn vị vận chuyển, mã vận đơn {booked.TrackingNumber}. Bạn có thể theo dõi tiến độ tại Chi tiết đơn hàng.";

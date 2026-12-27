@@ -469,7 +469,7 @@ public sealed class RetailPreOrderService(
         if (fee is null)
         {
             var pickup = farm.HasPickupAddress
-                ? new ShippingPickup(farm.PickupProvinceCode!, farm.PickupDistrictCode!) : null;
+                ? new ShippingPickup(farm.PickupProvinceCode!, farm.PickupDistrictCode!, farm.PickupWardCode) : null;
             if (!shippingRates.HasPickupAddress(farm.FarmerProfileId, pickup))
             {
                 return UseCaseResult<PreOrderQuoteDto>.Failure("PICKUP_ADDRESS_MISSING",

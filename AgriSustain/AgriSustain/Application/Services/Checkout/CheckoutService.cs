@@ -448,7 +448,8 @@ public sealed class CheckoutService(
             // UC-RC-02 Step 5: each farm's pickup address comes from its Farmer profile.
             var pickups = items.Select(item => item.Product.FarmerProfile).DistinctBy(farm => farm.FarmerProfileId)
                 .ToDictionary(farm => farm.FarmerProfileId, farm => farm.HasPickupAddress
-                    ? new ShippingPickup(farm.PickupProvinceCode!, farm.PickupDistrictCode!) : null);
+                    ? new ShippingPickup(farm.PickupProvinceCode!, farm.PickupDistrictCode!,
+                        farm.PickupWardCode) : null);
             foreach (var sellerLines in sellerGroups)
             {
                 if (!shippingRates.HasPickupAddress(sellerLines.Key, pickups.GetValueOrDefault(sellerLines.Key)))

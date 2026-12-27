@@ -1,7 +1,7 @@
 namespace AgriSustain.Application.DTOs.Orders;
 
-/// <summary>What the carrier (Goship) currently says about one waybill.</summary>
-/// <param name="Availability">Ready, NotFound (Goship has no such waybill) or Unavailable (Goship did not answer).</param>
+/// <summary>What the carrier (Goship or GHN) currently says about one waybill.</summary>
+/// <param name="Availability">Ready, NotFound (the carrier has no such waybill) or Unavailable (it did not answer).</param>
 /// <param name="CarrierCode">The carrier's own code; null until the carrier accepted the waybill.</param>
 /// <param name="NotSentToCarrier">The waybill is only saved at Goship; the carrier does not know it yet.</param>
 public sealed record ShipmentJourneyDto(

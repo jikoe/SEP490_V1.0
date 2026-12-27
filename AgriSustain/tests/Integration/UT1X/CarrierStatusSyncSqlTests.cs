@@ -1,5 +1,7 @@
+using AgriSustain.Application.Common;
 using AgriSustain.Application.DTOs.Orders;
 using AgriSustain.Application.Interfaces;
+using AgriSustain.Application.Services;
 using AgriSustain.Application.Services.Orders;
 using AgriSustain.Infrastructure.BackgroundWorkers;
 using AgriSustain.Infrastructure.Repositories;
@@ -58,6 +60,60 @@ public sealed class CarrierStatusSyncSqlTests
         Assert.Equal(2, await saved.AuditLogs.CountAsync(x => x.Action == "carrier-status"));
     }
 
+    [CommerceSqlFact(DisplayName = "Failed delivery: support corrects the address and asks again, then it is delivered")]
+    public async Task Support_CorrectsAndRedelivers()
+    {
+        await using var f = await CommerceDatabase.Create();
+        foreach (var operation in new[] { "confirm", "ready", "dispatch" })
+        {
+            using var response = await f.Farmer().PostAsJsonAsync(
+                $"api/farmer/orders/{f.SellerId}/{operation}", await f.Action());
+            response.EnsureSuccessStatusCode();
+        }
+        var carrier = new FakeTracking();
+        var worker = new CarrierStatusSyncWorker(new Scopes(f.Host.Services, carrier),
+            new ConfigurationBuilder().Build(), NullLogger<CarrierStatusSyncWorker>.Instance);
+        Assert.Equal(0, (await List("")).Total);
+
+        await Report(CarrierDeliveryState.Failed);
+        Assert.Equal("DeliveryFailed", Assert.Single((await List("")).Items).Status);
+        Assert.Equal(0, (await List("không có")).Total);
+
+        await using (var db = f.Open())
+        {
+            await using var scope = f.Host.Services.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<OrderFulfillmentService>();
+            long support = await db.Users.Where(x => x.Role == "CustomerSupport").Select(x => x.UserId).FirstAsync();
+            var detail = (await service.GetFailedDeliveryAsync(f.SellerId, default)).Value!;
+            var result = await service.RequestRedeliveryAsync(support, f.SellerId, new RedeliveryRequest("Trần B",
+                "0912345678", "12 Lê Lợi", "Khách báo sai số nhà", detail.Version, Guid.NewGuid().ToString("D")), default);
+            Assert.True(result.IsSuccess, result.Error?.Message);
+        }
+
+        await Report(CarrierDeliveryState.Moving);
+        Assert.Equal("Shipping", Assert.Single((await List("")).Items).Status);
+        await Report(CarrierDeliveryState.Delivered);
+
+        await using var saved = f.Open();
+        var seller = await saved.SellerOrders.Include(x => x.Order).Include(x => x.Shipments)
+            .SingleAsync(x => x.SellerOrderId == f.SellerId);
+        Assert.Equal("Delivered", Assert.Single(seller.Shipments).ShipmentStatus);
+        Assert.Equal(("Trần B", "12 Lê Lợi"), (seller.Order.RecipientNameSnapshot, seller.Order.AddressDetailSnapshot));
+
+        async Task Report(CarrierDeliveryState state)
+        {
+            carrier.Next = new CarrierTracking(state, "T", null);
+            await worker.RunOnceAsync(default);
+        }
+
+        async Task<PageResult<FailedDeliveryRow>> List(string keyword)
+        {
+            await using var scope = f.Host.Services.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<OrderFulfillmentService>()
+                .GetFailedDeliveriesAsync(new FailedDeliveryQuery(keyword), default)).Value!;
+        }
+    }
+
     [CommerceSqlFact(DisplayName = "Sync worker: only consecutive missing answers are reported, once, order unchanged")]
     public async Task Worker_ReportsMissingWaybillOnce()
     {
@@ -98,7 +154,7 @@ public sealed class CarrierStatusSyncSqlTests
         Assert.Equal(("Shipping", "InTransit"), (seller.Status, Assert.Single(seller.Shipments).ShipmentStatus));
         Assert.Empty(seller.DisputeTickets);
         int support = await db.Users.CountAsync(x => x.Status == "Active" && x.Role == "CustomerSupport");
-        Assert.Equal(support, await db.Notifications.CountAsync(x => x.Content.Contains("Goship không còn vận đơn")));
+        Assert.Equal(support, await db.Notifications.CountAsync(x => x.Content.Contains("đơn vị vận chuyển không còn vận đơn")));
 
         CarrierStatusSyncWorker NewWorker() => new(new Scopes(f.Host.Services, carrier),
             new ConfigurationBuilder().Build(), NullLogger<CarrierStatusSyncWorker>.Instance);

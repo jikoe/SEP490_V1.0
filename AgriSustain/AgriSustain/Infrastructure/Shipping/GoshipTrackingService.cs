@@ -55,7 +55,9 @@ public sealed class GoshipTrackingService(GoshipClient client, IOptions<GoshipOp
                 GoshipClient.Present(item.Description),
                 item.UpdatedTime is > 0 and { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null))
             .ToList();
-        string? carrierCode = GoshipClient.Present(shipment.CarrierCode);
+        // Goship may repeat its own code here before the carrier gives one.
+        string? carrierCode = string.Equals(shipment.CarrierCode, shipment.Id, StringComparison.OrdinalIgnoreCase)
+            ? null : GoshipClient.Present(shipment.CarrierCode);
         // Without a carrier code Goship may still build a link, ending in "order_code=NULL".
         string? url = carrierCode is null ? null : GoshipClient.Present(shipment.TrackingUrl);
         return new ShipmentJourneyDto(

@@ -236,7 +236,7 @@ public sealed partial class OrderFulfillmentService(
                 break;
             case "dispatch"
             or "start-shipping":
-                // The farm gets a real Goship waybill (POST /rates then POST /shipments) before the goods leave
+                // The farm gets a real carrier waybill before the goods leave
                 // stock. Without a waybill the order stays ready to ship and the farm sees the reason.
                 booking = await shipmentBooking.BookAsync(BuildBookingRequest(order), cancellationToken);
                 if (!booking.Succeeded)
@@ -294,7 +294,7 @@ public sealed partial class OrderFulfillmentService(
         SettleCancelRequest(order, now);
 
         string historyReason = booking is not null
-            ? $"Nông trại bắt đầu giao hàng qua Goship ({booking.CarrierName ?? "đơn vị vận chuyển"}), mã vận đơn {booking.TrackingNumber}"
+            ? $"Nông trại bắt đầu giao hàng qua {shipmentBooking.Provider} ({booking.CarrierName ?? "đơn vị vận chuyển"}), mã vận đơn {booking.TrackingNumber}"
             : request.Reason is null
             ? FulfillmentRules.HistoryReason(action)!
             : request.Reason
@@ -331,7 +331,7 @@ public sealed partial class OrderFulfillmentService(
                     {
                         order.Status,
                         request.Explanation,
-                        Carrier = "Goship",
+                        Carrier = shipmentBooking.Provider,
                         booking.CarrierShipmentId,
                         booking.TrackingNumber,
                         booking.CarrierName,
@@ -390,7 +390,7 @@ public sealed partial class OrderFulfillmentService(
         }
         catch when (booking?.CarrierShipmentId is not null)
         {
-            // The waybill exists at Goship but the order was not saved: remove it so a retry does not book twice.
+            // The waybill exists at the carrier but the order was not saved: remove it so a retry does not book twice.
             await shipmentBooking.CancelAsync(booking.CarrierShipmentId, CancellationToken.None);
             throw;
         }
@@ -784,7 +784,7 @@ public sealed partial class OrderFulfillmentService(
                     RecordedByUserId = userId,
                     MovementType = "StockOut",
                     QuantityChange = -allocation.AllocatedQuantity,
-                    Reason = $"Goship dispatch {booking.TrackingNumber}",
+                    Reason = $"{shipmentBooking.Provider} dispatch {booking.TrackingNumber}",
                     OccurredAt = now,
                     RequestKey = requestKey + ":" + allocation.OrderItemBatchAllocationId,
                 }

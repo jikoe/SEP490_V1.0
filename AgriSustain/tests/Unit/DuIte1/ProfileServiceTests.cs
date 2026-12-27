@@ -123,7 +123,7 @@ public sealed class ProfileServiceTests
     [InlineData(10, 151, false)]
     public async Task UTC019_Boundaries(int nameLength, int detailLength, bool ok)
     {
-        var request = ConsumerRequest(name: new string('a', nameLength), detail: new string('d', detailLength));
+        var request = ConsumerRequest(name: new string('a', nameLength), detail: string.Concat(Enumerable.Repeat("12 Lê Lợi ", 16))[..(detailLength - 1)] + "x");
 
         var result = await Service(Consumer).UpdateConsumerProfileAsync(request, default);
 

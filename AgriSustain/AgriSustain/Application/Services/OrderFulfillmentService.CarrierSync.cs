@@ -89,7 +89,7 @@ public sealed partial class OrderFulfillmentService
             CarrierDeliveryState.Lost => "bị thất lạc",
             _ => "đã bị hủy vận đơn",
         };
-        string reason = $"Goship báo kiện hàng {outcome} (vận đơn {trackingNumber}: {tracking.StatusText})";
+        string reason = $"{tracking.Provider} báo kiện hàng {outcome} (vận đơn {trackingNumber}: {tracking.StatusText})";
         reason = reason[..Math.Min(reason.Length, 500)];
 
         bool needsSupport = tracking.State is CarrierDeliveryState.Returned or CarrierDeliveryState.Cancelled
@@ -109,7 +109,9 @@ public sealed partial class OrderFulfillmentService
         if (needsSupport || tracking.State == CarrierDeliveryState.Failed)
         {
             await repository.NotifySupportAsync(sellerOrderId,
-                $"Đơn {order.SellerOrderCode}: {reason}. Vui lòng theo dõi và xử lý.", cancellationToken);
+                $"Đơn {order.SellerOrderCode}: {reason}. "
+                    + (needsSupport ? "Vui lòng theo dõi và xử lý."
+                        : "Vào mục Giao thất bại để sửa địa chỉ hoặc yêu cầu giao lại."), cancellationToken);
         }
 
         order.OrderStatusHistories.Add(new OrderStatusHistory
@@ -148,7 +150,8 @@ public sealed partial class OrderFulfillmentService
             {
                 CarrierDeliveryState.Delivered =>
                     "Vui lòng bấm Đã nhận hàng nếu bạn đã nhận; nếu chưa nhận được, hãy liên hệ hỗ trợ ngay.",
-                CarrierDeliveryState.Failed => "Đơn vị vận chuyển có thể giao lại hoặc chuyển hoàn.",
+                CarrierDeliveryState.Failed =>
+                    "Đơn vị vận chuyển có thể giao lại hoặc chuyển hoàn. Vui lòng kiểm tra số điện thoại và địa chỉ trong chi tiết đơn, hoặc liên hệ hỗ trợ.",
                 _ => "Bộ phận hỗ trợ sẽ xem xét và xử lý hoàn tiền cho bạn.",
             };
             QueueCustomerNotice(order, key + ":customer", "Cập nhật giao hàng",
@@ -163,7 +166,7 @@ public sealed partial class OrderFulfillmentService
     }
 
     /// <summary>
-    /// Tells Customer Support, once per waybill, that Goship no longer knows it. The order itself does not change:
+    /// Tells Customer Support, once per waybill, that the carrier no longer knows it. The order itself does not change:
     /// support finds out whether the parcel is on its way.
     /// </summary>
     /// <returns>True when support was told now.</returns>
@@ -193,7 +196,7 @@ public sealed partial class OrderFulfillmentService
         }
 
         await repository.NotifySupportAsync(sellerOrderId,
-            $"Đơn {order.SellerOrderCode}: Goship không còn vận đơn {trackingNumber}, có thể vận đơn đã bị xóa. "
+            $"Đơn {order.SellerOrderCode}: đơn vị vận chuyển không còn vận đơn {trackingNumber}, có thể vận đơn đã bị xóa. "
                 + "Đơn chưa thay đổi trạng thái; vui lòng kiểm tra với nông trại và đơn vị vận chuyển.",
             cancellationToken);
         repository.AddAudit(new AuditLog
