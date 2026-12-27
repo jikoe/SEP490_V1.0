@@ -22,8 +22,10 @@ public static class OrderFeedbackRules
         IsReceived(order, item)
         && item.ProductReview?.UserId == userId;
 
+    // Per farm part: in a multi-farm order a received farm's products can be reviewed while another farm is still
+    // in progress, so the parent order's status is not required to be Completed.
     private static bool IsReceived(Order order, OrderItem item) =>
-        order.OrderStatus == "Completed"
+        order.OrderStatus != "Cancelled"
         && item.SellerOrder.Status == "Completed"
         && item.SellerOrder.ReceivedAt != null
         && item.Quantity > 0
@@ -35,12 +37,12 @@ public static class OrderFeedbackRules
             .Any(item => CanComplain(order, item, now, windowHours));
 
     /// <summary>
-    /// Return policy: the line was delivered at most <paramref name="windowHours"/> ago and has no
-    /// complaint still being handled.
+    /// Return policy, per farm part: the line was delivered at most <paramref name="windowHours"/> ago and has no
+    /// complaint still being handled. Another farm of the order may still be in progress.
     /// </summary>
     public static bool CanComplain(
         Order order, OrderItem item, DateTime now, int windowHours = DefaultRequestWindowHours) =>
-        order.OrderStatus is ("Delivered" or "Completed")
+        order.OrderStatus is not ("PendingPayment" or "Cancelled")
         && item.SellerOrder.Status is ("Delivered" or "Completed")
         && item.ItemStatus != "Cancelled"
         && item.Quantity > 0

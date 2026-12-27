@@ -202,8 +202,9 @@
         return;
       }
       container.innerHTML = items.map((o) => {
-        const canReview = o.orderStatus === 'Completed'
-          && (o.sellerOrders || []).some((so) => (so.items || []).some((i) => !i.isReviewed));
+        // Per farm part: a received farm's products can be reviewed while another farm is still in progress.
+        const canReview = (o.sellerOrders || []).some((so) => so.status === 'Completed'
+          && (so.items || []).some((i) => !i.isReviewed));
         return `
           <div class="panel" style="margin:0; border-radius:14px; border:1px solid #dce8e0; overflow:hidden;">
             <div style="padding:14px 24px; background:#f9fbf9; border-bottom:1px solid #eef3ef; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -291,7 +292,7 @@
       document.getElementById('order-detail-title').textContent = `Chi tiết đơn hàng #${d.orderCode}`;
       const sellers = (d.sellerOrders || []).map((so) => `
         <div style="margin-bottom:10px;">
-          <div style="font-size:13px; margin-bottom:6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)} ${cancelArea(so)}</div>
+          <div style="font-size:13px; margin-bottom:6px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">🏡 <strong>${esc(so.farmName)}</strong> ${badge(so.status)} ${cancelArea(so)} ${receiveButton(d, so)}</div>
           ${so.confirmDeadline ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nông trại cần xác nhận trước ${esc(Utils.formatDateTime(so.confirmDeadline))}. Quá hạn, hệ thống tự hủy phần đơn này và hoàn tiền cho bạn.</div>` : ''}
           ${so.dispatchDeadline && so.cancelRequestStatus !== 'Requested' ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nông trại cần giao hàng trước ${esc(Utils.formatDateTime(so.dispatchDeadline))}. Quá hạn, hệ thống tự hủy phần đơn này và hoàn tiền cho bạn.</div>` : ''}
           ${so.cancelResponseDeadline ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">Nếu nông trại không phản hồi yêu cầu hủy trước ${esc(Utils.formatDateTime(so.cancelResponseDeadline))}, hệ thống sẽ tự đồng ý hủy và hoàn tiền.</div>` : ''}
@@ -379,7 +380,7 @@
             ${actions.includes('PayNow') ? `<button type="button" class="primary" onclick="goToPayment('${esc(d.orderCode)}', ${Number(d.finalAmount || d.totalAmount || 0)})">Thanh toán ngay</button>` : ''}
             ${actions.includes('Review') || actions.includes('EditReview')
               ? `<button type="button" onclick="window.location.href='${feedbackUrl(d.orderId, 'review')}'">⭐ ${reviewLabel}</button>` : ''}
-            ${actions.includes('ConfirmReceived')
+            ${actions.includes('ConfirmReceived') && (d.sellerOrders || []).length <= 1
               ? `<button type="button" class="primary" onclick="confirmReceived(${Number(d.orderId)}, '${esc(d.orderCode)}')">✓ Đã nhận được hàng</button>` : ''}
             ${actions.includes('SubmitComplaint') ? submitComplaintLink(d) : ''}
             ${actions.includes('RefuseDelivery') ? refuseDeliveryLink(d) : ''}
@@ -401,6 +402,13 @@
         return '<span style="font-size:12px; color:#ad6955; background:#f8eeea; border-radius:999px; padding:2px 10px;">Nông trại đã từ chối yêu cầu hủy</span>';
       }
       return '';
+    }
+
+    // UC-RC-04: each farm ships its own parcel, so a multi-farm order is confirmed farm by farm.
+    // A single-farm order keeps the one "Đã nhận được hàng" button at the bottom of the dialog.
+    function receiveButton(d, so) {
+      if (!so.canConfirmReceived || (d.sellerOrders || []).length <= 1) return '';
+      return `<button type="button" class="primary" style="padding:4px 12px; font-size:12px;" onclick="confirmReceived(${Number(d.orderId)}, '${esc(so.sellerOrderCode)}', ${Number(so.sellerOrderId)}, '${esc(so.farmName)}')">✓ Đã nhận hàng của nông trại này</button>`;
     }
 
     // Red cancel buttons beside "Quay lại danh sách": one for a single-farm order, one per farm part otherwise.
@@ -475,16 +483,24 @@
       notice(res.data.message);
     }
 
-    async function confirmReceived(orderId, orderCode) {
-      if (!confirm(`Xác nhận bạn đã nhận đủ hàng của đơn #${orderCode}?`)) return;
-      const res = await API.request(`/orders/${orderId}/confirm-received`, { method: 'POST' });
+    async function confirmReceived(orderId, code, sellerOrderId, farmName) {
+      const question = sellerOrderId
+        ? `Xác nhận bạn đã nhận đủ hàng của ${farmName} (phần đơn ${code})?`
+        : `Xác nhận bạn đã nhận đủ hàng của đơn #${code}?`;
+      if (!confirm(question)) return;
+      const url = sellerOrderId
+        ? `/orders/${orderId}/seller-orders/${sellerOrderId}/confirm-received`
+        : `/orders/${orderId}/confirm-received`;
+      const res = await API.request(url, { method: 'POST' });
       if (!res.success) {
         notice(res.error || 'Không xác nhận được. Vui lòng thử lại.', true);
         return;
       }
       closeDetail();
       await loadOrders();
-      notice('Đã xác nhận nhận hàng. Đơn đã hoàn thành, bạn có thể đánh giá sản phẩm.');
+      notice(sellerOrderId
+        ? `Đã xác nhận nhận hàng của ${farmName}. Bạn có thể đánh giá sản phẩm của nông trại này; phần đơn của nông trại khác vẫn tiếp tục xử lý.`
+        : 'Đã xác nhận nhận hàng. Đơn đã hoàn thành, bạn có thể đánh giá sản phẩm.');
     }
 
     function openBatch(key) {

@@ -38,4 +38,10 @@ public sealed class OrdersController(
     public async Task<IActionResult> ConfirmReceived(
         long id, CancellationToken cancellationToken) =>
         ApiResults.From(await service.ConfirmReceivedAsync(id, cancellationToken), HttpContext);
+
+    /// <summary>Confirms one farm's parcel of a multi-farm order; the other farms' parts are not touched.</summary>
+    [HttpPost("{id:long}/seller-orders/{sellerOrderId:long}/confirm-received")]
+    public async Task<IActionResult> ConfirmSellerOrderReceived(
+        long id, long sellerOrderId, CancellationToken cancellationToken) =>
+        ApiResults.From(await service.ConfirmReceivedAsync(id, sellerOrderId, cancellationToken), HttpContext);
 }

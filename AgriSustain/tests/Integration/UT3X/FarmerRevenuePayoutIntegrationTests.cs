@@ -11,7 +11,7 @@ using Xunit;
 
 namespace AgriSustain.IntegrationTests.UT3X;
 
-public sealed class FarmerRevenuePayoutIntegrationTests
+public sealed partial class FarmerRevenuePayoutIntegrationTests
 {
     [CommerceSqlFact]
     public async Task IT_FAR_09_001_RepositoryScopesLedgerAndExportReadsOnly()
